@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { RequireAuth, RequireSuperAdmin, RequireTenant } from './components/guards';
 import { AccountPage } from './pages/Account';
 import { AcceptInvitePage } from './pages/AcceptInvite';
+import { AddonGroupsPage } from './pages/AddonGroups';
 import { AssignmentsPage } from './pages/Assignments';
 import { AuditPage } from './pages/Audit';
 import { BranchesPage } from './pages/Branches';
@@ -11,6 +12,9 @@ import { ChooseRestaurantPage } from './pages/ChooseRestaurant';
 import { DashboardPage } from './pages/Dashboard';
 import { GuestTablePage } from './pages/GuestTable';
 import { LoginPage } from './pages/Login';
+import { MenuPage } from './pages/Menu';
+import { MenuAvailabilityPage } from './pages/MenuAvailability';
+import { MenuItemPage } from './pages/MenuItem';
 import { MyTablesPage } from './pages/MyTables';
 import { PrintQrPage } from './pages/PrintQr';
 import { RegisterPage } from './pages/Register';
@@ -56,6 +60,11 @@ export const router = createBrowserRouter([
               { path: '/tables/print', element: <PrintQrPage /> },
               { path: '/assignments', element: <AssignmentsPage /> },
               { path: '/my-tables', element: <MyTablesPage /> },
+              { path: '/menu', element: <MenuPage /> },
+              { path: '/menu/items/new', element: <MenuItemPage /> },
+              { path: '/menu/items/:itemId', element: <MenuItemPage /> },
+              { path: '/menu/addon-groups', element: <AddonGroupsPage /> },
+              { path: '/menu-availability', element: <MenuAvailabilityPage /> },
               { path: '/staff', element: <StaffPage /> },
               { path: '/branding', element: <BrandingPage /> },
               { path: '/subscription', element: <SubscriptionPage /> },

@@ -15,6 +15,8 @@ export function Layout() {
         ['/tables', 'Tables & QR', open && can('branch.view')],
         ['/assignments', 'Waiter assignments', open && can('table.assign')],
         ['/my-tables', 'My tables', open && can('table.handover.own')],
+        ['/menu', 'Menu', open],
+        ['/menu-availability', 'Menu availability', open && can('menu.manage')],
         ['/staff', 'Staff', open && can('staff.view')],
         ['/branding', 'Profile & branding', open],
         ['/subscription', 'Subscription', can('subscription.view')],

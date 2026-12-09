@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
  * One restaurant's first day, through the real UI and API:
  * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
- * → branding with a logo → sign out and in → suspension and reactivation.
+ * → branding with a logo → the menu, add-ons and outlet availability → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -26,6 +26,7 @@ const WAITER = {
   password: 'waiter-password-1',
 };
 const LOGO = fileURLToPath(new URL('./fixtures/logo.png', import.meta.url));
+const DISH = fileURLToPath(new URL('./fixtures/dish.png', import.meta.url));
 
 test.describe.configure({ mode: 'serial' });
 
@@ -290,6 +291,69 @@ test('the owner sets branding with a logo', async () => {
   await expect(owner.getByRole('img', { name: `Logo of ${RESTAURANT}` })).toBeVisible();
 });
 
+test('the owner builds the menu with add-ons, a photo and outlet availability', async () => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Menu', exact: true }).click();
+  await expect(owner.getByText('No categories yet.')).toBeVisible();
+  await owner.getByLabel('New category name').fill('Starters');
+  await owner.getByRole('button', { name: 'Add category' }).click();
+  await expect(owner.getByText('Category Starters added.')).toBeVisible();
+
+  await owner.getByRole('link', { name: 'Add-on groups' }).click();
+  await owner.getByRole('button', { name: 'Add group' }).click();
+  await owner.getByLabel('Group name').fill('Dips');
+  await owner.getByLabel('Most choices').fill('2');
+  await owner.getByLabel('Option 1 name').fill('Mint chutney');
+  await owner.getByRole('button', { name: 'Add another option' }).click();
+  await owner.getByLabel('Option 2 name').fill('Cheese dip');
+  await owner.getByLabel('Option 2 price (₹)').fill('30');
+  await owner.getByRole('button', { name: 'Add group' }).click();
+  await expect(owner.getByText('Dips added.')).toBeVisible();
+  await expect(owner.getByRole('cell', { name: 'Optional, up to 2' })).toBeVisible();
+
+  await owner.getByRole('link', { name: 'Back to the menu' }).click();
+  await owner.getByRole('link', { name: 'Add item' }).click();
+  await owner.getByLabel('Item name').fill('Paneer Tikka');
+  await owner.getByLabel('Variant 1 name').fill('Half');
+  await owner.getByLabel('Variant 1 price (₹)').fill('180');
+  await owner.getByRole('button', { name: 'Add another price' }).click();
+  await owner.getByLabel('Variant 2 name').fill('Full');
+  await owner.getByLabel('Dips').check();
+  await owner.getByRole('button', { name: 'Add item' }).click();
+  // Checked in the browser first; the server checks again.
+  await expect(owner.getByText('Enter a price')).toBeVisible();
+  await owner.getByLabel('Variant 2 price (₹)').fill('320');
+  await owner.getByRole('button', { name: 'Add item' }).click();
+  await expect(owner.getByText('Paneer Tikka added. You can add a photo now.')).toBeVisible();
+
+  await owner.getByLabel('Upload photo').setInputFiles(DISH);
+  const photo = owner.getByRole('img', { name: 'Photo of Paneer Tikka' });
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(240);
+  // The photo raised the item's version; saving the form afterwards still works.
+  await owner.getByLabel('Variant 1 price (₹)').fill('190');
+  await owner.getByRole('button', { name: 'Save item' }).click();
+  await expect(owner.getByText('Paneer Tikka saved.')).toBeVisible();
+  const row = owner.getByRole('row', { name: /Paneer Tikka/ });
+  await expect(row.getByRole('cell', { name: 'Half ₹190.00 · Full ₹320.00' })).toBeVisible();
+  await expect(row.getByRole('cell', { name: 'Dips' })).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Menu availability' }).click();
+  await owner.getByLabel('Availability of Paneer Tikka').selectOption('sold_out');
+  await expect(owner.getByText('Paneer Tikka: sold out at Indiranagar.')).toBeVisible();
+  await nav.getByRole('link', { name: 'Menu', exact: true }).click();
+  await expect(owner.getByText('Sold out in 1 outlet')).toBeVisible();
+
+  // The waiter reads the menu but cannot change it.
+  const waiterNav = waiter.getByRole('navigation', { name: 'Main' });
+  await waiter.goto('/');
+  await waiterNav.getByRole('link', { name: 'Menu', exact: true }).click();
+  await expect(waiter.getByText('Paneer Tikka')).toBeVisible();
+  await expect(waiter.getByRole('link', { name: 'Add item' })).toHaveCount(0);
+  await expect(waiter.getByRole('link', { name: 'Edit Paneer Tikka' })).toHaveCount(0);
+  await expect(waiterNav.getByRole('link', { name: 'Menu availability' })).toHaveCount(0);
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -305,6 +369,12 @@ test('the activity log records what happened', async () => {
     'table.qr_regenerated',
     'table.assigned',
     'table.handed_over',
+    'menu.category_created',
+    'menu.addon_group_created',
+    'menu.item_created',
+    'menu.item_image_set',
+    'menu.item_updated',
+    'menu.item_availability_set',
   ]) {
     await expect(owner.getByRole('cell', { name: action, exact: true })).toBeVisible();
   }

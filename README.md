@@ -29,10 +29,12 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Scanning a code opens a page with the restaurant's branding, the outlet and the table (the menu and phone ordering come later in Phase 2)
 - Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
-**Menu (Phase 2, API only so far; screens come in Task 2.5)**
+**Menu (Phase 2)**
 - One menu per restaurant shared by its outlets: categories, items with veg / non-veg / egg marks, GST rate and prices per size or portion, and add-on groups (extras, choices) with their own prices
 - Item photos, stored in R2 and counted toward the plan's storage
+- Console screens to manage it all: the Menu page (categories and items), an item editor with prices per size, add-ons and photo, an Add-on groups page, and a Menu availability page per outlet
 - Each outlet can mark an item sold out, or not sold there; branch managers do this for their own outlets
+- Guests do not see the menu yet: the guest menu and ordering come in Tasks 2.6–2.9
 - Nothing is deleted: items, variants and options are archived, so past orders keep their meaning
 
 **Built in from the start**
