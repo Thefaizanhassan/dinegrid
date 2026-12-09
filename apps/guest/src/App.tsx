@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { getJson, GuestApiError } from './api';
 import { tokenFromPath } from './menu';
 import { MenuView } from './MenuView';
+import { TablePanel } from './TablePanel';
 
 type State =
   | { kind: 'loading' }
@@ -11,8 +12,8 @@ type State =
   | { kind: 'ready'; table: PublicTableDto; menu: OutletMenuDto };
 
 /**
- * What a table's QR code opens (Task 2.6): the restaurant's branding, the table, and the
- * menu of its outlet as the server offers it now. Ordering arrives in later tasks; until
+ * What a table's QR code opens (Task 2.6): the restaurant's branding, the table, the
+ * guest's place at it (Task 2.7), and the menu of its outlet as the server offers it now. Ordering arrives in later tasks; until
  * then the page says so instead of showing buttons that do nothing.
  */
 export function App() {
@@ -115,6 +116,7 @@ export function App() {
         </p>
       </header>
       {r.promoMessage ? <p className="guest__promo">{r.promoMessage}</p> : null}
+      {token ? <TablePanel table={table} qrToken={token} /> : null}
       <MenuView menu={state.menu} />
       <footer className="guest__note">
         Ordering from your phone is not available here yet. A member of staff will take your order.

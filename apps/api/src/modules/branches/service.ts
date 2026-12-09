@@ -1,4 +1,5 @@
 import { releaseActive } from '../assignments/repo';
+import { closeOpen } from '../dining/repo';
 import {
   GSTIN_STATE_MISMATCH,
   type BranchDto,
@@ -157,7 +158,11 @@ export async function setArchived(
     }),
     // Waiters stop serving every table of an archived outlet.
     ...(archived
-      ? [releaseActive(tdb, { branchId: id }, 'table_archived', actor.userId, now)]
+      ? [
+          releaseActive(tdb, { branchId: id }, 'table_archived', actor.userId, now),
+          // …and every table's sitting ends.
+          ...closeOpen(tdb, { branchId: id }, 'table_archived', null, now),
+        ]
       : []),
     branchAudit(tdb, actor, archived ? 'branch.archived' : 'branch.restored', id, now),
   ]).catch((error: unknown) => {

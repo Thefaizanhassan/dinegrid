@@ -318,6 +318,7 @@ Key Phase 2 rules, recorded now so Phase 1 doesn't block them:
 - **Waiter table assignments** (owner requirement, 2026-12-09): see §7.4.
 - **Menu catalogue** (Task 2.4): one catalogue per restaurant shared by its outlets (`menu_categories`, `menu_items`, `menu_item_variants`, `addon_groups`, `addon_options`, `menu_item_addon_groups`); per-outlet state in `menu_item_outlets` (no row = available, `sold_out`, `hidden`). Items always have at least one variant; prices live on variants and options. Decisions D-093 to D-100.
 - **Guest app** (Task 2.6): `apps/guest`, built into the console's `dist/g/` and served by the same Worker, which answers every QR address `/t/<token>` with its page. It reads the table (`GET /public/tables/:token`) and the outlet's menu (`GET /public/tables/:token/menu`, built by the same `buildOutletMenu` as order pricing); the tenant and outlet come only from the token. Decisions D-105 to D-108.
+- **Dining and guest sessions** (Task 2.7): `dining_sessions` (one open per table, partial unique index) and `guest_sessions` (one per phone, cookie secret stored as SHA-256). A guest joins with `POST /api/v1/guest/session` (QR token) and is known afterwards by the `__Host-dg_guest` cookie; staff list and close sittings under `/api/v1/tenant`. Idle sittings expire lazily after 4 hours (the Cron sweep in §5 is not needed yet). Decisions D-109 to D-116.
 
 ### 7.4 Waiter assignments and table handover
 
@@ -387,7 +388,7 @@ Later phases add, without changing the keys above: kitchen stations and tickets,
 ### 8.2 Guests
 
 - Menu browsing is public: a QR token resolves to branch and table, and no login is required.
-- The first meaningful action (add to cart / order) creates a **guest session**: an opaque token stored on the device and bound to the dining session.
+- Tapping "Join table" creates a **guest session** (Task 2.7; D-109): an opaque token in an HttpOnly cookie on the device, bound to the dining session. Ordering (2.9) will require it.
 - **Optional mobile OTP** (Phase 2) links the guest session to a per-tenant `customers` record for history and loyalty. OTP challenges are platform-level; customer profiles are per tenant, so one restaurant cannot see another's customers.
 
 ### 8.3 Authorization (RBAC)
@@ -409,6 +410,7 @@ Default role matrix (abbreviated; the full matrix is written during the RBAC tas
 | Verify/confirm orders | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
 | Assign tables to waiters / any handover | ✔ | ✔ | ✔ | ✔ | | | | |
 | Hand over own tables | | | | | ✔ | | | |
+| Close a table's guest sitting (2.7) | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
 | Kitchen statuses | ✔ | ✔ | ✔ | | | ✔ | ✔ | |
 | Payments (cash) | ✔ | ✔ | ✔ | ✔ | | | | |
 | Refunds/discount approval | ✔ | ✔ | ✔ | | | | | |

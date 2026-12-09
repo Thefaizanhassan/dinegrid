@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { dateInputToEndOfDayIst, inputToMinor, minorToInput, msToDateInput } from './format';
+import {
+  dateInputToEndOfDayIst,
+  formatSince,
+  inputToMinor,
+  minorToInput,
+  msToDateInput,
+} from './format';
 
 describe('inputToMinor', () => {
   it('turns rupee text into integer paise without floating point', () => {
@@ -37,5 +43,20 @@ describe('dates in India time', () => {
   it('shows the IST calendar day even late in the UTC day', () => {
     expect(msToDateInput(Date.UTC(2027, 0, 1, 20, 0))).toBe('2027-01-02');
     expect(msToDateInput(null)).toBe('');
+  });
+});
+
+describe('formatSince', () => {
+  const now = Date.UTC(2027, 0, 1, 12, 0);
+  const ago = (min: number) => now - min * 60_000;
+  it('rounds down to minutes, hours and days', () => {
+    expect(formatSince(now - 30_000, now)).toBe('just now');
+    expect(formatSince(ago(12), now)).toBe('12 min');
+    expect(formatSince(ago(60), now)).toBe('1 h');
+    expect(formatSince(ago(125), now)).toBe('2 h 5 min');
+    expect(formatSince(ago(60 * 24), now)).toBe('1 day');
+    expect(formatSince(ago(60 * 72), now)).toBe('3 days');
+    // A clock slightly behind the server never shows a negative time.
+    expect(formatSince(now + 5_000, now)).toBe('just now');
   });
 });

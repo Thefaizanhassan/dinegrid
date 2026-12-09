@@ -11,17 +11,36 @@ export class GuestApiError extends Error {
 }
 
 /** GET from the DineGrid API on the same origin; resolves with `data` or throws. */
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return request<T>('GET', path, undefined, signal);
+}
+
+/** POST, PATCH or DELETE a JSON body (the guest's cookie goes along, same origin). */
+export function sendJson<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+  return request<T>(method, path, body);
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}`, {
-      headers: { accept: 'application/json' },
+      method,
+      headers: {
+        accept: 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
       credentials: 'same-origin',
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new GuestApiError(0, 'Cannot reach the menu. Check your connection and try again.');
+    throw new GuestApiError(0, 'Cannot reach the restaurant. Check your connection and try again.');
   }
   const json = (await res.json().catch(() => null)) as ApiSuccess<T> | ApiFailure | null;
   if (!json || !json.ok) {

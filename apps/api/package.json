@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --var APP_ENV:local --var ALLOWED_ORIGINS:http://localhost:5173 --var GUEST_BASE_URL:http://localhost:5174",
+    "dev": "wrangler dev --var APP_ENV:local --var ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174 --var GUEST_BASE_URL:http://localhost:5174",
     "cf-typegen": "wrangler types --strict-vars=false",
     "typecheck": "pnpm cf-typegen && tsc -p tsconfig.json && tsc -p test/tsconfig.json",
     "test": "vitest run",

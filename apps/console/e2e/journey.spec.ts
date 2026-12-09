@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
  * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
- * menu on a phone → sign out and in → suspension and reactivation.
+ * menu on a phone → two guests join a table and the waiter closes it → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -227,7 +227,7 @@ test('a guest scanning the QR code sees the restaurant and the table', async ({ 
   await guest.goto(qrPath);
   await expect(guest.getByRole('heading', { name: RESTAURANT })).toBeVisible();
   await expect(guest.getByText('Indiranagar')).toBeVisible();
-  await expect(guest.getByText('Table T1')).toBeVisible();
+  await expect(guest.getByText('Table T1', { exact: true })).toBeVisible();
   await expect(guest.getByText('Ground floor')).toBeVisible();
   await expect(guest.getByText('The menu is not available yet.')).toBeVisible();
   await guest.goto(`/t/${'A'.repeat(32)}`);
@@ -368,7 +368,7 @@ test('a guest browses the outlet menu on a phone', async ({ browser }) => {
   const guest = await context.newPage();
   await guest.goto(qrPath);
   await expect(guest.getByRole('heading', { name: RESTAURANT })).toBeVisible();
-  await expect(guest.getByText('Table T1')).toBeVisible();
+  await expect(guest.getByText('Table T1', { exact: true })).toBeVisible();
   const starters = guest.getByRole('region', { name: 'Starters' });
   const paneer = starters.getByRole('button', { name: /Paneer Tikka/ });
   const wings = starters.getByRole('button', { name: /Chicken Wings/ });
@@ -409,6 +409,59 @@ test('a guest browses the outlet menu on a phone', async ({ browser }) => {
   await context.close();
 });
 
+test('two guests join a table; the waiter sees them and closes it', async ({ browser }) => {
+  const phones = await Promise.all([
+    browser.newContext({ ...devices['Pixel 7'] }),
+    browser.newContext({ ...devices['Pixel 7'] }),
+  ]);
+  const [meera, second] = await Promise.all(phones.map((c) => c.newPage()));
+  if (!meera || !second) throw new Error('no phone');
+
+  // Reading the menu alone does not open the table; joining is a deliberate tap.
+  await meera.goto(qrPath);
+  const join = meera.getByRole('region', { name: 'Join table T1' });
+  await join.getByLabel(/Your first name/).fill('Meera');
+  await join.getByRole('button', { name: 'Join table' }).click();
+  await expect(meera.getByRole('heading', { name: 'You are at table T1' })).toBeVisible();
+  await expect(meera.getByText('1 person at this table: You (Meera)')).toBeVisible();
+
+  await second.goto(qrPath);
+  await second.getByRole('button', { name: 'Join table' }).click();
+  await expect(second.getByText('2 people at this table: You and Meera')).toBeVisible();
+  await meera.reload();
+  await expect(meera.getByText('2 people at this table: You (Meera) and Guest 2')).toBeVisible();
+
+  await waiter
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Open tables' })
+    .click();
+  const row = waiter.getByRole('row').filter({ hasText: 'T1' });
+  await expect(row).toContainText('2 guests');
+  await expect(row).toContainText('Meera, Guest 2');
+  // The waiter handed T1 back to the owner earlier.
+  await expect(row).toContainText('Asha Rao');
+
+  // The second guest leaves; the table stays open for Meera.
+  await second.getByRole('button', { name: 'Leave the table' }).click();
+  await second.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(second.getByText('You left the table.')).toBeVisible();
+  await waiter.getByRole('button', { name: 'Refresh' }).click();
+  await expect(row).toContainText('1 guest');
+
+  await row.getByRole('button', { name: 'Close table T1' }).click();
+  await row.getByRole('button', { name: 'Close T1' }).click();
+  await expect(waiter.getByText('Table T1 is closed and free for the next guests.')).toBeVisible();
+  await expect(waiter.getByText(/No table is open/)).toBeVisible();
+
+  // Meera's phone learns it when she looks again, and may start a new visit.
+  await meera.reload();
+  await expect(
+    meera.getByText('Your table has been closed. Thank you for visiting!'),
+  ).toBeVisible();
+  await expect(meera.getByRole('button', { name: 'Join table' })).toBeVisible();
+  await Promise.all(phones.map((c) => c.close()));
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -430,6 +483,7 @@ test('the activity log records what happened', async () => {
     'menu.item_image_set',
     'menu.item_updated',
     'menu.item_availability_set',
+    'dining_session.closed',
   ]) {
     await expect(owner.getByRole('cell', { name: action, exact: true }).first()).toBeVisible();
   }

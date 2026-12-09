@@ -126,6 +126,66 @@ img {
   background: var(--guest-accent);
   color: #fff;
 }
+.button--primary {
+  background: var(--guest-primary);
+  border-color: var(--guest-primary);
+  color: #fff;
+}
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The guest's place at the table (Task 2.7). */
+.seat {
+  margin: 1rem 1.25rem 0;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--guest-line);
+  background: var(--guest-card);
+}
+.seat--joined {
+  border-left: 4px solid var(--guest-accent);
+}
+.seat h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.1rem;
+}
+.seat p {
+  margin: 0.4rem 0;
+}
+.seat__hint,
+.seat__optional {
+  color: var(--guest-muted);
+}
+.seat__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+.seat__form label {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 12rem;
+}
+.seat__form input {
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--guest-line);
+  background: transparent;
+  color: inherit;
+}
+.seat__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
 .guest__empty {
   margin: 2rem 1.25rem;
   text-align: center;

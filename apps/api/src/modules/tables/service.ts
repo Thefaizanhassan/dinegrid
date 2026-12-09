@@ -20,6 +20,7 @@ import { withoutUndefined } from '../../lib/object';
 import { can } from '../../middleware/permissions';
 import { releaseActive } from '../assignments/repo';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
+import { closeOpen } from '../dining/repo';
 import { getBranch } from '../branches/service';
 import { requireUsable, tableCapacity, type Capacity } from '../subscriptions/service';
 import * as repo from './repo';
@@ -349,7 +350,13 @@ export async function setTableArchived(
       updatedAt: now,
     }),
     // An archived table has no waiter; restoring does not bring the old one back.
-    ...(archived ? [releaseActive(tdb, { tableId: id }, 'table_archived', actor.userId, now)] : []),
+    // Archiving also ends the table's sitting: its guests' phones stop being at the table.
+    ...(archived
+      ? [
+          releaseActive(tdb, { tableId: id }, 'table_archived', actor.userId, now),
+          ...closeOpen(tdb, { tableId: id }, 'table_archived', null, now),
+        ]
+      : []),
     audit(tdb, actor, archived ? 'table.archived' : 'table.restored', id, now),
   ]).catch((e: unknown) => conflicts(e, cap));
   return getTable(tdb, ctx, id);

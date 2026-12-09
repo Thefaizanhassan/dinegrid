@@ -193,11 +193,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `addon_options` | The choices in a group, each with an extra price (0 for free) and a veg / non-veg / egg mark | Yes |
 | | `menu_item_addon_groups` | Which groups an item offers, in order | Yes |
 | | `menu_item_outlets` | Items that are not simply available in an outlet: `sold_out` (for now) or `hidden` (not sold there). No row means available | Yes |
+| `0011_dining_sessions.sql` | `dining_sessions` | One sitting at a table: opened when the first guest joins from the QR code, closed by staff, by 4 hours without activity (`expired`) or by archiving the table or outlet. Waiter at opening, opened / last activity / closed times, who closed it. At most one open sitting per table | Yes |
+| | `guest_sessions` | One phone at a sitting: guest number (Guest 1, 2, …), optional first name, SHA-256 of the phone's cookie secret (never the secret), last seen, cookie expiry, and when and why it ended (`left`, `session_closed`, `moved`) | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-Later Phase 2 tasks add tables in new migration files (`0011_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+Later Phase 2 tasks add tables in new migration files (`0012_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -388,7 +390,7 @@ Details: `docs/database.md`, "Rollback strategy".
 | Name | Values | Meaning |
 |---|---|---|
 | `APP_ENV` | `local`, `test`, `staging`, `production` | Only `local` and `test` may skip Turnstile |
-| `ALLOWED_ORIGINS` | Comma-separated origins, usually empty | Extra sites allowed to send changes (the Worker's own address is always allowed) |
+| `ALLOWED_ORIGINS` | Comma-separated origins, usually empty | Extra sites allowed to send changes (the Worker's own address is always allowed). `pnpm dev` sets `http://localhost:5173,http://localhost:5174` so the console and the guest app dev servers can both send changes |
 | `REGISTRATION_REQUIRES_APPROVAL` | `true` / `false` | New restaurants start `pending` until a Super Admin approves them |
 | `GUEST_BASE_URL` | An `https://` address without a trailing path, or empty | Start of the address printed in table QR codes (`<GUEST_BASE_URL>/t/<token>`). Empty: the address of the request that created or showed the table. The address must reach this same Worker (for example a second custom domain on it), which answers `/t/*` with the guest app. Locally `pnpm dev` sets it to `http://localhost:5174` (the guest dev server) |
 

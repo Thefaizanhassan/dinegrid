@@ -3,6 +3,7 @@ export * from './assignments';
 export * from './audit';
 export * from './auth';
 export * from './branches';
+export * from './dining';
 export * from './menu';
 export * from './money';
 export * from './permissions';

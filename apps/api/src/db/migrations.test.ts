@@ -165,6 +165,48 @@ describe('migrations', () => {
     expect(media?.sql).toMatch(/'menu_item'/);
   });
 
+  it('create dining and guest sessions with one open sitting per table (0011)', async () => {
+    expect(Object.keys(await columns('dining_sessions')).sort()).toEqual(
+      [
+        'branch_id',
+        'close_reason',
+        'closed_at',
+        'closed_by_user_id',
+        'id',
+        'last_activity_at',
+        'opened_at',
+        'status',
+        'table_id',
+        'tenant_id',
+        'waiter_membership_id',
+      ].sort(),
+    );
+    expect(Object.keys(await columns('guest_sessions')).sort()).toEqual(
+      [
+        'created_at',
+        'dining_session_id',
+        'display_name',
+        'end_reason',
+        'ended_at',
+        'expires_at',
+        'guest_number',
+        'id',
+        'last_seen_at',
+        'tenant_id',
+        'token_hash',
+      ].sort(),
+    );
+    const open = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'dining_sessions_open_table_unique'",
+    ).first<{ sql: string }>();
+    expect(open?.sql).toMatch(/UNIQUE INDEX/);
+    expect(open?.sql).toMatch(/WHERE "?status"? = 'open'/i);
+    const { results: fks } = await env.DB.prepare('PRAGMA foreign_key_list(guest_sessions)').all<{
+      table: string;
+    }>();
+    expect(new Set(fks.map((f) => f.table))).toEqual(new Set(['dining_sessions', 'tenants']));
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);
