@@ -8,6 +8,15 @@
   "vars": {
     "APP_ENV": "local",
   },
-  // Bindings (D1, R2, KV, Durable Objects, Queues) are added by the tasks that need them.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dinegrid",
+      // No database_id yet: local development and tests use a local D1. The remote database
+      // is created (or auto-provisioned) and its id recorded here in the first deployment task.
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Other bindings (R2, KV, Durable Objects, Queues) are added by the tasks that need them.
   // Staging/production environments are added with the first deployment task.
 }

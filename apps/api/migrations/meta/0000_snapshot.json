@@ -1,0 +1,221 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "7e4d59fd-88f8-4afd-9aec-54b18665ea3d",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "tenants": {
+      "name": "tenants",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'INR'"
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Asia/Kolkata'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tenants_slug_unique": {
+          "name": "tenants_slug_unique",
+          "columns": [
+            "slug"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tenants_status_check": {
+          "name": "tenants_status_check",
+          "value": "\"status\" IN ('pending', 'active', 'suspended', 'closed')"
+        },
+        "tenants_currency_check": {
+          "name": "tenants_currency_check",
+          "value": "\"currency\" IN ('INR')"
+        },
+        "tenants_slug_check": {
+          "name": "tenants_slug_check",
+          "value": "length(\"slug\") BETWEEN 3 AND 63\n        AND \"slug\" NOT GLOB '*[^a-z0-9-]*'\n        AND \"slug\" NOT GLOB '-*'\n        AND \"slug\" NOT GLOB '*-'\n        AND \"slug\" NOT GLOB '*--*'"
+        },
+        "tenants_name_check": {
+          "name": "tenants_name_check",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 120"
+        },
+        "tenants_timestamps_check": {
+          "name": "tenants_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "phone_e164": {
+          "name": "phone_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "platform_role": {
+          "name": "platform_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "users_email_unique": {
+          "name": "users_email_unique",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "users_email_check": {
+          "name": "users_email_check",
+          "value": "\"email\" = lower(\"email\") AND length(\"email\") BETWEEN 3 AND 254 AND \"email\" LIKE '%_@_%'"
+        },
+        "users_phone_check": {
+          "name": "users_phone_check",
+          "value": "\"phone_e164\" IS NULL OR (\"phone_e164\" GLOB '+[1-9]*' AND \"phone_e164\" NOT GLOB '+*[^0-9]*' AND length(\"phone_e164\") BETWEEN 8 AND 16)"
+        },
+        "users_display_name_check": {
+          "name": "users_display_name_check",
+          "value": "length(trim(\"display_name\")) BETWEEN 1 AND 120"
+        },
+        "users_platform_role_check": {
+          "name": "users_platform_role_check",
+          "value": "\"platform_role\" IS NULL OR \"platform_role\" IN ('super_admin')"
+        },
+        "users_status_check": {
+          "name": "users_status_check",
+          "value": "\"status\" IN ('active', 'disabled')"
+        },
+        "users_timestamps_check": {
+          "name": "users_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

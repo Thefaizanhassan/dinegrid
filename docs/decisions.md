@@ -29,6 +29,11 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-022 | 2026-12-09 | Money rounding is half away from zero, done once, on exact BigInt products; splits use largest-remainder allocation so totals never drift | Accepted |
 | D-023 | 2026-12-09 | A resource that exists but belongs to another tenant/branch answers `404 NOT_FOUND`, never `403`, so existence is not revealed | Accepted |
 | D-024 | 2026-12-09 | Only `AppError` messages reach clients; any other exception becomes a generic 500 and is logged with its stack and request id | Accepted |
+| D-025 | 2026-12-09 | CHECK constraints use unqualified column names (`col()` helper), never `"table"."column"`, so SQLite table rebuilds keep working | Accepted |
+| D-026 | 2026-12-09 | Business rules that define valid data (slug format, enums, email lower-case) are enforced twice: in application validation and as D1 CHECK constraints, with parity tests | Accepted |
+| D-027 | 2026-12-09 | D1 binding has no `database_id` until the first deployment task; local dev and tests need no Cloudflare account | Accepted |
+| D-028 | 2026-12-09 | Use the stable Drizzle line (drizzle-orm 0.45, drizzle-kit 0.31); revisit when 1.0 is released as stable | Accepted |
+| D-029 | 2026-12-09 | Migrations are forward-only; schema changes follow expand → contract; D1 Time Travel is the disaster fallback (`docs/database.md`) | Accepted |
 
 ## Rationale notes
 

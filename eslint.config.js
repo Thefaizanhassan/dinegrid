@@ -22,6 +22,14 @@ export default tseslint.config(
     },
   },
   {
+    // Node.js maintenance scripts.
+    files: ['**/scripts/**/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly' },
+    },
+    rules: { 'no-console': 'off' },
+  },
+  {
     // In tests a wrong non-null assumption fails the test loudly, which is the point.
     files: ['**/*.test.ts', '**/test/**/*.ts'],
     rules: {

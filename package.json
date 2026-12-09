@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm db:check && pnpm test",
+    "db:check": "pnpm --filter @dinegrid/api db:check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

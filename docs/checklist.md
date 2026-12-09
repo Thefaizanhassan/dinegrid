@@ -27,7 +27,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 
 - [x] 1.1 Monorepo scaffold, Hono health endpoint, test harness
 - [x] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
-- [ ] 1.3 D1 + Drizzle + migration workflow; first migration
+- [x] 1.3 D1 + Drizzle + migration workflow; first migration
 - [ ] 1.4 Password hashing, sessions, login/logout/me
 - [ ] 1.5 Restaurant registration (+ Turnstile)
 - [ ] 1.6 Tenant context middleware, TenantDb, isolation suite
@@ -52,12 +52,17 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 ## Registries
 
 ### Database migrations
-_None yet._
+| File | Creates | Task |
+|---|---|---|
+| `apps/api/migrations/0000_init.sql` | `tenants` (unique slug, CHECKs on slug/status/currency/name/timestamps), `users` (unique lower-case email, CHECKs on email/phone/name/role/status/timestamps) | 1.3 |
+
+Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
 ### API endpoints
 | Method | Path | Auth | Task |
 |---|---|---|---|
 | GET | `/api/v1/health` | Public | 1.1 |
+| GET | `/api/v1/health/ready` (D1 reachable → 200, else 503) | Public | 1.3 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 Every response carries a server-generated `X-Request-Id`; error bodies repeat it as `error.requestId` (1.2).
@@ -82,6 +87,12 @@ _None yet._
 | `requestIdMiddleware` (server-generated `X-Request-Id`) | `apps/api/src/middleware/request-id.ts` | 1.2 |
 | `errorHandler`, `notFoundHandler` | `apps/api/src/middleware/error-handler.ts` | 1.2 |
 | Test helper `manualClock` | `apps/api/test/helpers/clock.ts` | 1.2 |
+| Tenant/user enums, slug rules (`isValidSlug`), `DEFAULT_TIMEZONE` | `packages/shared/src/platform.ts` | 1.3 |
+| Drizzle schema `tenants`, `users` + types; column helpers `idColumn`, `timestamps`, `col`, `inList` | `apps/api/src/db/schema/` | 1.3 |
+| `createDb()` D1 client | `apps/api/src/db/client.ts` | 1.3 |
+| `constraintViolation()`, `isUniqueViolation()` | `apps/api/src/db/errors.ts` | 1.3 |
+| Test factories `tenantRow`, `userRow`; migration setup `test/apply-migrations.ts` | `apps/api/test/` | 1.3 |
+| Schema drift check | `apps/api/scripts/check-migrations.mjs` (`pnpm db:check`) | 1.3 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -93,7 +104,12 @@ _None yet._
 | `apps/api/src/lib/time.test.ts` | 4 | workerd | 1.2 |
 | `apps/api/src/lib/errors.test.ts` | 4 | workerd | 1.2 |
 | `apps/api/src/middleware/error-handler.test.ts` | 13 (request id, envelopes, 4xx/5xx mapping, no leakage, logging) | workerd | 1.2 |
-| **Total** | **63** | | |
+| `packages/shared/src/platform.test.ts` | 14 (slug rules) | Node | 1.3 |
+| `apps/api/src/db/migrations.test.ts` | 5 (recorded migrations, columns, indexes, FK enforcement) | workerd | 1.3 |
+| `apps/api/src/db/schema/platform.test.ts` | 36 (round-trips, unique, every CHECK, slug parity with `isValidSlug`, batch atomicity) | workerd | 1.3 |
+| `apps/api/src/db/errors.test.ts` | 9 | workerd | 1.3 |
+| `health.test.ts` readiness | +2 (ready 200, D1 failure 503 without leaking) | workerd | 1.3 |
+| **Total** | **129** (43 shared, 86 api) | | |
 
 ### External integrations
 | Integration | Status |
@@ -115,7 +131,8 @@ _None yet._
 | Wrangler | 4.x | |
 | Vitest + `@cloudflare/vitest-plugin` | 5.x / 1.x | |
 | ESLint + typescript-eslint, Prettier | 10.x / 8.x, 3.x | |
-| CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, test |
+| Drizzle ORM / drizzle-kit | 0.45.x / 0.31.x | stable line; 1.0 is still RC (D-028) |
+| CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, schema drift, test |
 
 ### Inputs needed from the owner
 - Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. Needed by Task 1.10. If they are not ready by then, the seed values are marked as placeholders and the Super Admin can change them later without a code change.

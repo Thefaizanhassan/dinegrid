@@ -7,6 +7,7 @@ Multi-tenant restaurant management, POS, QR ordering and billing SaaS, built on 
 - [Architecture & development plan](docs/architecture.md)
 - [Implementation checklist](docs/checklist.md)
 - [Technical decision record](docs/decisions.md)
+- [Database: migrations & rollback](docs/database.md)
 
 ## Repository layout
 
@@ -30,7 +31,13 @@ pnpm install
 pnpm --filter @dinegrid/api dev
 ```
 
-The API then answers at <http://localhost:8787/api/v1/health>. No Cloudflare account is needed for local development.
+Before the first run, create the local database:
+
+```bash
+pnpm --filter @dinegrid/api db:migrate:local
+```
+
+The API then answers at <http://localhost:8787/api/v1/health> (and `/api/v1/health/ready` checks the database). No Cloudflare account is needed for local development.
 
 ## Checks
 
@@ -38,4 +45,4 @@ The API then answers at <http://localhost:8787/api/v1/health>. No Cloudflare acc
 pnpm check
 ```
 
-Runs typecheck, lint, format check and tests (the same steps as CI). Tests run inside the real Workers runtime (`workerd`) via `@cloudflare/vitest-plugin`.
+Runs typecheck, lint, format check, the schema drift check and tests (the same steps as CI). Tests run inside the real Workers runtime (`workerd`) via `@cloudflare/vitest-plugin`.
