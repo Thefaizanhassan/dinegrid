@@ -32,7 +32,7 @@ export const PLAN_FEATURES = [
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 
-/** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables. */
+/** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables, monthly orders. */
 export const PLAN_LIMITS = [
   'maxBranches',
   'maxStaff',
@@ -185,7 +185,18 @@ export type SubscriptionUsageDto = {
   staff: number;
   /** Tables that are not archived, across all outlets. */
   tables: number;
+  /** Orders placed since the start of this calendar month, India time (Task 2.9). */
+  ordersThisMonth: number;
 };
+
+/** India Standard Time is UTC+5:30 all year (no daylight saving). */
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+
+/** The instant the calendar month containing `now` began in India (epoch ms). */
+export function monthStartIst(now: number): number {
+  const local = new Date(now + IST_OFFSET_MS);
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - IST_OFFSET_MS;
+}
 
 export function graceEndsAt(sub: SubscriptionDates): number | null {
   const end = subscriptionEndsAt(sub);

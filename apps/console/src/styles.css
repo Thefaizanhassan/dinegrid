@@ -722,3 +722,76 @@ form > fieldset[disabled] {
 .label-hidden .field {
   margin: 0;
 }
+
+/* Orders from guests' phones (Task 2.9). */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.orders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+.orders .card {
+  margin: 0;
+}
+.order--placed {
+  border-left: 4px solid var(--accent);
+}
+.order__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.order__head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.order__lines {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+.order__lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.order__note {
+  display: block;
+  font-style: italic;
+}
+.order__total {
+  margin: 0.5rem 0;
+  text-align: right;
+  font-weight: 600;
+}
+.order__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.badge--order-placed {
+  background: var(--warn-bg);
+}
+.badge--order-confirmed {
+  background: var(--ok-bg);
+  color: var(--accent);
+}
+.badge--order-rejected {
+  background: var(--err-bg);
+  color: var(--danger);
+}

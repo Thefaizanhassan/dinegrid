@@ -4,6 +4,7 @@ import {
   diningTables,
   invitations,
   memberships,
+  orders,
   subscriptionPlans,
   subscriptions,
   type NewSubscription,
@@ -40,6 +41,12 @@ export function branchCountSql(tdb: TenantDb) {
 export function tableCountSql(tdb: TenantDb) {
   return sql`(SELECT count(*) FROM ${diningTables} WHERE ${diningTables.tenantId} = ${tdb.tenantId}
     AND ${diningTables.status} <> 'archived')`;
+}
+
+/** SQL: orders placed since `since` (all statuses), across all outlets. */
+export function orderCountSinceSql(tdb: TenantDb, since: number) {
+  return sql`(SELECT count(*) FROM ${orders} WHERE ${orders.tenantId} = ${tdb.tenantId}
+    AND ${orders.placedAt} >= ${since})`;
 }
 
 /** SQL: active members. */

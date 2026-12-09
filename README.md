@@ -4,7 +4,7 @@ DineGrid is a multi-restaurant (multi-tenant) software service for restaurants i
 
 It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database and R2 for images. Later phases add Durable Objects (live updates), Queues (background work) and KV.
 
-**Status:** Phase 1 (SaaS foundation) is complete. Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering) is in progress. See the [implementation checklist](docs/checklist.md) for exactly what works.
+**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (live updates, kitchen display, waiter app) is next. See the [implementation checklist](docs/checklist.md) for exactly what works.
 
 ---
 
@@ -29,6 +29,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Scanning a code opens the guest app on the phone (see Menu below)
 - **Several guests per table:** each guest taps "Join table" on their own phone (a first name is optional) and sees who else is at the table; the first one opens the table's sitting. Staff see every open table of an outlet on the **Open tables** page (guests, waiter, since when, idle tables) and close a table when the guests leave, which frees it for the next guests. Archiving a table or outlet closes it too
 - **Optional phone verification:** a guest at a table can verify their mobile number with a 6-digit code. The number becomes a customer of that restaurant only (for history and loyalty later); staff see a ✓ next to the guest, never the number, and the guest can remove it. **No SMS provider is connected yet**, so this is switched off in staging and production; in local development the code is shown on screen instead of being sent
+- **Ordering from the phone:** once a guest has joined the table they pick a size, add-ons, quantity and a note for the kitchen, collect dishes in a basket kept on the phone, and place the order. The server prices it again from the current menu (the phone sends no prices) and refuses it if the price changed; every order keeps a copy of what was ordered at what price, so later menu changes never alter it. Sending twice (a poor connection, a double tap) never makes two orders. Every guest at the table sees the table's orders and whether staff have confirmed them. Staff see an outlet's orders on the **Orders** page and confirm them or turn them down with a reason the guest sees. GST is currently added on top of menu prices (the owner's choice is pending; one setting changes it). Orders do not go to a kitchen screen yet (Phase 3)
 - Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
 **Menu (Phase 2)**
@@ -36,7 +37,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Item photos, stored in R2 and counted toward the plan's storage
 - Console screens to manage it all: the Menu page (categories and items), an item editor with prices per size, add-ons and photo, an Add-on groups page, and a Menu availability page per outlet
 - Each outlet can mark an item sold out, or not sold there; branch managers do this for their own outlets
-- **Guest app:** scanning a table's QR code opens a small, phone-first page in the restaurant's colours with its logo and banner, the table, and the outlet's menu as it is right now: sections, search, a "veg only" switch, sold-out dishes greyed out, and each dish's photo, prices and add-ons on tap. No sign-in or app install. Ordering from the phone comes in Task 2.9; until then the page says a member of staff takes the order
+- **Guest app:** scanning a table's QR code opens a small, phone-first page in the restaurant's colours with its logo and banner, the table, and the outlet's menu as it is right now: sections, search, a "veg only" switch, sold-out dishes greyed out, and each dish's photo, prices and add-ons on tap. No sign-in or app install
 - Nothing is deleted: items, variants and options are archived, so past orders keep their meaning
 
 **Built in from the start**
@@ -51,7 +52,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | Phase | Scope | State |
 |---|---|---|
 | 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
-| 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | In progress |
+| 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
 | 3 | Live updates, counter verification, kitchen display, waiter app, table status | Planned |
 | 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Planned |
 | 5 | Inventory, recipes, suppliers, purchase orders | Planned |
@@ -78,7 +79,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 
 - **API:** Hono on Cloudflare Workers, TypeScript, Drizzle ORM, zod validation.
 - **Console:** React, React Router and Vite; plain CSS. Served by the same Worker.
-- **Guest app:** React and Vite, no router, kept small for phones on slow networks (about 75 KB compressed). Served by the same Worker at `/t/<token>`.
+- **Guest app:** React and Vite, no router, kept small for phones on slow networks (about 77 KB compressed). Served by the same Worker at `/t/<token>`.
 - **Shared package:** validation schemas, permissions, error codes and money helpers used by the API, the console and the guest app, so the rules are written once.
 
 ## Repository layout

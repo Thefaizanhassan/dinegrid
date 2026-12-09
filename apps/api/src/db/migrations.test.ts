@@ -239,6 +239,55 @@ describe('migrations', () => {
     expect(new Set(fks.map((f) => f.table))).toEqual(new Set(['guest_sessions', 'tenants']));
   });
 
+  it('create orders, their lines and add-ons, and idempotency keys (0013)', async () => {
+    expect(Object.keys(await columns('orders')).sort()).toEqual(
+      [
+        'branch_id',
+        'decided_at',
+        'decided_by_user_id',
+        'dining_session_id',
+        'guest_name',
+        'guest_number',
+        'guest_session_id',
+        'id',
+        'note',
+        'number',
+        'placed_at',
+        'reject_reason',
+        'status',
+        'subtotal_minor',
+        'table_id',
+        'tax_inclusive',
+        'tax_minor',
+        'tenant_id',
+        'total_minor',
+        'version',
+      ].sort(),
+    );
+    for (const table of ['order_items', 'order_item_addons', 'idempotency_keys']) {
+      expect(Object.keys(await columns(table)).length).toBeGreaterThan(5);
+    }
+    const fkTables = async (table: string) => {
+      const { results } = await env.DB.prepare(`PRAGMA foreign_key_list(${table})`).all<{
+        table: string;
+      }>();
+      return new Set(results.map((f) => f.table));
+    };
+    expect(await fkTables('orders')).toEqual(
+      new Set(['dining_sessions', 'guest_sessions', 'tenants', 'users']),
+    );
+    expect(await fkTables('order_items')).toEqual(
+      new Set(['orders', 'menu_items', 'menu_item_variants', 'tenants']),
+    );
+    expect(await fkTables('order_item_addons')).toEqual(
+      new Set(['order_items', 'addon_options', 'tenants']),
+    );
+    const numbers = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'orders_branch_number_unique'",
+    ).first<{ sql: string }>();
+    expect(numbers?.sql).toMatch(/UNIQUE INDEX/);
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

@@ -26,7 +26,7 @@ import { memberships } from './tenancy';
  * One sitting at a table (Task 2.7, architecture.md §7.4). Opened by the first guest who
  * joins from the table's QR code; closed by staff, by idling, or by archiving the table or
  * outlet. A partial unique index allows one open session per table, so two guests joining
- * at the same moment end up in the same session. Orders (Task 2.9) will belong to one.
+ * at the same moment end up in the same session. Orders (Task 2.9) belong to one.
  */
 export const diningSessions = sqliteTable(
   'dining_sessions',
@@ -57,6 +57,8 @@ export const diningSessions = sqliteTable(
     index('dining_sessions_table_idx').on(t.tenantId, t.tableId, t.openedAt),
     // Target of guest_sessions' composite foreign key.
     uniqueIndex('dining_sessions_id_tenant_unique').on(t.id, t.tenantId),
+    // Target of orders' composite foreign key: an order's table and outlet are its sitting's.
+    uniqueIndex('dining_sessions_scope_unique').on(t.id, t.tableId, t.branchId, t.tenantId),
     foreignKey({
       name: 'dining_sessions_table_fk',
       columns: [t.tableId, t.branchId, t.tenantId],

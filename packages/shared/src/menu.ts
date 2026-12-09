@@ -313,6 +313,8 @@ export type MenuCatalogueDto = {
  */
 export type OutletMenuDto = {
   branchId: string;
+  /** Whether the prices include GST (otherwise GST is added to an order; D-125). */
+  pricesIncludeTax: boolean;
   categories: {
     id: string;
     name: string;

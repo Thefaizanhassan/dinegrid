@@ -7,6 +7,7 @@ export * from './customers';
 export * from './dining';
 export * from './menu';
 export * from './money';
+export * from './orders';
 export * from './permissions';
 export * from './platform';
 export * from './platform-admin';

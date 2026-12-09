@@ -18,8 +18,13 @@ export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 /** POST, PATCH or DELETE a JSON body (the guest's cookie goes along, same origin). */
-export function sendJson<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
-  return request<T>(method, path, body);
+export function sendJson<T>(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
+  return request<T>(method, path, body, undefined, headers);
 }
 
 async function request<T>(
@@ -27,6 +32,7 @@ async function request<T>(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  headers: Record<string, string> = {},
 ): Promise<T> {
   let res: Response;
   try {
@@ -35,6 +41,7 @@ async function request<T>(
       headers: {
         accept: 'application/json',
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
       },
       credentials: 'same-origin',
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

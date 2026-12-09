@@ -1,8 +1,16 @@
-import { FONT_STACKS, type OutletMenuDto, type PublicTableDto } from '@dinegrid/shared';
+import {
+  FONT_STACKS,
+  type GuestStateDto,
+  type OutletMenuDto,
+  type PublicTableDto,
+} from '@dinegrid/shared';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { getJson, GuestApiError } from './api';
-import { tokenFromPath } from './menu';
+import { addLine, itemCount, loadCart, priceCart, saveCart, type CartLine } from './cart';
+import { CartSheet } from './CartSheet';
+import { formatInr, tokenFromPath } from './menu';
 import { MenuView } from './MenuView';
+import { OrdersPanel } from './OrdersPanel';
 import { TablePanel } from './TablePanel';
 
 type State =
@@ -13,12 +21,27 @@ type State =
 
 /**
  * What a table's QR code opens (Task 2.6): the restaurant's branding, the table, the
- * guest's place at it (Task 2.7), and the menu of its outlet as the server offers it now. Ordering arrives in later tasks; until
- * then the page says so instead of showing buttons that do nothing.
+ * guest's place at it (Task 2.7), the menu of its outlet as the server offers it now, and,
+ * once the guest has joined the table, their order (Task 2.9).
  */
 export function App() {
   const [token] = useState(() => tokenFromPath(window.location.pathname));
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [joinedHere, setJoinedHere] = useState(false);
+  const [cart, setCart] = useState<CartLine[]>(() => (token ? loadCart(token) : []));
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ordersVersion, setOrdersVersion] = useState(0);
+  const [placed, setPlaced] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (token) saveCart(token, cart);
+  }, [token, cart]);
+
+  const tableId = state.kind === 'ready' ? state.table.table.id : null;
+  const onGuestState = useCallback(
+    (guest: GuestStateDto) => setJoinedHere(guest.session?.diningSession.table.id === tableId),
+    [tableId],
+  );
 
   /** `quietly`: a refresh in the background keeps the menu on screen if it fails. */
   const load = useCallback(
@@ -116,13 +139,62 @@ export function App() {
         </p>
       </header>
       {r.promoMessage ? <p className="guest__promo">{r.promoMessage}</p> : null}
-      {token ? <TablePanel table={table} qrToken={token} /> : null}
-      <MenuView menu={state.menu} />
+      {token ? <TablePanel table={table} qrToken={token} onState={onGuestState} /> : null}
+      {placed !== null ? (
+        <p className="guest__placed" role="status">
+          Order #{placed} is sent. The staff will confirm it shortly.
+        </p>
+      ) : null}
+      {joinedHere ? <OrdersPanel version={ordersVersion} /> : null}
+      <MenuView
+        menu={state.menu}
+        onAdd={
+          joinedHere
+            ? (line) => setCart((lines) => addLine(lines, line, crypto.randomUUID()))
+            : undefined
+        }
+      />
       <footer className="guest__note">
-        Ordering from your phone is not available here yet. A member of staff will take your order.
+        {state.menu.pricesIncludeTax
+          ? 'Prices include GST.'
+          : 'Prices do not include GST; it is added to your order.'}{' '}
+        {joinedHere
+          ? 'Tap a dish to add it to your order.'
+          : 'Join the table above to order from your phone, or order with a member of staff.'}
       </footer>
+      {joinedHere && cart.length > 0 ? (
+        <button
+          type="button"
+          className="button button--primary cart-bar"
+          aria-haspopup="dialog"
+          onClick={() => setCartOpen(true)}
+        >
+          View order · {itemCount(cart)} {itemCount(cart) === 1 ? 'item' : 'items'}
+          {cartTotal(state.menu, cart)}
+        </button>
+      ) : null}
+      {cartOpen ? (
+        <CartSheet
+          menu={state.menu}
+          lines={cart}
+          onChange={setCart}
+          onPlaced={(order) => {
+            setCart([]);
+            setPlaced(order.number);
+            setOrdersVersion((v) => v + 1);
+          }}
+          onMenuStale={() => void load(undefined, true)}
+          onClose={() => setCartOpen(false)}
+        />
+      ) : null}
     </div>
   );
+}
+
+/** " · ₹850" for the basket bar, or nothing while a line cannot be priced. */
+function cartTotal(menu: OutletMenuDto, cart: CartLine[]): string {
+  const { pricing, problems } = priceCart(menu, cart);
+  return pricing && problems.size === 0 ? ` · ${formatInr(pricing.totalMinor)}` : '';
 }
 
 function errorText(error: unknown): string {

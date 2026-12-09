@@ -1,0 +1,135 @@
+import { z } from 'zod';
+import type { FoodType } from './menu';
+import { ORDER_LINE_QUANTITY_MAX, ORDER_LINES_MAX } from './order-pricing';
+
+/**
+ * Orders placed by guests from their phones (Task 2.9, architecture.md §7.2).
+ *
+ * The phone sends what was chosen (dish, size, add-ons, quantity, notes) and the total it
+ * showed; the server prices the order from the outlet's current menu, refuses it when the
+ * total differs, and stores a snapshot of every name, price and GST rate. Placing needs an
+ * `Idempotency-Key` header, so a retried request never creates a second order.
+ */
+
+export * from './order-pricing';
+
+export const ORDER_STATUSES = [
+  /** Sent by the guest; staff have not looked at it yet. */
+  'placed',
+  /** Accepted by staff (sent on to the kitchen from Phase 3). */
+  'confirmed',
+  /** Turned down by staff, with a reason the guest sees. */
+  'rejected',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ORDER_NOTE_MAX_LENGTH = 200;
+export const ORDER_LINE_NOTE_MAX_LENGTH = 100;
+export const ORDER_REJECT_REASON_MAX_LENGTH = 200;
+/** Add-ons in one line: every group of an item at its largest. */
+export const ORDER_LINE_ADDONS_MAX = 60;
+
+/**
+ * `Idempotency-Key` header: 16–64 letters, digits, `_` or `-` (a UUID fits). The guest app
+ * makes one per order attempt and sends it again on retry.
+ */
+export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+/** How long a key is remembered. */
+export const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Free text from a guest: trimmed, blank becomes null, no control characters. */
+const note = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Keep the note under ${max} characters`)
+    .refine((v) => !/\p{Cc}/u.test(v), 'Use plain text')
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional();
+
+export const orderLineSchema = z.strictObject({
+  itemId: z.uuid('Choose a dish'),
+  variantId: z.uuid('Choose a size'),
+  quantity: z
+    .number('Enter a quantity')
+    .int('Enter a whole number')
+    .min(1, 'Order at least 1')
+    .max(ORDER_LINE_QUANTITY_MAX, `Order at most ${ORDER_LINE_QUANTITY_MAX}`),
+  addonOptionIds: z.array(z.uuid()).max(ORDER_LINE_ADDONS_MAX).default([]),
+  note: note(ORDER_LINE_NOTE_MAX_LENGTH),
+});
+
+export const placeOrderSchema = z.strictObject({
+  lines: z
+    .array(orderLineSchema)
+    .min(1, 'Add something to your order')
+    .max(ORDER_LINES_MAX, `An order can have at most ${ORDER_LINES_MAX} lines`),
+  note: note(ORDER_NOTE_MAX_LENGTH),
+  /** The total the guest saw; the order is refused (409) if the server's total differs. */
+  expectedTotalMinor: z.number().int().min(0),
+});
+export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+
+export const rejectOrderSchema = z.strictObject({
+  reason: z
+    .string('Give a reason')
+    .trim()
+    .min(1, 'Give a reason')
+    .max(
+      ORDER_REJECT_REASON_MAX_LENGTH,
+      `Keep it under ${ORDER_REJECT_REASON_MAX_LENGTH} characters`,
+    ),
+});
+export type RejectOrderInput = z.infer<typeof rejectOrderSchema>;
+
+export const ORDER_LIST_FILTERS = ['placed', 'confirmed', 'rejected', 'all'] as const;
+export const orderListQuerySchema = z.strictObject({
+  status: z.enum(ORDER_LIST_FILTERS).default('placed'),
+});
+
+// ---------------------------------------------------------------- DTOs
+
+export type OrderLineDto = {
+  id: string;
+  itemId: string;
+  itemName: string;
+  variantName: string;
+  foodType: FoodType;
+  quantity: number;
+  addons: { groupName: string; name: string; priceMinor: number; foodType: FoodType }[];
+  unitPriceMinor: number;
+  taxRateBps: number;
+  subtotalMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+  note: string | null;
+};
+
+export type OrderDto = {
+  id: string;
+  /** Running number in the outlet: "#42". */
+  number: number;
+  status: OrderStatus;
+  branchId: string;
+  diningSessionId: string;
+  table: { id: string; code: string };
+  /** Who placed it: the guest's number and first name at the time. */
+  guest: { guestNumber: number; displayName: string | null };
+  lines: OrderLineDto[];
+  note: string | null;
+  subtotalMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+  taxInclusive: boolean;
+  placedAt: number;
+  decidedAt: number | null;
+  /** Staff only; null in the guest's view. */
+  decidedBy: { userId: string; displayName: string } | null;
+  rejectReason: string | null;
+  version: number;
+};
+
+/** The guest's view: every order at their table, theirs marked. */
+export type GuestOrderDto = Omit<OrderDto, 'decidedBy'> & { isYours: boolean };
+export type GuestOrdersDto = { orders: GuestOrderDto[] };

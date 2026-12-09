@@ -2,6 +2,7 @@ import {
   effectiveSubscriptionStatus,
   graceEndsAt,
   isSubscriptionUsable,
+  monthStartIst,
   type EffectiveSubscriptionStatus,
   type PlanLimit,
   type SubscriptionDto,
@@ -109,13 +110,27 @@ export async function joinCapacity(tdb: TenantDb, now: number) {
   return capacity(tdb, 'maxStaff', ent.plan.maxStaff, repo.activeMemberCountSql(tdb));
 }
 
+/**
+ * Room for one more guest order this calendar month (India time). The caller has checked
+ * that the subscription is usable and passes its plan.
+ */
+export async function orderCapacity(tdb: TenantDb, plan: SubscriptionPlan, now: number) {
+  return capacity(
+    tdb,
+    'maxMonthlyOrders',
+    plan.maxMonthlyOrders,
+    repo.orderCountSinceSql(tdb, monthStartIst(now)),
+  );
+}
+
 export async function usage(tdb: TenantDb, now: number): Promise<SubscriptionUsageDto> {
-  const [branches, staff, tables] = await Promise.all([
+  const [branches, staff, tables, ordersThisMonth] = await Promise.all([
     repo.countOf(tdb, repo.branchCountSql(tdb)),
     repo.countOf(tdb, repo.staffSeatCountSql(tdb, now)),
     repo.countOf(tdb, repo.tableCountSql(tdb)),
+    repo.countOf(tdb, repo.orderCountSinceSql(tdb, monthStartIst(now))),
   ]);
-  return { branches, staff, tables };
+  return { branches, staff, tables, ordersThisMonth };
 }
 
 export function toSubscriptionDto(ent: Entitlements): SubscriptionDto | null {

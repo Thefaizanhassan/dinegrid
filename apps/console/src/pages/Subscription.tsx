@@ -90,10 +90,13 @@ export function SubscriptionPage() {
               <dd>{limitText(usage.staff, plan.limits.maxStaff)}</dd>
               <dt>Tables</dt>
               <dd>{limitText(usage.tables, plan.limits.maxTables)}</dd>
+              <dt>Orders this month</dt>
+              <dd>{limitText(usage.ordersThisMonth, plan.limits.maxMonthlyOrders)}</dd>
             </dl>
             <p className="small muted">
               Staff seats count active members and open invitations; tables count those not
-              archived, across all outlets.
+              archived, across all outlets. Orders count every order guests placed since the 1st of
+              this month (India time).
             </p>
           </section>
           <section className="card">

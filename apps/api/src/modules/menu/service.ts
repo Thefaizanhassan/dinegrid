@@ -36,6 +36,7 @@ import type {
 } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
 import type { TenantContext } from '../../env';
+import { PRICES_INCLUDE_TAX } from '../../lib/config';
 import { sha256HexBytes } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
@@ -250,6 +251,7 @@ export async function buildOutletMenu(tdb: TenantDb, branchId: string): Promise<
 
   return {
     branchId,
+    pricesIncludeTax: PRICES_INCLUDE_TAX,
     categories: categories
       .map((c) => ({
         id: c.id,

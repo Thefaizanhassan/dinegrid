@@ -12,13 +12,26 @@ type Table = PublicTableDto['table'];
  * phone; each sees who else has joined. The server keeps the place in an HttpOnly cookie,
  * so this component only ever sees what the server answers.
  */
-export function TablePanel({ table, qrToken }: { table: Table; qrToken: string }) {
+export function TablePanel({
+  table,
+  qrToken,
+  onState,
+}: {
+  table: Table;
+  qrToken: string;
+  /** Told whenever the guest's place changes (the app shows ordering only once joined). */
+  onState?: (state: GuestStateDto) => void;
+}) {
   const [state, setState] = useState<GuestStateDto | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+
+  useEffect(() => {
+    if (state) onState?.(state);
+  }, [state, onState]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {

@@ -11,3 +11,4 @@ export * from './assignments';
 export * from './menu';
 export * from './customers';
 export * from './dining';
+export * from './orders';

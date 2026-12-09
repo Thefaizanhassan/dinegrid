@@ -443,6 +443,50 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
   await meera.reload();
   await expect(meera.getByText('2 people at this table: You (Meera) and Guest 2')).toBeVisible();
 
+  // Meera orders from her phone: two half plates of Paneer Tikka with cheese dip. The
+  // phone shows the price; the server prices the order again before taking it.
+  await meera
+    .getByRole('region', { name: 'Starters' })
+    .getByRole('button', { name: /Paneer Tikka/ })
+    .click();
+  const dish = meera.getByRole('dialog', { name: /Paneer Tikka/ });
+  await dish.getByRole('radio', { name: /Half/ }).check();
+  await dish.getByRole('checkbox', { name: /Cheese dip/ }).check();
+  await dish.getByRole('button', { name: 'One more' }).click();
+  await dish.getByRole('button', { name: 'Add to order · ₹440' }).click();
+  await expect(dish).toHaveCount(0);
+  await meera.getByRole('button', { name: /View order · 2 items · ₹462/ }).click();
+  const basket = meera.getByRole('dialog', { name: 'Your order' });
+  await expect(basket).toContainText('Cheese dip');
+  await basket.getByRole('button', { name: 'Place order · ₹462' }).click();
+  await expect(
+    meera.getByText('Order #1 is sent. The staff will confirm it shortly.'),
+  ).toBeVisible();
+  const meeraOrders = meera.getByRole('region', { name: 'Orders at this table' });
+  await expect(meeraOrders).toContainText('Sent, waiting for the staff');
+  await expect(meera.getByRole('button', { name: /View order/ })).toHaveCount(0);
+
+  // The waiter confirms it; Meera's phone shows that when it next looks.
+  await waiter
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Orders' })
+    .click();
+  const order = waiter.getByRole('listitem', { name: 'Order #1' });
+  await expect(order).toContainText('Table T1');
+  await expect(order).toContainText('Meera');
+  await expect(order).toContainText('2 × Paneer Tikka (Half)');
+  await expect(order).toContainText('Cheese dip');
+  await expect(order).toContainText('Total ₹462.00');
+  await order.getByRole('button', { name: 'Confirm order #1' }).click();
+  await expect(waiter.getByText('Order #1 for table T1 is confirmed.')).toBeVisible();
+  await expect(waiter.getByText(/No new orders/)).toBeVisible();
+  await waiter.getByRole('button', { name: 'Confirmed', exact: true }).click();
+  await expect(waiter.getByRole('listitem', { name: 'Order #1' })).toContainText(
+    `Confirmed by ${WAITER.name}`,
+  );
+  await meeraOrders.getByRole('button', { name: 'Refresh' }).click();
+  await expect(meeraOrders).toContainText('Confirmed by the staff');
+
   await waiter
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Open tables' })
@@ -496,6 +540,7 @@ test('the activity log records what happened', async () => {
     'menu.item_image_set',
     'menu.item_updated',
     'menu.item_availability_set',
+    'order.confirmed',
     'dining_session.closed',
   ]) {
     await expect(owner.getByRole('cell', { name: action, exact: true }).first()).toBeVisible();

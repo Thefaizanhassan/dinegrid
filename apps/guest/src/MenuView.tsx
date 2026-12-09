@@ -1,11 +1,19 @@
 import type { OutletMenuDto } from '@dinegrid/shared';
+import type { CartLine } from './cart';
 import { useMemo, useState } from 'react';
 import { FoodMark } from './FoodMark';
 import { ItemDialog } from './ItemDialog';
 import { filterMenu, priceLabel, type MenuItem } from './menu';
 
 /** The outlet's menu: sections, search, "veg only", and a dish's details on tap. */
-export function MenuView({ menu }: { menu: OutletMenuDto }) {
+export function MenuView({
+  menu,
+  onAdd,
+}: {
+  menu: OutletMenuDto;
+  /** Adds a dish to the guest's order; absent until the guest joins the table. */
+  onAdd?: ((line: Omit<CartLine, 'key'>) => void) | undefined;
+}) {
   const [query, setQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -82,7 +90,9 @@ export function MenuView({ menu }: { menu: OutletMenuDto }) {
           </ul>
         </section>
       ))}
-      {open ? <ItemDialog item={open} onClose={() => setOpenId(null)} /> : null}
+      {open ? (
+        <ItemDialog item={open} menu={menu} onAdd={onAdd} onClose={() => setOpenId(null)} />
+      ) : null}
     </main>
   );
 }

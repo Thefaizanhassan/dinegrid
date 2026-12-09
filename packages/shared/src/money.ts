@@ -66,6 +66,21 @@ export function percentOf(amount: number, basisPoints: number): number {
   );
 }
 
+/**
+ * The tax already contained in a tax-inclusive amount: `amount − amount ÷ (1 + rate)`,
+ * the net part rounded once, so net + tax always equals `amount`.
+ * `taxIncludedIn(10_500, 500)` → 500 (₹105.00 at 5 % holds ₹5.00 of tax).
+ */
+export function taxIncludedIn(amount: number, basisPoints: number): number {
+  assertMinorUnits(amount);
+  assertBasisPoints(basisPoints);
+  const net = divideRounded(
+    BigInt(amount) * BigInt(BASIS_POINTS_PER_UNIT),
+    BigInt(BASIS_POINTS_PER_UNIT + basisPoints),
+  );
+  return toSafeNumber(BigInt(amount) - net, 'taxIncludedIn');
+}
+
 /** Unit price × quantity, e.g. a line total. Quantity must be a non-negative integer. */
 export function multiplyMinor(unitAmount: number, quantity: number): number {
   assertMinorUnits(unitAmount, 'unitAmount');

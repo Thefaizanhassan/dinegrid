@@ -319,6 +319,7 @@ Key Phase 2 rules, recorded now so Phase 1 doesn't block them:
 - **Menu catalogue** (Task 2.4): one catalogue per restaurant shared by its outlets (`menu_categories`, `menu_items`, `menu_item_variants`, `addon_groups`, `addon_options`, `menu_item_addon_groups`); per-outlet state in `menu_item_outlets` (no row = available, `sold_out`, `hidden`). Items always have at least one variant; prices live on variants and options. Decisions D-093 to D-100.
 - **Guest app** (Task 2.6): `apps/guest`, built into the console's `dist/g/` and served by the same Worker, which answers every QR address `/t/<token>` with its page. It reads the table (`GET /public/tables/:token`) and the outlet's menu (`GET /public/tables/:token/menu`, built by the same `buildOutletMenu` as order pricing); the tenant and outlet come only from the token. Decisions D-105 to D-108.
 - **Dining and guest sessions** (Task 2.7): `dining_sessions` (one open per table, partial unique index) and `guest_sessions` (one per phone, cookie secret stored as SHA-256). A guest joins with `POST /api/v1/guest/session` (QR token) and is known afterwards by the `__Host-dg_guest` cookie; staff list and close sittings under `/api/v1/tenant`. Idle sittings expire lazily after 4 hours (the Cron sweep in §5 is not needed yet). Decisions D-109 to D-116.
+- **Orders** (Task 2.9): `orders`, `order_items`, `order_item_addons` (snapshots) and `idempotency_keys`. A guest with a place at the table posts ids and quantities with an `Idempotency-Key`; the server prices them with the shared `priceOrder` over `buildOutletMenu`, compares the total the guest saw, and writes everything in one batch guarded by the sitting, the guest's place, the menu versions read before pricing and the monthly plan limit. Numbers are per outlet. Staff confirm or turn down (`order.confirm`, audited). GST is assumed added on top (`PRICES_INCLUDE_TAX`). Decisions D-125 to D-134.
 
 ### 7.4 Waiter assignments and table handover
 
@@ -388,7 +389,7 @@ Later phases add, without changing the keys above: kitchen stations and tickets,
 ### 8.2 Guests
 
 - Menu browsing is public: a QR token resolves to branch and table, and no login is required.
-- Tapping "Join table" creates a **guest session** (Task 2.7; D-109): an opaque token in an HttpOnly cookie on the device, bound to the dining session. Ordering (2.9) will require it.
+- Tapping "Join table" creates a **guest session** (Task 2.7; D-109): an opaque token in an HttpOnly cookie on the device, bound to the dining session. Ordering (Task 2.9) requires it: the order's restaurant, outlet, table and sitting come from the guest session, never from the browser.
 - **Optional mobile OTP** (Task 2.8; D-117–D-124) links the guest session to a per-tenant `customers` record for history and loyalty. Customer profiles are per tenant, so one restaurant cannot see another's customers. OTP challenges are stored per tenant against the guest session (changed from "platform-level", D-121); the per-number send limit spans all tenants through the rate-limit table. Codes go through an `OtpSender` chosen by `OTP_PROVIDER`; none is configured until an SMS provider and DLT registration are in place, so the feature is off outside local development.
 
 ### 8.3 Authorization (RBAC)

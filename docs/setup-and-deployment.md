@@ -111,6 +111,7 @@ pnpm build
 2. Add an outlet, invite a staff member, open the invitation link in a private window.
 3. Sign in as the Super Admin (another browser or private window) to see `/admin/tenants` and `/admin/plans`.
 4. Under **Tables & QR** add a floor and a table; under **Menu** add a category, an item and maybe an add-on group. Open the table's QR address (the link under **Show QR**): the guest app shows the menu. Mark the item sold out under **Menu availability** and reload the guest page.
+5. On the guest page tap **Join table**, tap a dish, choose a size and **Add to order**, then **View order** and **Place order**. In the console, **Orders** shows the order under **New**: confirm it or turn it down, and the guest page shows which (it refreshes every 20 seconds, or tap **Refresh**).
 
 ### 2.7 Run the checks
 
@@ -198,11 +199,16 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0012_customers_otp.sql` | `customers` | A restaurant's customers: mobile numbers verified by a one-time code (`+91` and ten digits), one row per restaurant and number, first and last verification time. Restaurants never share customers | Yes |
 | | `guest_sessions` | **Rebuilt, data kept**: adds `customer_id` (the verified number linked to this place at the table). SQLite cannot add a foreign key to an existing table, so it is copied, the old one dropped and the copy renamed; existing guests start unverified. Tested on a database with a guest already at a table | (as above) |
 | | `otp_challenges` | One code sent to a number for a guest's place: SHA-256 of the code (never the code), tries used (at most 5), provider name, sent / expiry (5 minutes) / used times | Yes |
+| `0013_orders.sql` | `dining_sessions` | **New index only**: unique `(id, table_id, branch_id, tenant_id)`, so an order's table, outlet and sitting must belong together | (as above) |
+| | `orders` | One order from a guest's phone: outlet, table, sitting, guest place, number (#1, #2, … unique per outlet), status (`placed`, `confirmed`, `rejected`), the guest's number and name at the time, note, items / GST / total in paise, whether prices included GST, placed and decided times, who decided and the reason when turned down, version | Yes |
+| | `order_items` | The lines of an order as priced then: menu item and size, **copies** of their names, veg / non-veg / egg, quantity (1–20), unit price, GST rate, items / GST / total, kitchen note. Later menu edits never change these | Yes |
+| | `order_item_addons` | Add-ons chosen for a line, with copies of the group and option names, price and food mark | Yes |
+| | `idempotency_keys` | The `Idempotency-Key` of each order request for 24 hours (per guest place): SHA-256 of the request and the order it produced, so a retried request returns the same order instead of placing a second one | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-Later Phase 2 tasks add tables in new migration files (`0013_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+Phase 2's tables end with `0013_orders.sql`. Phase 3 adds tables in new migration files (`0014_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -327,7 +333,7 @@ curl -s https://dinegrid-api-staging.<your-subdomain>.workers.dev/api/v1/health
 curl -s https://dinegrid-api-staging.<your-subdomain>.workers.dev/api/v1/health/ready
 ```
 
-Both should answer `"ok": true` (`ready` checks the database). Then, in a browser: register a test restaurant, approve it as Super Admin, add an outlet, invite a staff member, upload a logo, add a table and a menu item, and open the table's QR address on a phone: the guest app must show the menu.
+Both should answer `"ok": true` (`ready` checks the database). Then, in a browser: register a test restaurant, approve it as Super Admin, add an outlet, invite a staff member, upload a logo, add a table and a menu item, and open the table's QR address on a phone: the guest app must show the menu. Join the table, place an order, and confirm it on the console's **Orders** page.
 
 ### 5.11 Set real plan prices
 
@@ -415,6 +421,12 @@ Later phases add provider keys (email, SMS, payments) the same way; the SMS prov
 | `MEDIA` (R2) | local folder | `dinegrid-media-staging` | `dinegrid-media-production` |
 | `ASSETS` (static assets) | `apps/console/dist` (console) and `apps/console/dist/g` (guest app) | same, console built with `--mode staging` | same, console built with `--mode production` |
 
+### Settings in code
+
+| Name | Where | Value | Meaning |
+|---|---|---|---|
+| `PRICES_INCLUDE_TAX` | `apps/api/src/lib/config.ts` | `false` | Whether menu prices already include GST. `false` (assumed until the owner decides, D-125): GST is added on top of each line from the item's GST rate, and guests see "Prices do not include GST". `true`: GST is worked out from inside the price. Changing it needs a deployment; orders already placed keep the way they were priced (`orders.tax_inclusive`) |
+
 ### Console build settings (`apps/console/.env.<mode>`)
 
 | Name | Meaning |
@@ -464,6 +476,12 @@ Plans and prices (paise):
 
 ```bash
 pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT code, price_monthly_minor, max_branches, max_staff, is_placeholder FROM subscription_plans ORDER BY sort_order"
+```
+
+Orders per outlet this month (IST), by status:
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT branch_id, status, COUNT(*) AS n, SUM(total_minor) AS total_paise FROM orders WHERE placed_at >= CAST(strftime('%s', date('now', '+330 minutes', 'start of month'), '-330 minutes') AS INTEGER) * 1000 GROUP BY branch_id, status"
 ```
 
 Latest activity:
