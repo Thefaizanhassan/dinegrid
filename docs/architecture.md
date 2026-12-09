@@ -315,6 +315,45 @@ Key Phase 2 rules, recorded now so Phase 1 doesn't block them:
 - **Each phone gets its own guest session** (an opaque token) linked to the dining session. That makes carts independent while orders roll up to the shared session.
 - **Carts are client-side** (on the device), and the server **re-prices every order** at placement from the current menu. `order_items` store snapshots of name, variant, add-ons, unit price and tax rate, so later menu edits never change historical orders.
 - **QR codes hold a random, unguessable token** (≥128 bits) in the URL path. Regenerating creates a new token and deactivates the old one. QR lookups are rate-limited.
+- **Waiter table assignments** (owner requirement, 2026-12-09): see §7.4.
+
+### 7.4 Waiter assignments and table handover
+
+Owner requirement: waiters have their own interface, one waiter can manage many tables, and a waiter can hand a table over to another waiter.
+
+```mermaid
+erDiagram
+  DINING_TABLES ||--o{ TABLE_ASSIGNMENTS : "served by"
+  MEMBERSHIPS ||--o{ TABLE_ASSIGNMENTS : "assigned to (waiter)"
+  DINING_SESSIONS }o--|| MEMBERSHIPS : "served by (snapshot)"
+
+  TABLE_ASSIGNMENTS {
+    text id PK
+    text tenant_id
+    text branch_id
+    text table_id FK
+    text waiter_membership_id FK
+    text assigned_by_user_id
+    text handover_from_id "previous assignment, nullable"
+    text handover_note
+    int assigned_at
+    int released_at "null = active"
+    text release_reason "handover|unassigned|shift_end|membership_ended"
+  }
+```
+
+Rules:
+
+- **One active waiter per table**: a partial unique index, `UNIQUE(table_id) WHERE released_at IS NULL`. A waiter can hold any number of active assignments, so one waiter can manage many tables.
+- **History is never overwritten.** Assignments are append-only: a handover *releases* the current row and *inserts* a new one, in one D1 batch together with an audit log row and an outbox event. Staff-performance reports later read this history.
+- **Handover is a conditional write.** The release statement only matches if the assignment is still active (`WHERE id = ? AND released_at IS NULL`). If two people hand over the same table at once, exactly one succeeds and the other gets a conflict.
+- **Who can hand over**: the waiter currently assigned, or anyone with `table.assign` (branch manager and above, counter staff by default). A waiter cannot take a table from another waiter without that permission. Both waiters must be active members scoped to the table's branch.
+- **Bulk handover**: "hand over all my tables" (e.g. at shift end) is the same operation on several tables, in one batch.
+- **Open work follows the table.** Pending orders, ready-to-serve items, assistance requests and bill requests are routed by table. After a handover they notify the new waiter through `BranchHub`. Nothing has to be copied.
+- **Dining sessions snapshot the serving waiter**, so a bill keeps the waiter who served it even after later handovers.
+- **Assumption:** a handover takes effect immediately and the receiving waiter is notified. There is no accept/decline step; one can be added later as a `pending` status without changing the table.
+
+Delivery: the schema and the assignment/handover API arrive with tables in **Phase 2** (M11). The waiter interface (my tables, live updates, handover screen) arrives in **Phase 3** (M19), with real-time notifications.
 
 Later phases add, without changing the keys above: kitchen stations and tickets, bills, invoices, payments, refunds, inventory, recipes, stock transactions, suppliers, purchase orders, customers and loyalty, reviews, notifications, reservations and deliveries.
 
@@ -366,6 +405,8 @@ Default role matrix (abbreviated; the full matrix is written during the RBAC tas
 | Staff management | ✔ | ✔ | own branch | | | | | |
 | Menu & tables | ✔ | ✔ | own branch | | | | | |
 | Verify/confirm orders | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
+| Assign tables to waiters / any handover | ✔ | ✔ | ✔ | ✔ | | | | |
+| Hand over own tables | | | | | ✔ | | | |
 | Kitchen statuses | ✔ | ✔ | ✔ | | | ✔ | ✔ | |
 | Payments (cash) | ✔ | ✔ | ✔ | ✔ | | | | |
 | Refunds/discount approval | ✔ | ✔ | ✔ | | | | | |
@@ -453,7 +494,7 @@ A `packages/ui` design-system package is created only when both frontends actual
 | M8 | Subscriptions & entitlements foundation | 1 | M7 |
 | M9 | Branding & media (R2 uploads) | 1 | M4 |
 | M10 | Audit log, idempotency, outbox | 1 (introduced as soon as first needed) | M2 |
-| M11 | Floors, tables, QR codes | 2 | M5 |
+| M11 | Floors, tables, QR codes, waiter table assignments & handover API | 2 | M5, M6 |
 | M12 | Menu catalogue (categories, items, variants, add-ons, availability) | 2 | M5, M9 |
 | M13 | Guest app, dining & guest sessions, multi-guest tables | 2 | M11, M12 |
 | M14 | Customer OTP auth | 2 | M13 |
@@ -461,7 +502,7 @@ A `packages/ui` design-system package is created only when both frontends actual
 | M16 | Real-time hubs (Durable Objects) | 3 | M10, M15 |
 | M17 | Counter dashboard & order verification | 3 | M15, M16 |
 | M18 | Kitchen stations & KDS | 3 | M16 |
-| M19 | Waiter dashboard & assistance requests | 3 | M16 |
+| M19 | Waiter interface: my tables (many per waiter), table handover, assistance requests | 3 | M11, M16 |
 | M20 | Table status engine | 3 | M11, M15 |
 | M21–M26 | POS, billing & tax, payments, split/partial, refunds, receipts | 4 | |
 | M27–M30 | Inventory, recipes, procurement, food cost | 5 | |
@@ -486,14 +527,14 @@ Phase definitions follow the spec. **Phase 1** is broken into the task sequence 
 | 1.7 | Branches CRUD | Scoped tests; plan-limit hook stubbed to *pending* (clearly marked) until 1.10 |
 | 1.8 | Memberships, staff invitation, roles, branch scope, `authorize()` | Role-matrix tests for each role |
 | 1.9 | Platform admin foundation: list/approve/suspend tenants, audit log | Non-admin access denied; suspended tenant blocked |
-| 1.10 | Subscription plans, subscriptions, entitlements checks, trial/grace states (lifecycle automation via Workflows comes later) | Limit enforcement tests; expired-subscription tests |
+| 1.10 | The three subscription plans (Starter, Professional, Enterprise), subscriptions, entitlements checks, trial/grace states (lifecycle automation via Workflows comes later). Prices and limits are data the Super Admin edits, not code | Limit enforcement tests; expired-subscription tests |
 | 1.11 | Restaurant profile & branding (R2 uploads, validation) | File type/size validation; tenant-scoped keys |
 | 1.12 | Console app scaffold + login + registration + branches + staff + branding screens wired to the real API | Playwright: register → login → create branch → invite staff |
 
 ### Later phases (summary)
 
-- **Phase 2**: tables/floors/QR → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.
-- **Phase 3**: Durable Object hubs and outbox delivery → counter verification → stations and KDS routing → waiter dashboard and assistance → table status engine.
+- **Phase 2**: tables/floors/QR + waiter table assignments → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.
+- **Phase 3**: Durable Object hubs and outbox delivery → counter verification → stations and KDS routing → waiter interface (multiple tables per waiter, table handover) and assistance → table status engine.
 - **Phase 4**: POS orders → bill engine (tax, discounts, service charge, rounding) → invoices with GST numbering → payment abstraction → cash → gateway/UPI → split/partial → refunds → receipts (PDF/WhatsApp/email).
 - **Phase 5**: inventory items/units → stock ledger → recipes → idempotent deductions → suppliers/POs → transfers → wastage → food cost.
 - **Phase 6**: CRM → loyalty ledger → tiers/rewards → coupons → segmentation → reviews and feedback.

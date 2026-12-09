@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local secrets. .dev.vars is git-ignored.
+# No secrets are needed yet (Task 1.1). Turnstile and provider keys are added by later tasks.

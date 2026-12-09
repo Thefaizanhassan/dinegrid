@@ -25,7 +25,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 
 ## Phase 1 — SaaS Foundation
 
-- [ ] 1.1 Monorepo scaffold, Hono health endpoint, test harness
+- [x] 1.1 Monorepo scaffold, Hono health endpoint, test harness
 - [ ] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
 - [ ] 1.3 D1 + Drizzle + migration workflow; first migration
 - [ ] 1.4 Password hashing, sessions, login/logout/me
@@ -34,9 +34,14 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [ ] 1.7 Branches CRUD
 - [ ] 1.8 Memberships, staff invites, roles, `authorize()`
 - [ ] 1.9 Platform admin foundation + audit log
-- [ ] 1.10 Plans, subscriptions, entitlements
+- [ ] 1.10 The three plans (Starter, Professional, Enterprise), subscriptions, entitlements
 - [ ] 1.11 Restaurant profile & branding (R2)
 - [ ] 1.12 Console app screens for Phase 1 + E2E
+
+## Owner requirements captured for later phases
+
+- [ ] Waiter table assignments: one active waiter per table, many tables per waiter, handover history (schema + API in Phase 2, M11; design in `architecture.md` §7.4)
+- [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19)
 
 ## Phases 2–8
 
@@ -50,16 +55,24 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 _None yet._
 
 ### API endpoints
-_None yet._
+| Method | Path | Auth | Task |
+|---|---|---|---|
+| GET | `/api/v1/health` | Public | 1.1 |
+| * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 ### Frontend components / screens
 _None yet._
 
 ### Services & functions
-_None yet._
+| Item | Location | Task |
+|---|---|---|
+| `createApp()` — Hono app, route mounting, JSON 404/500 handlers | `apps/api/src/app.ts` | 1.1 |
+| `healthRoutes` | `apps/api/src/modules/health/routes.ts` | 1.1 |
 
 ### Tests
-_None yet._
+| Suite | Tests | Runs in | Task |
+|---|---|---|---|
+| `apps/api/src/modules/health/health.test.ts` | 3 (health 200, wrong method 404, unknown route JSON 404) | workerd | 1.1 |
 
 ### External integrations
 | Integration | Status |
@@ -70,6 +83,21 @@ _None yet._
 | SMS / OTP (DLT registration) | Not selected |
 | WhatsApp | Not selected |
 | Email | Not selected |
+
+### Tooling
+| Tool | Version | Notes |
+|---|---|---|
+| Node.js | ≥ 22.12 (`.nvmrc` = 22) | required by Hono 5 |
+| pnpm | 10.28.0 | pinned via `packageManager` |
+| TypeScript | 6.0.x | not 7: see D-020 |
+| Hono | 5.x | |
+| Wrangler | 4.x | |
+| Vitest + `@cloudflare/vitest-plugin` | 5.x / 1.x | |
+| ESLint + typescript-eslint, Prettier | 10.x / 8.x, 3.x | |
+| CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, test |
+
+### Inputs needed from the owner
+- Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. Needed by Task 1.10. If they are not ready by then, the seed values are marked as placeholders and the Super Admin can change them later without a code change.
 
 ### Open decisions awaiting the owner
 - D-016 Payment funds flow (before Phase 4)

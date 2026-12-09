@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+worker-configuration.d.ts
+.wrangler/
+dist/
+coverage/
+# Hand-written docs: keep tables unpadded so checklist updates stay small diffs
+*.md

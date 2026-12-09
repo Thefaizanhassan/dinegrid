@@ -1,0 +1,13 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "dinegrid-api",
+  "main": "src/index.ts",
+  // Pinned runtime behaviour. Raise deliberately, never automatically.
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    "APP_ENV": "local",
+  },
+  // Bindings (D1, R2, KV, Durable Objects, Queues) are added by the tasks that need them.
+  // Staging/production environments are added with the first deployment task.
+}

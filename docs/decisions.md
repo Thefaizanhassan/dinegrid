@@ -22,6 +22,9 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-015 | 2026-12-09 | GSTIN and invoice number series are per branch, per financial year | Accepted (assumption) |
 | D-016 | 2026-12-09 | Each restaurant connects its own payment gateway account; DineGrid does not hold restaurant funds | **Proposed** — confirm before Phase 4 |
 | D-017 | 2026-12-09 | POS is online-first; offline mode decided separately in Phase 4 | **Proposed** — confirm before Phase 4 |
+| D-018 | 2026-12-09 | Exactly three subscription plans at launch (Starter, Professional, Enterprise). Prices, limits and trial length are database rows the Super Admin edits, not code | Accepted (owner requirement) |
+| D-019 | 2026-12-09 | Waiter assignments are per table, append-only history, one active waiter per table, many tables per waiter; handover = release + insert in one batch; immediate (no accept step) | Accepted (owner requirement; "immediate" is an assumption) |
+| D-020 | 2026-12-09 | Pin TypeScript 6.0.x: typescript-eslint does not yet support TypeScript 7 (peer range `<6.1.0`) | Accepted |
 
 ## Rationale notes
 

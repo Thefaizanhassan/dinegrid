@@ -2,8 +2,39 @@
 
 Multi-tenant restaurant management, POS, QR ordering and billing SaaS, built on Cloudflare (Workers, D1, R2, KV, Durable Objects, Queues).
 
-**Status:** Phase 0 (architecture & planning) complete. No application code yet.
+**Status:** Phase 1 in progress — see the [checklist](docs/checklist.md).
 
 - [Architecture & development plan](docs/architecture.md)
 - [Implementation checklist](docs/checklist.md)
 - [Technical decision record](docs/decisions.md)
+
+## Repository layout
+
+```
+apps/api      Cloudflare Worker (Hono) — the backend API
+docs/         Architecture, checklist, decisions
+```
+
+`apps/console`, `apps/guest` and `packages/shared` are added by the tasks that need them.
+
+## Getting started
+
+Requirements: Node.js 22.12+ and pnpm 10 (`corepack enable` installs the pinned version).
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm --filter @dinegrid/api dev
+```
+
+The API then answers at <http://localhost:8787/api/v1/health>. No Cloudflare account is needed for local development.
+
+## Checks
+
+```bash
+pnpm check
+```
+
+Runs typecheck, lint, format check and tests (the same steps as CI). Tests run inside the real Workers runtime (`workerd`) via `@cloudflare/vitest-plugin`.
