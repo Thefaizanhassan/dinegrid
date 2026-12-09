@@ -43,6 +43,8 @@ Applies to `apps/api`. Conventions (ids, timestamps, money, enums) are in [`arch
 - **One concern per migration**, named for what it does (`0003_branches`, `0004_users_add_last_login`).
 - **Data changes** (backfills) go in their own migration, written by hand with `--custom` (`drizzle-kit generate --custom --name=...`), and must be safe to run on a large table.
 - **Production migrations run before the code that needs them is deployed** (see below).
+- **Keep each LIKE/GLOB pattern in a CHECK under 50 bytes.** D1 rejects longer patterns with "LIKE or GLOB pattern too complex", at insert time, not when the migration runs. Split long patterns with `substr()` (see `branches_gstin_check`).
+- **Tenant-owned tables** carry `tenant_id` (FK to `tenants`) and are read and written only through `TenantDb` (decision D-045).
 
 ## Rollback strategy
 

@@ -1,0 +1,56 @@
+import type { MembershipRole } from './tenancy';
+
+/**
+ * Permission codes: what a member may do inside a restaurant. Roles map to permission sets
+ * here, in one place; the API checks permissions (never role names) with `authorize()`.
+ * Branch-limited members get these only for their branches (Task 1.8).
+ * The matrix follows docs/architecture.md §8.3.
+ */
+export const PERMISSIONS = [
+  'subscription.manage',
+  'tenant.profile.manage',
+  'branch.view',
+  'branch.manage',
+  'staff.view',
+  'staff.manage',
+  'menu.manage',
+  'table.manage',
+  'order.confirm',
+  'table.assign',
+  'table.handover.own',
+  'kitchen.update',
+  'payment.cash',
+  'refund.approve',
+  'report.financial.view',
+  'audit.view',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+const ALL: readonly Permission[] = PERMISSIONS;
+
+export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
+  owner: ALL,
+  restaurant_manager: ALL.filter((p) => p !== 'subscription.manage'),
+  branch_manager: [
+    'branch.view',
+    'staff.view',
+    'staff.manage',
+    'menu.manage',
+    'table.manage',
+    'order.confirm',
+    'table.assign',
+    'kitchen.update',
+    'payment.cash',
+    'refund.approve',
+    'report.financial.view',
+  ],
+  counter: ['branch.view', 'order.confirm', 'table.assign', 'payment.cash'],
+  waiter: ['branch.view', 'order.confirm', 'table.handover.own'],
+  kitchen_manager: ['branch.view', 'kitchen.update'],
+  kitchen_staff: ['branch.view', 'kitchen.update'],
+  accountant: ['branch.view', 'report.financial.view'],
+};
+
+export function roleHasPermission(role: MembershipRole, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}

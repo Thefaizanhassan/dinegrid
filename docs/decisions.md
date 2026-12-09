@@ -50,6 +50,11 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-043 | 2026-12-09 | Tenant-scoped routes refuse with 403 and a machine-readable `details.reason`; pending and suspended tenants may only reach routes that opt in (e.g. the tenant summary) | Accepted |
 | D-044 | 2026-12-09 | Super Admins have no implicit access to tenant routes (no impersonation); they act through `/platform` routes | Accepted |
 | D-045 | 2026-12-09 | Repositories of tenant-owned tables take `TenantDb` as their first parameter; a CI script enforces it, and isolation tests prove it per module | Accepted |
+| D-046 | 2026-12-09 | Permission codes, the role → permission matrix and `authorize()` were built in Task 1.7 (branches needed them); 1.8 adds branch scope. Owners hold every permission | Accepted |
+| D-047 | 2026-12-09 | Branch addresses are explicit columns (line 1/2, city, GST state code, PIN), not `address_json`, so they can be validated and constrained | Accepted |
+| D-048 | 2026-12-09 | GSTIN is checked for layout, check character and state match (app), and layout + state match (DB). Whether it is actually registered is not checked (needs a GST data provider) | Accepted |
+| D-049 | 2026-12-09 | GST state codes 25 and 28 (retired) are not accepted for new branches | Accepted (assumption) |
+| D-050 | 2026-12-09 | Branches are archived, never deleted; an archived branch must be restored before it can be edited | Accepted |
 
 ## Rationale notes
 

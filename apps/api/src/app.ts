@@ -7,6 +7,7 @@ import { csrfMiddleware } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestIdMiddleware } from './middleware/request-id';
 import { authRoutes } from './modules/auth/routes';
+import { branchRoutes } from './modules/branches/routes';
 import { healthRoutes } from './modules/health/routes';
 import { registrationRoutes } from './modules/registration/routes';
 import { tenantRoutes } from './modules/tenant/routes';
@@ -41,6 +42,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/health', healthRoutes);
   app.route('/api/v1/auth', authRoutes);
   app.route('/api/v1/registration', registrationRoutes);
+  app.route('/api/v1/tenant/branches', branchRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
 
   app.notFound(notFoundHandler);

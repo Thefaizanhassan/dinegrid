@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { PERMISSIONS, ROLE_PERMISSIONS, roleHasPermission, type Permission } from './permissions';
+import { MEMBERSHIP_ROLES, type MembershipRole } from './tenancy';
+
+/**
+ * The role matrix, written out in full so that any change to who may do what is a
+ * deliberate, reviewed edit to this table (docs/architecture.md §8.3).
+ */
+const EXPECTED: Record<Permission, MembershipRole[]> = {
+  'subscription.manage': ['owner'],
+  'tenant.profile.manage': ['owner', 'restaurant_manager'],
+  'branch.view': [...MEMBERSHIP_ROLES],
+  'branch.manage': ['owner', 'restaurant_manager'],
+  'staff.view': ['owner', 'restaurant_manager', 'branch_manager'],
+  'staff.manage': ['owner', 'restaurant_manager', 'branch_manager'],
+  'menu.manage': ['owner', 'restaurant_manager', 'branch_manager'],
+  'table.manage': ['owner', 'restaurant_manager', 'branch_manager'],
+  'order.confirm': ['owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter'],
+  'table.assign': ['owner', 'restaurant_manager', 'branch_manager', 'counter'],
+  'table.handover.own': ['owner', 'restaurant_manager', 'waiter'],
+  'kitchen.update': [
+    'owner',
+    'restaurant_manager',
+    'branch_manager',
+    'kitchen_manager',
+    'kitchen_staff',
+  ],
+  'payment.cash': ['owner', 'restaurant_manager', 'branch_manager', 'counter'],
+  'refund.approve': ['owner', 'restaurant_manager', 'branch_manager'],
+  'report.financial.view': ['owner', 'restaurant_manager', 'branch_manager', 'accountant'],
+  'audit.view': ['owner', 'restaurant_manager'],
+};
+
+describe('role matrix', () => {
+  it.each(PERMISSIONS.map((p) => [p]))('%s is granted to exactly the expected roles', (p) => {
+    const granted = MEMBERSHIP_ROLES.filter((role) => roleHasPermission(role, p));
+    expect([...granted].sort()).toEqual([...EXPECTED[p]].sort());
+  });
+
+  it('only uses known permission codes', () => {
+    for (const perms of Object.values(ROLE_PERMISSIONS)) {
+      for (const p of perms) expect(PERMISSIONS).toContain(p);
+    }
+  });
+});
