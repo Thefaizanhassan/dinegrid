@@ -62,9 +62,15 @@ export const updateProfileSchema = z
   .refine((v) => Object.keys(v).length > 1, 'Change at least one field');
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
-/** Branding images: purpose, accepted types and limits. No SVG (it can carry scripts). */
-export const MEDIA_PURPOSES = ['logo', 'banner'] as const;
+/**
+ * Uploaded images: purpose, accepted types and limits. No SVG (it can carry scripts).
+ * `menu_item` photos were added in Task 2.4.
+ */
+export const MEDIA_PURPOSES = ['logo', 'banner', 'menu_item'] as const;
 export type MediaPurpose = (typeof MEDIA_PURPOSES)[number];
+/** The restaurant's own images, one of each, set on the profile. */
+export const BRANDING_PURPOSES = ['logo', 'banner'] as const;
+export type BrandingPurpose = (typeof BRANDING_PURPOSES)[number];
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
@@ -81,6 +87,20 @@ export const MEDIA_RULES: Record<
     maxWidth: 6000,
     maxHeight: 6000,
   },
+  menu_item: {
+    maxBytes: 2 * 1024 * 1024,
+    minWidth: 200,
+    minHeight: 200,
+    maxWidth: 6000,
+    maxHeight: 6000,
+  },
+};
+
+/** How each purpose is named in messages. */
+export const MEDIA_LABELS: Record<MediaPurpose, string> = {
+  logo: 'logo',
+  banner: 'banner',
+  menu_item: 'item photo',
 };
 
 export type MediaDto = {

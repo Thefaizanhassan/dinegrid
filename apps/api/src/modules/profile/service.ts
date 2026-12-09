@@ -4,6 +4,8 @@ import {
   MEDIA_RULES,
   type ImageType,
   type MediaDto,
+  MEDIA_LABELS,
+  type BrandingPurpose,
   type MediaPurpose,
   type ProfileDto,
   type UpdateProfileInput,
@@ -155,7 +157,7 @@ export function checkImage(
   if (bytes.byteLength === 0) throw invalidFile('The file is empty');
   if (bytes.byteLength > rules.maxBytes)
     throw errors.payloadTooLarge(
-      `Images for the ${purpose} must be at most ${rules.maxBytes / MB} MB`,
+      `Images for the ${MEDIA_LABELS[purpose]} must be at most ${rules.maxBytes / MB} MB`,
     );
   const info = imageInfo(bytes);
   if (!info) throw invalidFile('This file is not a PNG, JPEG or WebP image');
@@ -167,7 +169,7 @@ export function checkImage(
     info.height > rules.maxHeight
   ) {
     throw invalidFile(
-      `The ${purpose} must be between ${rules.minWidth}×${rules.minHeight} and ${rules.maxWidth}×${rules.maxHeight} pixels`,
+      `The ${MEDIA_LABELS[purpose]} must be between ${rules.minWidth}×${rules.minHeight} and ${rules.maxWidth}×${rules.maxHeight} pixels`,
     );
   }
   return info as { type: ImageType; width: number; height: number };
@@ -177,7 +179,7 @@ export function checkImage(
  * Removes R2 objects of deleted images (this one's predecessors, and any left over by an
  * earlier failure). Best effort: a failure is logged and retried on the next change.
  */
-async function purgeDeleted(
+export async function purgeDeleted(
   tdb: TenantDb,
   bucket: R2Bucket,
   now: number,
@@ -204,7 +206,7 @@ async function purgeDeleted(
 export async function setImage(
   tdb: TenantDb,
   bucket: R2Bucket,
-  purpose: MediaPurpose,
+  purpose: BrandingPurpose,
   declaredType: string | undefined,
   bytes: Uint8Array,
   actor: AuditActor & { userId: string },
@@ -298,7 +300,7 @@ export async function setImage(
 export async function removeImage(
   tdb: TenantDb,
   bucket: R2Bucket,
-  purpose: MediaPurpose,
+  purpose: BrandingPurpose,
   actor: AuditActor,
   now: number,
 ) {

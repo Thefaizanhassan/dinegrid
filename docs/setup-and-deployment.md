@@ -174,11 +174,19 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `dining_tables` | Tables: floor, outlet, code as printed (unique per outlet, e.g. `T1`, `A-12`), seats (1–50), display order, status. Composite keys keep a table, its floor and its outlet in one restaurant | Yes |
 | | `qr_codes` | The code printed on each table: a 32-character random token (the address is `<GUEST_BASE_URL>/t/<token>`), revoked time. At most one working (not revoked) code per table | Yes |
 | `0009_table_assignments.sql` | `table_assignments` | Which waiter serves which table: waiter, who assigned, previous assignment (handover), note, assigned and released times, who released and why (`handover`, `unassigned`, `staff_changed`, `table_archived`). History is never overwritten; one active waiter per table | Yes |
+| `0010_menu_catalogue.sql` | `media_assets`, `tenant_profiles` | **Rebuilt, data kept**: `media_assets` now also holds menu item photos (stored under `tenants/<id>/menu/`). SQLite cannot change a `CHECK`, so both tables are copied, the old ones dropped and the copies renamed, in an order that never breaks a foreign key. Tested on a database that already has a logo | (as above) |
+| | `menu_categories` | Menu sections ("Starters", "Mains"): name (unique per restaurant), description, order, status | Yes |
+| | `menu_items` | Dishes and drinks: category, name (unique per category), description, veg / non-veg / egg, GST rate (basis points, default 5 %), photo, order, status, edit version | Yes |
+| | `menu_item_variants` | Sizes or portions with their price in paise ("Half", "Full"; "Regular" alone). Every active item has at least one. Dropped variants are archived, not deleted | Yes |
+| | `addon_groups` | Extras or choices offered with items ("Toppings", "Spice level"): how many a guest must and may pick, status, edit version | Yes |
+| | `addon_options` | The choices in a group, each with an extra price (0 for free) and a veg / non-veg / egg mark | Yes |
+| | `menu_item_addon_groups` | Which groups an item offers, in order | Yes |
+| | `menu_item_outlets` | Items that are not simply available in an outlet: `sold_out` (for now) or `hidden` (not sold there). No row means available | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-Later Phase 2 tasks add tables in new migration files (`0010_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+Later Phase 2 tasks add tables in new migration files (`0011_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 

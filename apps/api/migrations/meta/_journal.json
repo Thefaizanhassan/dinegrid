@@ -71,6 +71,13 @@
       "when": 1796819428667,
       "tag": "0009_table_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796820918219,
+      "tag": "0010_menu_catalogue",
+      "breakpoints": true
     }
   ]
 }

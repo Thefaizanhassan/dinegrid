@@ -6,7 +6,7 @@ import {
   MEDIA_RULES,
   THEME_MODES,
   updateProfileSchema,
-  type MediaPurpose,
+  type BrandingPurpose,
   type ProfileDto,
 } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
@@ -308,7 +308,7 @@ function ImageSlot({
   canEdit,
   onChange,
 }: {
-  purpose: MediaPurpose;
+  purpose: BrandingPurpose;
   profile: ProfileDto;
   canEdit: boolean;
   onChange: (profile: ProfileDto) => void;

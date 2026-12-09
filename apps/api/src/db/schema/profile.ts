@@ -13,7 +13,7 @@ import { col, idColumn, inList, timestamps } from './helpers';
 import { tenants, users } from './platform';
 
 /**
- * Uploaded images (logos, banners) stored in R2. Tenant-owned. A replaced or removed image
+ * Uploaded images (logos, banners, menu item photos) stored in R2. Tenant-owned. A replaced or removed image
  * keeps its row with `deleted_at` set; its R2 object is then deleted and `purged_at` set.
  */
 export const mediaAssets = sqliteTable(
@@ -24,7 +24,7 @@ export const mediaAssets = sqliteTable(
       .notNull()
       .references(() => tenants.id),
     purpose: text('purpose', { enum: MEDIA_PURPOSES }).notNull(),
-    /** tenants/<tenantId>/branding/<id>.<ext>; never derived from user input. */
+    /** tenants/<tenantId>/<branding|menu>/<id>.<ext>; never derived from user input. */
     r2Key: text('r2_key').notNull(),
     contentType: text('content_type', { enum: IMAGE_TYPES }).notNull(),
     byteSize: integer('byte_size', { mode: 'number' }).notNull(),
@@ -45,7 +45,8 @@ export const mediaAssets = sqliteTable(
     check('media_assets_content_type_check', inList(t.contentType, IMAGE_TYPES)),
     check(
       'media_assets_key_check',
-      sql`${col(t.r2Key)} = 'tenants/' || ${col(t.tenantId)} || '/branding/' || ${col(t.id)} || '.' ||
+      sql`${col(t.r2Key)} = 'tenants/' || ${col(t.tenantId)} || '/' ||
+        CASE ${col(t.purpose)} WHEN 'menu_item' THEN 'menu' ELSE 'branding' END || '/' || ${col(t.id)} || '.' ||
         CASE ${col(t.contentType)} WHEN 'image/png' THEN 'png' WHEN 'image/jpeg' THEN 'jpg' ELSE 'webp' END`,
     ),
     check(

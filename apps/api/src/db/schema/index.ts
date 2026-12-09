@@ -8,3 +8,4 @@ export * from './system';
 export * from './profile';
 export * from './tables';
 export * from './assignments';
+export * from './menu';

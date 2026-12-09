@@ -40,6 +40,21 @@ export const AUDIT_ACTIONS = [
   'table.assigned',
   'table.handed_over',
   'table.unassigned',
+  'menu.category_created',
+  'menu.category_updated',
+  'menu.category_archived',
+  'menu.category_restored',
+  'menu.item_created',
+  'menu.item_updated',
+  'menu.item_archived',
+  'menu.item_restored',
+  'menu.item_image_set',
+  'menu.item_image_removed',
+  'menu.item_availability_set',
+  'menu.addon_group_created',
+  'menu.addon_group_updated',
+  'menu.addon_group_archived',
+  'menu.addon_group_restored',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -53,6 +68,9 @@ export const AUDIT_ENTITY_TYPES = [
   'plan',
   'floor',
   'table',
+  'menu_category',
+  'menu_item',
+  'addon_group',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

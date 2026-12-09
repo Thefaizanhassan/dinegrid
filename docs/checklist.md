@@ -44,6 +44,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 2.1 Floors, tables and QR codes: floors and tables per outlet (create, list, edit, move between floors, archive, restore), one working QR code per table (random 32-character token, regenerate revokes the old one), table plan limit (Starter 20, Professional 60, placeholders) enforced atomically, public QR look-up for guests (`GET /api/v1/public/tables/:token`) with restaurant branding
 - [x] 2.2 Waiter table assignments and handover (API): one active waiter per table, many tables per waiter, assign, hand over (by a manager or by the waiter themself), unassign, bulk "hand over my tables" at shift end, waiter picker with table counts, "my tables", table history; append-only history; automatic release when a waiter is disabled, loses the outlet or the role, or the table/outlet is archived
 - [x] 2.3 Console screens for tables, QR and waiters: outlet picker kept in the URL; floors (add, rename, archive, restore); tables (add, edit, move floor, archive, restore, show QR, new QR code); printable QR sheet (all tables or one); waiter assignments (assign, hand over, unassign, history, bulk handover); "My tables" for waiters (hand over one table or all at shift end); public guest page `/t/<token>` with the restaurant's branding (menu and ordering come in 2.6); table usage on the Subscription page
+- [x] 2.4 Menu catalogue API: one catalogue per restaurant shared by its outlets; categories (create, rename, order, archive when empty, restore); items with veg/non-veg/egg mark, GST rate, 1–10 priced variants and up to 10 add-on groups, saved as a whole with a version check; add-on groups with 1–30 priced options and min/max choices; archive/restore everywhere (nothing deleted); item photos in R2 counted toward the storage limit; per-outlet availability (sold out / not sold here) settable by branch managers for their outlets; the menu one outlet offers (`GET /branches/:id/menu`) for the guest app and order pricing; size caps; audit entries for every change
 
 ## Owner requirements captured for later phases
 
@@ -70,6 +71,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0006_subscriptions.sql` | `subscription_plans` (unique code, CHECKs on prices ≥ 0, limits NULL or ≥ 1, features JSON array, INR) seeded with Starter/Professional/Enterprise **placeholders**; `subscriptions` (one per tenant, CHECKs on status/period/dates); `batch_assertions` (always empty; aborts a batch when a guard fails) | 1.10 |
 | `apps/api/migrations/0007_profile_branding.sql` | `media_assets` (tenant-owned; R2 key CHECKed against tenant/id/type, size/dimension/sha256 CHECKs, `deleted_at`/`purged_at`), `tenant_profiles` (one per tenant; composite FKs pin logo/banner to the same tenant; colour, font, theme, URL, contact and version CHECKs) | 1.11 |
 | `apps/api/migrations/0008_floors_tables_qr.sql` | `floors` (unique outlet+name, composite FK `(branch_id, tenant_id)` → branches, CHECKs on name/order/status/archived_at), `dining_tables` (unique outlet+code, composite FK `(floor_id, branch_id, tenant_id)` → floors, CHECKs on code/seats/order/status), `qr_codes` (unique token, partial unique `table_id WHERE revoked_at IS NULL`, composite FK to `dining_tables`, token format CHECK) | 2.1 |
+| `apps/api/migrations/0010_menu_catalogue.sql` | Rebuilds `media_assets` (purpose `menu_item`, key folder `menu/`) together with `tenant_profiles` (child first, then parent; foreign keys never broken; data copied unchanged); new `menu_categories` (unique tenant+name), `menu_items` (unique category+name, version, composite FKs to category and photo), `menu_item_variants`, `addon_groups` (unique tenant+name, version, min/max CHECK), `addon_options`, `menu_item_addon_groups` (PK item+group), `menu_item_outlets` (PK item+outlet, `sold_out`/`hidden`); CHECKs on names (trimmed, length), prices (0–₹1,00,000), GST rate (0–40 %, 0.25 % steps), food type, order, status/archived_at | 2.4 |
 | `apps/api/migrations/0009_table_assignments.sql` | `table_assignments` (append-only; partial unique `table_id WHERE released_at IS NULL`; composite FKs pin table+outlet, waiter membership and previous assignment to the same tenant; CHECKs: release time/reason/by-user set together and not before assignment, reason list, note length) | 2.2 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
@@ -128,6 +130,21 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | DELETE | `/api/v1/tenant/tables/:tableId/assignment?currentAssignmentId=` (idempotent) | `table.assign` | 2.2 |
 | POST | `/api/v1/tenant/branches/:branchId/handover` `{ toMembershipId, fromMembershipId?, tableIds?, note? }` (all or nothing; ≤ 50 tables) | Own tables: `table.handover.own`; anyone's: `table.assign` | 2.2 |
 | GET | `/api/v1/tenant/tables/:tableId/assignments?cursor=&limit=` (history, newest first) | `table.assign` | 2.2 |
+| GET | `/api/v1/tenant/menu?status=active\|archived\|all` (categories, items with variants/groups/photo/outlet states, add-on groups; `no-store`) | Any member | 2.4 |
+| POST | `/api/v1/tenant/menu/categories` `{ name, description?, sortOrder? }` | `menu.manage` + all outlets | 2.4 |
+| PATCH | `/api/v1/tenant/menu/categories/:id` | `menu.manage` + all outlets | 2.4 |
+| POST | `/api/v1/tenant/menu/categories/:id/archive` (only without active items) · `/restore` | `menu.manage` + all outlets | 2.4 |
+| POST | `/api/v1/tenant/menu/items` `{ categoryId, name, description?, foodType, taxRateBps?, variants[], addonGroupIds?, sortOrder? }` | `menu.manage` + all outlets | 2.4 |
+| GET | `/api/v1/tenant/menu/items/:id` | Any member | 2.4 |
+| PUT | `/api/v1/tenant/menu/items/:id` `{ version, …all fields, variants[{ id?, name, priceMinor }] }` (stale version → 409) | `menu.manage` + all outlets | 2.4 |
+| POST | `/api/v1/tenant/menu/items/:id/archive` · `/restore` (needs an active category) | `menu.manage` + all outlets | 2.4 |
+| PUT / DELETE | `/api/v1/tenant/menu/items/:id/image` (raw PNG/JPEG/WebP, ≤ 2 MB, ≥ 200×200) | `menu.manage` + all outlets | 2.4 |
+| POST | `/api/v1/tenant/menu/addon-groups` `{ name, minSelect?, maxSelect?, options[] }` | `menu.manage` + all outlets | 2.4 |
+| GET | `/api/v1/tenant/menu/addon-groups/:id` | Any member | 2.4 |
+| PUT | `/api/v1/tenant/menu/addon-groups/:id` `{ version, name, minSelect, maxSelect, options[{ id?, … }] }` | `menu.manage` + all outlets | 2.4 |
+| POST | `/api/v1/tenant/menu/addon-groups/:id/archive` · `/restore` | `menu.manage` + all outlets | 2.4 |
+| GET | `/api/v1/tenant/branches/:branchId/menu` (what the outlet offers now; hidden items left out, sold-out marked) | `branch.view` in that outlet | 2.4 |
+| PUT | `/api/v1/tenant/branches/:branchId/menu/items/:itemId/availability` `{ availability: available\|sold_out\|hidden }` (idempotent) | `menu.manage` in that outlet | 2.4 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -252,6 +269,11 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | Drizzle schema `tableAssignments` + types | `apps/api/src/db/schema/assignments.ts` | 2.2 |
 | Assignments repo (`eligibleWaiterSql`, `activeTableSql`, `stillActiveSql` used as in-batch guards; `releaseActive` with `ReleaseScope`; lists, history, waiter picker) and service (`assignTable`, `unassignTable`, `bulkHandover`, `listBranchAssignments`, `listMine`, `listWaiters`, `tableHistory`) | `apps/api/src/modules/assignments/` | 2.2 |
 | Release hooks in the same batch as: table archive (`tables`), outlet archive (`branches`), member disable and role/outlet change (`members`) | services of those modules | 2.2 |
+| Menu schemas and DTOs (`createCategorySchema`, `createItemSchema`, `updateItemSchema`, `createAddonGroupSchema`, `updateAddonGroupSchema`, `setAvailabilitySchema`, `priceMinorSchema`, `taxRateBpsSchema`; `FOOD_TYPES`, `ITEM_AVAILABILITY`, size caps; `MenuCatalogueDto`, `MenuItemDto`, `AddonGroupDto`, `OutletMenuDto`) | `packages/shared/src/menu.ts` | 2.4 |
+| `MEDIA_PURPOSES` + `menu_item`, `BRANDING_PURPOSES`, `MEDIA_LABELS`; `MEDIA_RULES.menu_item` (≤ 2 MB, 200–6000 px) | `packages/shared/src/profile.ts` | 2.4 |
+| Drizzle schema `menuCategories`, `menuItems`, `menuItemVariants`, `addonGroups`, `addonOptions`, `menuItemAddonGroups`, `menuItemOutlets` | `apps/api/src/db/schema/menu.ts` | 2.4 |
+| Menu repo (whole-catalogue loads, one row per insert for D1's 100-parameter limit; in-batch guards `categoryActiveSql`, `categoryEmptySql`, `itemVersionIsSql`, `groupVersionIsSql`, count SQL for size caps) and service (`getCatalogue`, `getItem`, `getGroup`, `buildOutletMenu`, `outletMenu`, category/item/group create, save, archive/restore, `setAvailability`, `setItemImage`, `removeItemImage`) | `apps/api/src/modules/menu/` | 2.4 |
+| `checkImage()` (messages by purpose) and `purgeDeleted()` shared with menu photos | `apps/api/src/modules/profile/service.ts` | 2.4 |
 | `tenantContext()` resolves the membership once per request when several route groups share a prefix (status rule still checked per group) | `apps/api/src/middleware/tenant.ts` | 2.2 |
 
 ### Tests
@@ -306,8 +328,11 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `packages/shared/src/assignments.test.ts` | 6 (server roles, note trimming, null current assignment, invalid input, bulk rules) | Node | 2.2 |
 | `apps/api/src/modules/assignments/assignments.test.ts` | 26 (assign, many tables per waiter, counter may assign, kitchen/accountant 403, handover keeps history, no-op reassign, stale id 409, ineligible waiters 422 incl. other outlet/role/disabled/other tenant, validation, archived table, concurrent assigns and handovers leave one active row, waiter hands over own table, waiter cannot take/claim/unassign, bulk handover all and chosen tables, all-or-nothing, unassign idempotent, history paging, waiter picker counts, releases on disable/scope/role/table and outlet archive, cross-tenant 404s, branch-manager scope, expired → 402, DB partial unique, composite FKs and CHECKs) | workerd | 2.2 |
 | `apps/api/src/db/migrations.test.ts` | +1 (0009 columns and partial unique index) | workerd | 2.2 |
+| `packages/shared/src/menu.test.ts` | 19 (trimming and blank → null, defaults (5 % GST, no add-ons), 11 invalid item shapes incl. fractional/negative/too-high prices, GST steps, duplicate variant names, save needs version and every field, availability states, add-on min/max against options, duplicate option names) | Node | 2.4 |
+| `apps/api/src/modules/menu/menu.test.ts` | 19 (category CRUD, order, unique names, archive only when empty, restore rules, 200-category cap; item create with variants and groups, validation of category/groups/prices/GST/variant ids, unique name per category; whole-item save keeps/adds/archives variants and replaces groups, no-op save, stale version 409, foreign variant 422, concurrent saves → 200 + 409; archive/restore; add-on group save, selection rules, archive keeps item links; archive-vs-create race never leaves an active item in an archived category; outlet menu order, sold-out and hidden per outlet, archived groups/items left out; every member reads, only all-outlet managers edit, branch manager sets availability only in own outlet, waiter/kitchen 403; cross-tenant 404/422; expired → 402 but photo removal allowed; photo upload/serve/replace/remove with R2 objects, invalid images, storage limit; DB composite FKs and CHECKs incl. menu photo key) | workerd | 2.4 |
+| `apps/api/src/db/migrations.test.ts` | +1 (0010 tables, no leftover temporary tables or indexes, `tenant_profiles` still references `media_assets`, `media_assets` indexes and widened CHECK) | workerd | 2.4 |
 | `apps/console/e2e/journey.spec.ts` | +3 (floor and tables with duplicate-code and seats errors, QR shown, new QR code, print sheet; guest opens the QR address and sees restaurant, outlet, table and floor, unknown code "not active"; owner assigns T1 to the waiter, waiter sees it in "My tables" and hands it to the owner, waiter cannot edit tables, owner sees the change and the history) + activity-log check for floor, QR, assignment and handover entries | Real Worker | 2.3 |
-| **Total** | **527** unit/integration (161 shared, 354 api, 12 console) + **13** end-to-end | | |
+| **Total** | **566** unit/integration (180 shared, 374 api, 12 console) + **13** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
@@ -343,6 +368,7 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 - Turnstile widget (site key + secret) for the production hostname, before deployment.
 - Whether new restaurants need Super Admin approval (`REGISTRATION_REQUIRES_APPROVAL`). Currently `false`: a restaurant is active as soon as it signs up.
 - Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. **The seeded values are placeholders** (Starter ₹999/mo, 1 outlet, 10 staff; Professional ₹2,499/mo, 3 outlets, 40 staff; Enterprise ₹5,999/mo, unlimited) and are flagged as such; the Super Admin replaces them in the console, no code change needed.
+- Whether menu prices include GST (shown to guests as the final price) or GST is added on the bill. Needed before order totals (Task 2.9) and billing (Phase 4); items already store a GST rate (default 5 %, D-095).
 - Trial length (assumed 14 days), grace period after expiry (assumed 7 days), and the default sign-up plan (assumed Starter).
 
 ### Open decisions awaiting the owner

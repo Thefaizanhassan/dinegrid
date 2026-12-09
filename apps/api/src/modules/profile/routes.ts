@@ -1,4 +1,4 @@
-import { MEDIA_RULES, updateProfileSchema, type MediaPurpose } from '@dinegrid/shared';
+import { MEDIA_RULES, updateProfileSchema, type BrandingPurpose } from '@dinegrid/shared';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../../env';
 import { errors } from '../../lib/errors';
@@ -11,7 +11,7 @@ import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant'
 import { auditActor } from '../audit/service';
 import * as service from './service';
 
-async function upload(c: Context<AppEnv>, purpose: MediaPurpose) {
+async function upload(c: Context<AppEnv>, purpose: BrandingPurpose) {
   authorize(requireTenant(c), 'tenant.profile.manage');
   const max = MEDIA_RULES[purpose].maxBytes;
   if (Number(c.req.header('content-length') ?? '0') > max) {
@@ -36,7 +36,7 @@ async function upload(c: Context<AppEnv>, purpose: MediaPurpose) {
   return ok(c, { profile });
 }
 
-async function remove(c: Context<AppEnv>, purpose: MediaPurpose) {
+async function remove(c: Context<AppEnv>, purpose: BrandingPurpose) {
   authorize(requireTenant(c), 'tenant.profile.manage');
   const profile = await service.removeImage(
     tenantDb(c),

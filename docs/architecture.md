@@ -316,6 +316,7 @@ Key Phase 2 rules, recorded now so Phase 1 doesn't block them:
 - **Carts are client-side** (on the device), and the server **re-prices every order** at placement from the current menu. `order_items` store snapshots of name, variant, add-ons, unit price and tax rate, so later menu edits never change historical orders.
 - **QR codes hold a random, unguessable token** (≥128 bits) in the URL path. Regenerating creates a new token and deactivates the old one. QR lookups are rate-limited.
 - **Waiter table assignments** (owner requirement, 2026-12-09): see §7.4.
+- **Menu catalogue** (Task 2.4): one catalogue per restaurant shared by its outlets (`menu_categories`, `menu_items`, `menu_item_variants`, `addon_groups`, `addon_options`, `menu_item_addon_groups`); per-outlet state in `menu_item_outlets` (no row = available, `sold_out`, `hidden`). Items always have at least one variant; prices live on variants and options. Decisions D-093 to D-100.
 
 ### 7.4 Waiter assignments and table handover
 

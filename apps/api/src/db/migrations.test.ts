@@ -124,6 +124,47 @@ describe('migrations', () => {
     expect(index?.sql).toMatch(/WHERE "?released_at"? IS NULL/i);
   });
 
+  it('create the menu catalogue and rebuild media_assets for item photos (0010)', async () => {
+    const { results } = await env.DB.prepare(
+      `SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name`,
+    ).all<{ name: string }>();
+    const names = results.map((r) => r.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'menu_categories',
+        'menu_items',
+        'menu_item_variants',
+        'addon_groups',
+        'addon_options',
+        'menu_item_addon_groups',
+        'menu_item_outlets',
+      ]),
+    );
+    // The rebuild leaves no temporary table or index behind.
+    expect(names.filter((n) => n.startsWith('__'))).toEqual([]);
+    const tmp = await env.DB.prepare(
+      `SELECT count(*) AS n FROM sqlite_schema WHERE name LIKE '__tmp%' OR name LIKE '__new%'`,
+    ).first<{ n: number }>();
+    expect(tmp?.n).toBe(0);
+    // Profiles still point at media_assets (renaming rewrote the foreign keys).
+    const { results: fks } = await env.DB.prepare('PRAGMA foreign_key_list(tenant_profiles)').all<{
+      table: string;
+    }>();
+    expect(new Set(fks.map((f) => f.table))).toEqual(new Set(['media_assets', 'tenants']));
+    const { results: mediaIndexes } = await env.DB.prepare(
+      `SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'media_assets' AND sql IS NOT NULL ORDER BY name`,
+    ).all<{ name: string }>();
+    expect(mediaIndexes.map((i) => i.name)).toEqual([
+      'media_assets_id_tenant_unique',
+      'media_assets_r2_key_unique',
+      'media_assets_tenant_idx',
+    ]);
+    const media = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'media_assets'",
+    ).first<{ sql: string }>();
+    expect(media?.sql).toMatch(/'menu_item'/);
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

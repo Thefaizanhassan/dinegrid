@@ -1,4 +1,4 @@
-import type { MediaPurpose } from '@dinegrid/shared';
+import type { BrandingPurpose } from '@dinegrid/shared';
 import { eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   mediaAssets,
@@ -72,7 +72,7 @@ export function insertMedia(tdb: TenantDb, row: Omit<NewMediaAsset, 'tenantId'>)
 }
 
 /** Marks the image currently set for `purpose` (if any) as deleted. Runs in the batch. */
-export function deleteCurrentMedia(tdb: TenantDb, purpose: MediaPurpose, now: number) {
+export function deleteCurrentMedia(tdb: TenantDb, purpose: BrandingPurpose, now: number) {
   const column = purpose === 'logo' ? tenantProfiles.logoMediaId : tenantProfiles.bannerMediaId;
   return tdb.db
     .update(mediaAssets)
@@ -87,7 +87,7 @@ export function deleteCurrentMedia(tdb: TenantDb, purpose: MediaPurpose, now: nu
 }
 
 /** SQL: bytes stored, not counting the image `purpose` that is being replaced. */
-export function storageUsedSql(tdb: TenantDb, replacing: MediaPurpose) {
+export function storageUsedSql(tdb: TenantDb, replacing: BrandingPurpose) {
   return sql`coalesce((SELECT sum(${mediaAssets.byteSize}) FROM ${mediaAssets}
     WHERE ${mediaAssets.tenantId} = ${tdb.tenantId} AND ${mediaAssets.deletedAt} IS NULL
       AND ${mediaAssets.purpose} <> ${replacing}), 0)`;

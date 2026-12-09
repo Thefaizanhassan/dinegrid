@@ -13,6 +13,7 @@ import { invitationRoutes } from './modules/invitations/routes';
 import { memberRoutes } from './modules/members/routes';
 import { registrationRoutes } from './modules/registration/routes';
 import { mediaRoutes } from './modules/media/routes';
+import { menuRoutes } from './modules/menu/routes';
 import { planRoutes } from './modules/plans/routes';
 import { profileRoutes } from './modules/profile/routes';
 import { assignmentRoutes } from './modules/assignments/routes';
@@ -57,6 +58,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant/profile', profileRoutes);
   app.route('/api/v1/tenant', tableRoutes);
   app.route('/api/v1/tenant', assignmentRoutes);
+  app.route('/api/v1/tenant', menuRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);
