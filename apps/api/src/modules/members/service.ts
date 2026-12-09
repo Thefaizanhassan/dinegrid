@@ -15,6 +15,7 @@ import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
 import { DAY_MS, HOUR_MS } from '../../lib/time';
 import { runBatch } from '../../db/client';
+import { releaseActive } from '../assignments/repo';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
 import { requireUsable, staffSeatCapacity } from '../subscriptions/service';
 import * as repo from './repo';
@@ -241,6 +242,15 @@ export async function updateMember(
     ...(scopeChanged && !next.allBranches
       ? [repo.insertMembershipBranches(tdb, target.membershipId, next.branchIds, now)]
       : []),
+    // Tables in outlets they no longer work in, or all of them if the new role does not
+    // serve tables, are released (read after the changes above, in the same transaction).
+    releaseActive(
+      tdb,
+      { noLongerAllowedFor: target.membershipId },
+      'staff_changed',
+      actor.userId,
+      now,
+    ),
     memberAudit(
       tdb,
       actor,
@@ -276,6 +286,17 @@ export async function setMemberStatus(
     await runBatch(tdb.db, [
       ...(cap?.guard ? [cap.guard] : []),
       repo.updateMembership(tdb, target.membershipId, { status, updatedAt: now }),
+      ...(status === 'disabled'
+        ? [
+            releaseActive(
+              tdb,
+              { waiterMembershipId: target.membershipId },
+              'staff_changed',
+              actor.userId,
+              now,
+            ),
+          ]
+        : []),
       memberAudit(
         tdb,
         actor,

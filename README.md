@@ -26,6 +26,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 **API only so far (Phase 2, screens come in Task 2.3)**
 - Floors and tables per outlet, each table with its own QR code; regenerate a code if a sticker is copied or damaged
 - A public QR look-up that tells the guest page which restaurant, outlet and table was scanned, with the restaurant's branding
+- Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end), with full history
 
 **Built in from the start**
 - Tenant isolation enforced in the data layer, in database constraints and by an automatic CI check

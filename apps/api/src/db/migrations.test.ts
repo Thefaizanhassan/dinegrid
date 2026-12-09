@@ -100,6 +100,30 @@ describe('migrations', () => {
     expect(active?.sql).toMatch(/WHERE "?revoked_at"? IS NULL/i);
   });
 
+  it('create table assignments with one active waiter per table (0009)', async () => {
+    expect(Object.keys(await columns('table_assignments')).sort()).toEqual(
+      [
+        'assigned_at',
+        'assigned_by_user_id',
+        'branch_id',
+        'handover_from_id',
+        'id',
+        'note',
+        'release_reason',
+        'released_at',
+        'released_by_user_id',
+        'table_id',
+        'tenant_id',
+        'waiter_membership_id',
+      ].sort(),
+    );
+    const index = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'table_assignments_active_table_unique'",
+    ).first<{ sql: string }>();
+    expect(index?.sql).toMatch(/UNIQUE INDEX/);
+    expect(index?.sql).toMatch(/WHERE "?released_at"? IS NULL/i);
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

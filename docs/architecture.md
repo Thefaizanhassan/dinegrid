@@ -338,7 +338,7 @@ erDiagram
     text handover_note
     int assigned_at
     int released_at "null = active"
-    text release_reason "handover|unassigned|shift_end|membership_ended"
+    text release_reason "handover|unassigned|staff_changed|table_archived"
   }
 ```
 
@@ -353,7 +353,7 @@ Rules:
 - **Dining sessions snapshot the serving waiter**, so a bill keeps the waiter who served it even after later handovers.
 - **Assumption:** a handover takes effect immediately and the receiving waiter is notified. There is no accept/decline step; one can be added later as a `pending` status without changing the table.
 
-Delivery: the schema and the assignment/handover API arrive with tables in **Phase 2** (M11). The waiter interface (my tables, live updates, handover screen) arrives in **Phase 3** (M19), with real-time notifications.
+Delivery: the schema and the assignment/handover API arrived in **Phase 2, Task 2.2** (decisions D-083 to D-088; endpoints in `checklist.md`). The waiter interface (my tables, live updates, handover screen) arrives in **Phase 3** (M19), with real-time notifications.
 
 Later phases add, without changing the keys above: kitchen stations and tickets, bills, invoices, payments, refunds, inventory, recipes, stock transactions, suppliers, purchase orders, customers and loyalty, reviews, notifications, reservations and deliveries.
 

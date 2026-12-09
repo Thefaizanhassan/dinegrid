@@ -37,6 +37,9 @@ export const AUDIT_ACTIONS = [
   'table.archived',
   'table.restored',
   'table.qr_regenerated',
+  'table.assigned',
+  'table.handed_over',
+  'table.unassigned',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

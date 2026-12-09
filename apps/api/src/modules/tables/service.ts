@@ -18,6 +18,7 @@ import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
 import { withoutUndefined } from '../../lib/object';
 import { can } from '../../middleware/permissions';
+import { releaseActive } from '../assignments/repo';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
 import { getBranch } from '../branches/service';
 import { requireUsable, tableCapacity, type Capacity } from '../subscriptions/service';
@@ -347,6 +348,8 @@ export async function setTableArchived(
       archivedAt: archived ? now : null,
       updatedAt: now,
     }),
+    // An archived table has no waiter; restoring does not bring the old one back.
+    ...(archived ? [releaseActive(tdb, { tableId: id }, 'table_archived', actor.userId, now)] : []),
     audit(tdb, actor, archived ? 'table.archived' : 'table.restored', id, now),
   ]).catch((e: unknown) => conflicts(e, cap));
   return getTable(tdb, ctx, id);

@@ -173,11 +173,12 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0008_floors_tables_qr.sql` | `floors` | Areas of an outlet ("Ground floor", "Terrace"): name (unique per outlet), display order, status (`active`/`archived`) | Yes |
 | | `dining_tables` | Tables: floor, outlet, code as printed (unique per outlet, e.g. `T1`, `A-12`), seats (1–50), display order, status. Composite keys keep a table, its floor and its outlet in one restaurant | Yes |
 | | `qr_codes` | The code printed on each table: a 32-character random token (the address is `<GUEST_BASE_URL>/t/<token>`), revoked time. At most one working (not revoked) code per table | Yes |
+| `0009_table_assignments.sql` | `table_assignments` | Which waiter serves which table: waiter, who assigned, previous assignment (handover), note, assigned and released times, who released and why (`handover`, `unassigned`, `staff_changed`, `table_archived`). History is never overwritten; one active waiter per table | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-Later Phase 2 tasks add tables in new migration files (`0009_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+Later Phase 2 tasks add tables in new migration files (`0010_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 

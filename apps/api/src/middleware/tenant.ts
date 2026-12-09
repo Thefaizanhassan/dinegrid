@@ -33,6 +33,16 @@ const STATUS_DENIAL: Partial<Record<TenantStatus, AppError>> = {
 export function tenantContext(options: { allow?: readonly TenantStatus[] } = {}) {
   const allow = options.allow ?? ['active'];
   return createMiddleware<AppEnv>(async (c, next) => {
+    // Route groups mounted on the same prefix can each declare this middleware; the
+    // membership is looked up once per request, and each group's status rule still applies.
+    const resolved = c.var.tenant;
+    if (resolved) {
+      if (!allow.includes(resolved.tenant.status)) {
+        throw STATUS_DENIAL[resolved.tenant.status] ?? denied('no_active_tenant', 'Unavailable');
+      }
+      await next();
+      return;
+    }
     const auth = requireAuth(c);
     const tenantId = auth.session.activeTenantId;
     if (!tenantId) throw denied('no_active_tenant', 'Choose a restaurant first');

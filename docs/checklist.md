@@ -42,10 +42,11 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 
 - [x] 2.0 Setup and deployment guide (`docs/setup-and-deployment.md`: local setup, every table and its migration, which SQL runs where, first and later Cloudflare deployments, troubleshooting); descriptive README; `wrangler.jsonc` staging/production environments; migrate/deploy scripts; `create-super-admin --env`
 - [x] 2.1 Floors, tables and QR codes: floors and tables per outlet (create, list, edit, move between floors, archive, restore), one working QR code per table (random 32-character token, regenerate revokes the old one), table plan limit (Starter 20, Professional 60, placeholders) enforced atomically, public QR look-up for guests (`GET /api/v1/public/tables/:token`) with restaurant branding
+- [x] 2.2 Waiter table assignments and handover (API): one active waiter per table, many tables per waiter, assign, hand over (by a manager or by the waiter themself), unassign, bulk "hand over my tables" at shift end, waiter picker with table counts, "my tables", table history; append-only history; automatic release when a waiter is disabled, loses the outlet or the role, or the table/outlet is archived
 
 ## Owner requirements captured for later phases
 
-- [ ] Waiter table assignments: one active waiter per table, many tables per waiter, handover history (schema + API in Phase 2, M11; design in `architecture.md` §7.4)
+- [x] Waiter table assignments: one active waiter per table, many tables per waiter, handover history (schema + API, Task 2.2; design in `architecture.md` §7.4)
 - [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19)
 
 ## Phases 3–8
@@ -68,6 +69,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0006_subscriptions.sql` | `subscription_plans` (unique code, CHECKs on prices ≥ 0, limits NULL or ≥ 1, features JSON array, INR) seeded with Starter/Professional/Enterprise **placeholders**; `subscriptions` (one per tenant, CHECKs on status/period/dates); `batch_assertions` (always empty; aborts a batch when a guard fails) | 1.10 |
 | `apps/api/migrations/0007_profile_branding.sql` | `media_assets` (tenant-owned; R2 key CHECKed against tenant/id/type, size/dimension/sha256 CHECKs, `deleted_at`/`purged_at`), `tenant_profiles` (one per tenant; composite FKs pin logo/banner to the same tenant; colour, font, theme, URL, contact and version CHECKs) | 1.11 |
 | `apps/api/migrations/0008_floors_tables_qr.sql` | `floors` (unique outlet+name, composite FK `(branch_id, tenant_id)` → branches, CHECKs on name/order/status/archived_at), `dining_tables` (unique outlet+code, composite FK `(floor_id, branch_id, tenant_id)` → floors, CHECKs on code/seats/order/status), `qr_codes` (unique token, partial unique `table_id WHERE revoked_at IS NULL`, composite FK to `dining_tables`, token format CHECK) | 2.1 |
+| `apps/api/migrations/0009_table_assignments.sql` | `table_assignments` (append-only; partial unique `table_id WHERE released_at IS NULL`; composite FKs pin table+outlet, waiter membership and previous assignment to the same tenant; CHECKs: release time/reason/by-user set together and not before assignment, reason list, note length) | 2.2 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -118,6 +120,13 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/tenant/tables/:tableId/archive`, `/restore` (restore needs an active floor and plan room) | `table.manage` | 2.1 |
 | POST | `/api/v1/tenant/tables/:tableId/qr/regenerate` (old code stops working at once) | `table.manage` | 2.1 |
 | GET | `/api/v1/public/tables/:token` (restaurant name, branding, outlet and table; 404 if the code is revoked or anything is archived, pending or suspended; `no-store`; 1200/h per IP) | Public | 2.1 |
+| GET | `/api/v1/tenant/branches/:branchId/assignments` (who serves which table now; `no-store`) | `branch.view` | 2.2 |
+| GET | `/api/v1/tenant/branches/:branchId/waiters` (members who can serve in the outlet, with active table counts) | `table.assign` or `table.handover.own` | 2.2 |
+| GET | `/api/v1/tenant/assignments/mine?branchId=` (the caller's tables) | Any member | 2.2 |
+| PUT | `/api/v1/tenant/tables/:tableId/assignment` `{ waiterMembershipId, note?, currentAssignmentId? }` (assign, or hand over if it has a waiter; stale `currentAssignmentId` → 409) | `table.assign`, or `table.handover.own` for the table's own waiter | 2.2 |
+| DELETE | `/api/v1/tenant/tables/:tableId/assignment?currentAssignmentId=` (idempotent) | `table.assign` | 2.2 |
+| POST | `/api/v1/tenant/branches/:branchId/handover` `{ toMembershipId, fromMembershipId?, tableIds?, note? }` (all or nothing; ≤ 50 tables) | Own tables: `table.handover.own`; anyone's: `table.assign` | 2.2 |
+| GET | `/api/v1/tenant/tables/:tableId/assignments?cursor=&limit=` (history, newest first) | `table.assign` | 2.2 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -230,6 +239,11 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | Tables repo (`listFloors`, `listTables` with current QR, `insertQr`, `revokeQr`, `activeTableCount`, `nextFloorSort`, `nextTableSort`, …) and service (`createFloor`, `updateFloor`, `setFloorArchived`, `createTable`, `updateTable`, `setTableArchived`, `regenerateQr`, `qrUrl`, `toTableDto`) | `apps/api/src/modules/tables/` | 2.1 |
 | `tableCapacity()` (plan limit `maxTables`, non-archived tables across all outlets), `tableCountSql()`; usage now includes `tables` | `apps/api/src/modules/subscriptions/` | 2.1 |
 | `resolveTable()`, `findTableByToken()` (platform-level look-up by QR token), `QR_LOOKUP_IP_RULE`; `publicRoutes` | `apps/api/src/modules/public/` | 2.1 |
+| Assignment schemas `assignTableSchema`, `unassignTableSchema`, `bulkHandoverSchema`, `assignmentHistoryQuerySchema`; `TABLE_SERVER_ROLES`, `ASSIGNMENT_RELEASE_REASONS`, `HANDOVER_MAX_TABLES`; DTOs `TableAssignmentDto`, `AssignableWaiterDto` | `packages/shared/src/assignments.ts` | 2.2 |
+| Drizzle schema `tableAssignments` + types | `apps/api/src/db/schema/assignments.ts` | 2.2 |
+| Assignments repo (`eligibleWaiterSql`, `activeTableSql`, `stillActiveSql` used as in-batch guards; `releaseActive` with `ReleaseScope`; lists, history, waiter picker) and service (`assignTable`, `unassignTable`, `bulkHandover`, `listBranchAssignments`, `listMine`, `listWaiters`, `tableHistory`) | `apps/api/src/modules/assignments/` | 2.2 |
+| Release hooks in the same batch as: table archive (`tables`), outlet archive (`branches`), member disable and role/outlet change (`members`) | services of those modules | 2.2 |
+| `tenantContext()` resolves the membership once per request when several route groups share a prefix (status rule still checked per group) | `apps/api/src/middleware/tenant.ts` | 2.2 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -279,7 +293,10 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `apps/api/src/modules/tables/tables.test.ts` | 26 (floor CRUD + order + archive rules, name/code uniqueness per outlet, validation, floor must be active and in the same outlet, DB composite FKs refuse cross-outlet/cross-tenant rows, QR creation, `GUEST_BASE_URL`, regenerate revokes old, concurrent regenerations leave one code, partial unique index and token CHECK, Starter limit incl. archive/restore and concurrent creates, expired → 402, waiter read-only, branch manager scope 404s, cross-tenant 404s, suspended restaurant) | workerd | 2.1 |
 | `apps/api/src/modules/public/public.test.ts` | 7 (resolve without sign-in, default and saved branding, regenerated code 404, archived table/outlet hidden, pending/suspended restaurant hidden, malformed tokens, per-IP limit) | workerd | 2.1 |
 | `apps/api/src/db/migrations.test.ts` | +1 (0008 columns and the partial unique index on `qr_codes`) | workerd | 2.1 |
-| **Total** | **490** unit/integration (155 shared, 327 api, 8 console) + **10** end-to-end | | |
+| `packages/shared/src/assignments.test.ts` | 6 (server roles, note trimming, null current assignment, invalid input, bulk rules) | Node | 2.2 |
+| `apps/api/src/modules/assignments/assignments.test.ts` | 26 (assign, many tables per waiter, counter may assign, kitchen/accountant 403, handover keeps history, no-op reassign, stale id 409, ineligible waiters 422 incl. other outlet/role/disabled/other tenant, validation, archived table, concurrent assigns and handovers leave one active row, waiter hands over own table, waiter cannot take/claim/unassign, bulk handover all and chosen tables, all-or-nothing, unassign idempotent, history paging, waiter picker counts, releases on disable/scope/role/table and outlet archive, cross-tenant 404s, branch-manager scope, expired → 402, DB partial unique, composite FKs and CHECKs) | workerd | 2.2 |
+| `apps/api/src/db/migrations.test.ts` | +1 (0009 columns and partial unique index) | workerd | 2.2 |
+| **Total** | **523** unit/integration (161 shared, 354 api, 8 console) + **10** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
