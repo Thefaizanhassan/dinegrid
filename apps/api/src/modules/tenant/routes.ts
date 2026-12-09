@@ -7,8 +7,9 @@ import { withoutUndefined } from '../../lib/object';
 import { ok } from '../../lib/response';
 import { parseWith } from '../../lib/validation';
 import { authorize } from '../../middleware/permissions';
-import { requireTenant, tenantContext } from '../../middleware/tenant';
+import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
 import { listAuditLogs } from '../audit/service';
+import { subscriptionView } from '../subscriptions/service';
 
 /** Routes about the active restaurant itself. The tenant always comes from the session. */
 export const tenantRoutes = new Hono<AppEnv>()
@@ -17,6 +18,18 @@ export const tenantRoutes = new Hono<AppEnv>()
     const { tenant, membership } = requireTenant(c);
     c.header('Cache-Control', 'no-store');
     return ok(c, { tenant, membership });
+  })
+
+  /**
+   * Plan, effective status, limits and usage. Also while pending or suspended, so the
+   * owner can see why changes are blocked.
+   */
+  .get('/subscription', tenantContext({ allow: ['active', 'pending', 'suspended'] }), async (c) => {
+    const ctx = requireTenant(c);
+    authorize(ctx, 'subscription.view');
+    const view = await subscriptionView(tenantDb(c), c.var.clock.now(), ctx.tenant.status);
+    c.header('Cache-Control', 'no-store');
+    return ok(c, view);
   })
 
   /**

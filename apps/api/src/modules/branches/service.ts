@@ -4,6 +4,7 @@ import {
   type CreateBranchInput,
   type UpdateBranchInput,
 } from '@dinegrid/shared';
+import { runBatch } from '../../db/client';
 import { isUniqueViolation } from '../../db/errors';
 import type { Branch } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
@@ -11,6 +12,7 @@ import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
 import { withoutUndefined } from '../../lib/object';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
+import { branchCapacity, requireUsable, type Capacity } from '../subscriptions/service';
 import * as repo from './repo';
 
 const CODE_TAKEN = { path: 'code', message: 'Another branch already uses this code' };
@@ -34,7 +36,8 @@ export function toBranchDto(b: Branch): BranchDto {
   };
 }
 
-function codeConflict(error: unknown): never {
+function codeConflict(error: unknown, cap?: Capacity): never {
+  if (cap) cap.rethrowLimit(error);
   if (isUniqueViolation(error, 'branches.code')) {
     throw errors.conflict('Branch code already in use', { fields: [CODE_TAKEN] });
   }
@@ -70,6 +73,7 @@ export async function createBranch(
   now: number,
   actor: AuditActor,
 ) {
+  const cap = await branchCapacity(tdb, now);
   const row = {
     id: newId(),
     name: input.name,
@@ -86,12 +90,11 @@ export async function createBranch(
     createdAt: now,
     updatedAt: now,
   };
-  await tdb.db
-    .batch([
-      repo.insertBranch(tdb, row),
-      branchAudit(tdb, actor, 'branch.created', row.id, now, { name: row.name, code: row.code }),
-    ])
-    .catch(codeConflict);
+  await runBatch(tdb.db, [
+    ...(cap.guard ? [cap.guard] : []),
+    repo.insertBranch(tdb, row),
+    branchAudit(tdb, actor, 'branch.created', row.id, now, { name: row.name, code: row.code }),
+  ]).catch((error: unknown) => codeConflict(error, cap));
   return { ...row, tenantId: tdb.tenantId } satisfies Branch;
 }
 
@@ -106,6 +109,7 @@ export async function updateBranch(
   if (current.status === 'archived') {
     throw errors.conflict('Restore the branch before editing it');
   }
+  await requireUsable(tdb, now);
   const { phone, ...rest } = input;
   const patch = {
     ...withoutUndefined(rest),
@@ -141,13 +145,19 @@ export async function setArchived(
 ) {
   const current = await getBranch(tdb, id);
   if ((current.status === 'archived') === archived) return current;
-  await tdb.db.batch([
+  // Archiving is always allowed (it frees capacity); restoring needs room on the plan.
+  const cap = archived ? undefined : await branchCapacity(tdb, now);
+  await runBatch(tdb.db, [
+    ...(cap?.guard ? [cap.guard] : []),
     repo.updateBranch(tdb, id, {
       status: archived ? 'archived' : 'active',
       archivedAt: archived ? now : null,
       updatedAt: now,
     }),
     branchAudit(tdb, actor, archived ? 'branch.archived' : 'branch.restored', id, now),
-  ]);
+  ]).catch((error: unknown) => {
+    cap?.rethrowLimit(error);
+    throw error;
+  });
   return getBranch(tdb, id);
 }

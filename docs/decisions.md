@@ -66,6 +66,12 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-059 | 2026-12-09 | Restaurants read their audit log only with `audit.view` (owner, restaurant manager) and all-outlet scope, because entries are not split by outlet | Accepted |
 | D-060 | 2026-12-09 | The first Super Admin is created by a CLI script (`create-super-admin`) that writes to D1 through Wrangler; there is no public endpoint that can create one. The password comes from an env var or stdin, never a command-line argument | Accepted |
 | D-061 | 2026-12-09 | Lists use cursor pagination on UUIDv7 ids (newest first, `meta.nextCursor`), limit 1–200, default 50 | Accepted |
+| D-062 | 2026-12-09 | Plans live in a `subscription_plans` table seeded with placeholder prices/limits (`is_placeholder = 1`); the Super Admin edits them, and every restaurant on a plan follows its current values. Limits are NULL for unlimited | Accepted |
+| D-063 | 2026-12-09 | Sign-up starts a 14-day trial on the chosen public plan (default Starter). After the end date there are 7 days of grace in which everything keeps working; then the subscription is expired: reads still work, changes answer 402 `SUBSCRIPTION_INACTIVE`. Archiving outlets and disabling staff stay allowed so a restaurant can get under its limits | Accepted (14/7 days and default plan are assumptions) |
+| D-064 | 2026-12-09 | Effective status is computed from dates on each request, not stored or updated by a scheduled job | Accepted |
+| D-065 | 2026-12-09 | Limits are checked before the change (for a precise error) and again inside the same D1 batch through `batch_assertions`, so concurrent requests cannot together exceed a limit. Phase 1 enforces outlets (non-archived) and staff seats (active members + open invitations); tables, orders and storage limits are enforced by their modules | Accepted |
+| D-066 | 2026-12-09 | Until online payments (Phase 4) a subscription becomes active only when the Super Admin sets it (e.g. after a bank transfer); nothing the browser sends can mark a subscription paid | Accepted |
+| D-067 | 2026-12-09 | A trial starts at sign-up even when the restaurant awaits approval; the Super Admin can extend it when approving | Accepted (assumption) |
 
 ## Rationale notes
 

@@ -1,4 +1,6 @@
 import {
+  setSubscriptionSchema,
+  updatePlanSchema,
   listTenantsQuerySchema,
   platformAuditLogQuerySchema,
   suspendTenantSchema,
@@ -12,6 +14,7 @@ import { ok } from '../../lib/response';
 import { parseWith, readJson } from '../../lib/validation';
 import { superAdminRequired } from '../../middleware/auth';
 import { auditActor, listAuditLogs } from '../audit/service';
+import * as plans from '../plans/service';
 import * as service from './service';
 
 /** `/api/v1/platform`: Super Admin only. */
@@ -70,6 +73,44 @@ export const platformRoutes = new Hono<AppEnv>()
       note ? { note } : {},
     );
     return ok(c, { tenant });
+  })
+
+  .get('/tenants/:tenantId/subscription', async (c) => {
+    const view = await service.getTenantSubscription(
+      createDb(c.env.DB),
+      c.req.param('tenantId'),
+      c.var.clock.now(),
+    );
+    return ok(c, view);
+  })
+
+  .put('/tenants/:tenantId/subscription', async (c) => {
+    const input = await readJson(c, setSubscriptionSchema);
+    const view = await service.setTenantSubscription(
+      createDb(c.env.DB),
+      c.req.param('tenantId'),
+      input,
+      auditActor(c),
+      c.var.clock.now(),
+    );
+    return ok(c, view);
+  })
+
+  .get('/plans', async (c) => {
+    const list = await plans.listPlans(createDb(c.env.DB), { publicOnly: false });
+    return ok(c, { plans: list });
+  })
+
+  .patch('/plans/:planId', async (c) => {
+    const input = await readJson(c, updatePlanSchema);
+    const plan = await plans.updatePlan(
+      createDb(c.env.DB),
+      c.req.param('planId'),
+      input,
+      auditActor(c),
+      c.var.clock.now(),
+    );
+    return ok(c, { plan });
   })
 
   .get('/audit-logs', async (c) => {

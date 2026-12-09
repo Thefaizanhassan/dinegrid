@@ -1,5 +1,6 @@
 import {
   TENANT_TRANSITIONS,
+  type SetSubscriptionInput,
   type PlatformTenantDetailDto,
   type PlatformTenantDto,
   type TenantTransition,
@@ -7,8 +8,13 @@ import {
 import type { Database } from '../../db/client';
 import type { Tenant } from '../../db/schema';
 import { errors } from '../../lib/errors';
-import { isUuid } from '../../lib/id';
-import { auditEntryIf, type AuditActor } from '../audit/service';
+import { isUuid, newId } from '../../lib/id';
+import { auditEntryIf, changes, type AuditActor } from '../audit/service';
+import { TenantDb } from '../../db/tenant';
+import { auditEntry } from '../audit/service';
+import { findPlanByCode } from '../plans/repo';
+import * as subscriptionRepo from '../subscriptions/repo';
+import { entitlements, toSubscriptionDto, usage } from '../subscriptions/service';
 import * as repo from './repo';
 
 /** D1 refuses LIKE patterns over 50 bytes. */
@@ -121,4 +127,72 @@ export async function transitionTenant(
     throw errors.conflict('The restaurant was changed by someone else; reload and try again');
   }
   return getTenant(db, id);
+}
+
+const TEN_YEARS_MS = 10 * 366 * 86_400_000;
+
+export async function getTenantSubscription(db: Database, tenantId: string, now: number) {
+  const tenant = isUuid(tenantId) ? await repo.findTenant(db, tenantId) : undefined;
+  if (!tenant) throw errors.notFound('Restaurant');
+  const tdb = new TenantDb(db, tenant.id);
+  const [ent, used] = await Promise.all([entitlements(tdb, now, tenant.status), usage(tdb, now)]);
+  return { subscription: toSubscriptionDto(ent), status: ent.status, usage: used };
+}
+
+/**
+ * Sets a restaurant's plan and dates, e.g. after an offline payment or to extend a trial.
+ * Until online payments (Phase 4) this is the only way a subscription becomes `active`;
+ * the browser can never mark one as paid.
+ */
+export async function setTenantSubscription(
+  db: Database,
+  tenantId: string,
+  input: SetSubscriptionInput,
+  actor: AuditActor,
+  now: number,
+) {
+  const tenant = isUuid(tenantId) ? await repo.findTenant(db, tenantId) : undefined;
+  if (!tenant) throw errors.notFound('Restaurant');
+  const plan = await findPlanByCode(db, input.planCode);
+  if (!plan) throw errors.validation([{ path: 'planCode', message: 'Unknown plan' }]);
+  const endField = input.status === 'trialing' ? 'trialEndsAt' : 'currentPeriodEnd';
+  const end = input.status === 'trialing' ? input.trialEndsAt : input.currentPeriodEnd;
+  if (end > now + TEN_YEARS_MS) {
+    throw errors.validation([{ path: endField, message: 'Must be within ten years' }]);
+  }
+
+  const tdb = new TenantDb(db, tenant.id);
+  const current = await subscriptionRepo.findCurrent(tdb);
+  const values = {
+    planId: plan.id,
+    status: input.status,
+    billingPeriod: input.status === 'active' ? input.billingPeriod : null,
+    trialEndsAt:
+      input.status === 'trialing' ? input.trialEndsAt : (current?.subscription.trialEndsAt ?? null),
+    currentPeriodEnd: input.status === 'active' ? input.currentPeriodEnd : null,
+    updatedAt: now,
+  };
+  const before = current ? { ...current.subscription, plan: current.plan.code } : undefined;
+  const subscriptionId = current?.subscription.id ?? newId();
+  await db.batch([
+    current
+      ? subscriptionRepo.updateSubscription(tdb, values)
+      : subscriptionRepo.insertSubscription(tdb, { id: subscriptionId, ...values, createdAt: now }),
+    auditEntry(
+      db,
+      actor,
+      {
+        tenantId: tenant.id,
+        action: 'subscription.changed',
+        entityType: 'subscription',
+        entityId: subscriptionId,
+        data: {
+          changes: changes(before ?? {}, { ...values, plan: plan.code }, ['updatedAt', 'planId']),
+          ...(input.note ? { note: input.note } : {}),
+        },
+      },
+      now,
+    ),
+  ]);
+  return getTenantSubscription(db, tenant.id, now);
 }

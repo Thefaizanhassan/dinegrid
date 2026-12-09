@@ -9,6 +9,8 @@ export const STATUS_BY_CODE = {
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  SUBSCRIPTION_INACTIVE: 402,
+  PLAN_LIMIT_REACHED: 403,
   PAYLOAD_TOO_LARGE: 413,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
@@ -66,6 +68,21 @@ export const errors = {
 
   conflict: (message: string, details?: ApiErrorDetails) =>
     new AppError('CONFLICT', message, details ? { details } : {}),
+
+  /** The trial or subscription has ended (or the restaurant is suspended): no changes. */
+  subscriptionInactive: (status: string) =>
+    new AppError(
+      'SUBSCRIPTION_INACTIVE',
+      status === 'none'
+        ? 'This restaurant has no subscription'
+        : 'This restaurant’s subscription has ended. Renew it to make changes',
+      { details: { status } },
+    ),
+
+  planLimitReached: (limit: string, max: number, used: number) =>
+    new AppError('PLAN_LIMIT_REACHED', 'Your plan’s limit is reached. Upgrade to add more', {
+      details: { limit, max, used },
+    }),
 
   payloadTooLarge: (message = 'Request body is too large') =>
     new AppError('PAYLOAD_TOO_LARGE', message),

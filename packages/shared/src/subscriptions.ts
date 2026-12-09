@@ -1,0 +1,191 @@
+import { z } from 'zod';
+
+/**
+ * Plans, subscriptions and entitlements (Task 1.10).
+ *
+ * Prices are integer minor units (paise). The seeded prices and limits are PLACEHOLDERS
+ * until the owner supplies real ones; the Super Admin can change them without a deploy.
+ */
+
+export const PLAN_CODES = ['starter', 'professional', 'enterprise'] as const;
+export type PlanCode = (typeof PLAN_CODES)[number];
+
+export const BILLING_PERIODS = ['monthly', 'quarterly', 'yearly'] as const;
+export type BillingPeriod = (typeof BILLING_PERIODS)[number];
+
+/**
+ * Feature flags a plan can include. Phase 1 only records them; each is enforced by the
+ * module that implements it, in its phase.
+ */
+export const PLAN_FEATURES = [
+  'qr_ordering',
+  'waiter_app',
+  'kitchen_display',
+  'online_payments',
+  'inventory',
+  'advanced_reports',
+  'multi_branch_reports',
+  'whatsapp_notifications',
+  'api_access',
+  'custom_domain',
+  'priority_support',
+] as const;
+export type PlanFeature = (typeof PLAN_FEATURES)[number];
+
+/** Limits; `null` means unlimited. Phase 1 enforces branches and staff. */
+export const PLAN_LIMITS = [
+  'maxBranches',
+  'maxStaff',
+  'maxTables',
+  'maxMonthlyOrders',
+  'maxStorageMb',
+] as const;
+export type PlanLimit = (typeof PLAN_LIMITS)[number];
+export type PlanLimits = Record<PlanLimit, number | null>;
+
+/** What a stored subscription says. */
+export const SUBSCRIPTION_STATUSES = ['trialing', 'active'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** What it means now, from its dates and the restaurant's status. */
+export const EFFECTIVE_SUBSCRIPTION_STATUSES = [
+  'trialing',
+  'active',
+  'grace',
+  'expired',
+  'suspended',
+  'none',
+] as const;
+export type EffectiveSubscriptionStatus = (typeof EFFECTIVE_SUBSCRIPTION_STATUSES)[number];
+
+/** Assumptions until the owner decides (docs/decisions.md D-063). */
+export const TRIAL_DAYS = 14;
+export const GRACE_DAYS = 7;
+export const DEFAULT_SIGNUP_PLAN: PlanCode = 'starter';
+const DAY_MS = 86_400_000;
+
+export type SubscriptionDates = {
+  status: SubscriptionStatus;
+  trialEndsAt: number | null;
+  currentPeriodEnd: number | null;
+};
+
+/** When the paid-for (or trial) time ends, before grace. */
+export function subscriptionEndsAt(sub: SubscriptionDates): number | null {
+  return sub.status === 'trialing' ? sub.trialEndsAt : sub.currentPeriodEnd;
+}
+
+/**
+ * The effective status. `grace` keeps everything working for GRACE_DAYS after the end
+ * so a late renewal does not stop a restaurant mid-service; `expired` blocks changes.
+ */
+export function effectiveSubscriptionStatus(
+  sub: SubscriptionDates | null | undefined,
+  now: number,
+  tenantStatus?: string,
+): EffectiveSubscriptionStatus {
+  if (tenantStatus === 'suspended') return 'suspended';
+  if (!sub) return 'none';
+  const end = subscriptionEndsAt(sub);
+  if (end === null) return 'expired';
+  if (now < end) return sub.status;
+  if (now < end + GRACE_DAYS * DAY_MS) return 'grace';
+  return 'expired';
+}
+
+/** Whether the restaurant may create or change things. Reads are always allowed. */
+export function isSubscriptionUsable(status: EffectiveSubscriptionStatus): boolean {
+  return status === 'trialing' || status === 'active' || status === 'grace';
+}
+
+const minorUnits = z.number().int().min(0).max(100_000_000_00);
+const limit = (max: number) => z.number().int().min(1).max(max).nullable();
+
+export const planLimitsSchema = z.strictObject({
+  maxBranches: limit(10_000),
+  maxStaff: limit(100_000),
+  maxTables: limit(100_000),
+  maxMonthlyOrders: limit(100_000_000),
+  maxStorageMb: limit(10_000_000),
+});
+
+/** Super Admin edits a plan. Every field optional; at least one required. */
+export const updatePlanSchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(60),
+    description: z.string().trim().max(500),
+    priceMonthlyMinor: minorUnits,
+    priceQuarterlyMinor: minorUnits,
+    priceYearlyMinor: minorUnits,
+    limits: planLimitsSchema.partial(),
+    features: z
+      .array(z.enum(PLAN_FEATURES))
+      .max(PLAN_FEATURES.length)
+      .refine((f) => new Set(f).size === f.length, 'Features must not repeat'),
+    /** Offered at sign-up and on the public price list. */
+    isPublic: z.boolean(),
+    /** Prices/limits are placeholders, shown as such. */
+    isPlaceholder: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Change at least one field');
+export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;
+
+/**
+ * Super Admin sets a restaurant's subscription, e.g. after an offline payment. Online
+ * payment (Phase 4) will set it only from a verified gateway webhook, never the browser.
+ */
+export const setSubscriptionSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('trialing'),
+    planCode: z.enum(PLAN_CODES),
+    trialEndsAt: z.number().int().positive(),
+    note: z.string().trim().max(500).optional(),
+  }),
+  z.strictObject({
+    status: z.literal('active'),
+    planCode: z.enum(PLAN_CODES),
+    billingPeriod: z.enum(BILLING_PERIODS),
+    currentPeriodEnd: z.number().int().positive(),
+    note: z.string().trim().max(500).optional(),
+  }),
+]);
+export type SetSubscriptionInput = z.infer<typeof setSubscriptionSchema>;
+
+export type PlanDto = {
+  id: string;
+  code: PlanCode;
+  name: string;
+  description: string;
+  currency: 'INR';
+  priceMonthlyMinor: number;
+  priceQuarterlyMinor: number;
+  priceYearlyMinor: number;
+  limits: PlanLimits;
+  features: PlanFeature[];
+  isPublic: boolean;
+  isPlaceholder: boolean;
+};
+
+export type SubscriptionDto = {
+  plan: PlanDto;
+  status: EffectiveSubscriptionStatus;
+  storedStatus: SubscriptionStatus;
+  billingPeriod: BillingPeriod | null;
+  trialEndsAt: number | null;
+  currentPeriodEnd: number | null;
+  /** End of the grace period: after this, changes are blocked until renewal. */
+  graceEndsAt: number | null;
+  usable: boolean;
+};
+
+export type SubscriptionUsageDto = {
+  branches: number;
+  /** Active members plus open invitations (an invitation holds a seat). */
+  staff: number;
+};
+
+export function graceEndsAt(sub: SubscriptionDates): number | null {
+  const end = subscriptionEndsAt(sub);
+  return end === null ? null : end + GRACE_DAYS * DAY_MS;
+}

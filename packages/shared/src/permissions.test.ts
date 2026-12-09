@@ -8,6 +8,7 @@ import { MEMBERSHIP_ROLES, type MembershipRole } from './tenancy';
  */
 const EXPECTED: Record<Permission, MembershipRole[]> = {
   'subscription.manage': ['owner'],
+  'subscription.view': ['owner', 'restaurant_manager'],
   'tenant.profile.manage': ['owner', 'restaurant_manager'],
   'branch.view': [...MEMBERSHIP_ROLES],
   'branch.manage': ['owner', 'restaurant_manager'],

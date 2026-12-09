@@ -14,7 +14,9 @@ import { randomToken, sha256Hex } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
 import { DAY_MS, HOUR_MS } from '../../lib/time';
+import { runBatch } from '../../db/client';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
+import { requireUsable, staffSeatCapacity } from '../subscriptions/service';
 import * as repo from './repo';
 
 /** Invitations one restaurant may create per hour. */
@@ -139,6 +141,7 @@ export async function inviteMember(
     );
   }
 
+  const cap = await staffSeatCapacity(tdb, now, input.email);
   const token = randomToken();
   const invitation = {
     id: newId(),
@@ -156,7 +159,8 @@ export async function inviteMember(
     createdAt: now,
     updatedAt: now,
   };
-  await tdb.db.batch([
+  await runBatch(tdb.db, [
+    ...(cap.guard ? [cap.guard] : []),
     repo.revokePendingInvitation(tdb, input.email, now),
     repo.insertInvitation(tdb, invitation),
     memberAudit(tdb, actor, 'member.invited', { type: 'invitation', id: invitation.id }, now, {
@@ -165,7 +169,10 @@ export async function inviteMember(
       allBranches: invitation.allBranches,
       branchIds: invitation.branchIds,
     }),
-  ]);
+  ]).catch((error: unknown) => {
+    cap.rethrowLimit(error);
+    throw error;
+  });
   return { invitation: { ...invitation, tenantId: tdb.tenantId }, token };
 }
 
@@ -220,6 +227,7 @@ export async function updateMember(
     { role: next.role, allBranches: next.allBranches, branchIds: [...next.branchIds].sort() },
   );
   if (Object.keys(diff).length === 0) return toMemberDto(target);
+  await requireUsable(tdb, now);
 
   const scopeChanged = 'allBranches' in diff || 'branchIds' in diff;
   await tdb.db.batch([
@@ -263,7 +271,10 @@ export async function setMemberStatus(
   }
   if (!canAssign(actorScope(ctx), target)) throw errors.forbidden(CANNOT_ASSIGN);
   if (target.status !== status) {
-    await tdb.db.batch([
+    // Disabling is always allowed (it frees a seat); enabling needs a free seat.
+    const cap = status === 'active' ? await staffSeatCapacity(tdb, now) : undefined;
+    await runBatch(tdb.db, [
+      ...(cap?.guard ? [cap.guard] : []),
       repo.updateMembership(tdb, target.membershipId, { status, updatedAt: now }),
       memberAudit(
         tdb,
@@ -273,7 +284,10 @@ export async function setMemberStatus(
         now,
         { userId: target.userId },
       ),
-    ]);
+    ]).catch((error: unknown) => {
+      cap?.rethrowLimit(error);
+      throw error;
+    });
   }
   return toMemberDto({ ...target, status });
 }

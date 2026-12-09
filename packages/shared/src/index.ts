@@ -7,4 +7,5 @@ export * from './permissions';
 export * from './platform';
 export * from './platform-admin';
 export * from './registration';
+export * from './subscriptions';
 export * from './tenancy';

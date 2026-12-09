@@ -1,14 +1,22 @@
-import type { FieldIssue, RegisterRestaurantInput } from '@dinegrid/shared';
+import {
+  DEFAULT_SIGNUP_PLAN,
+  TRIAL_DAYS,
+  type FieldIssue,
+  type RegisterRestaurantInput,
+} from '@dinegrid/shared';
 import type { Database } from '../../db/client';
 import { isUniqueViolation } from '../../db/errors';
 import type { NewMembership, NewTenant, NewUser } from '../../db/schema';
 import { errors } from '../../lib/errors';
 import { newId } from '../../lib/id';
-import { HOUR_MS, MINUTE_MS } from '../../lib/time';
+import { TenantDb } from '../../db/tenant';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../lib/time';
 import { hashPassword } from '../auth/password';
 import { auditEntry } from '../audit/service';
 import { insertSession } from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
+import { findPlanByCode } from '../plans/repo';
+import { insertSubscription } from '../subscriptions/repo';
 import * as repo from './repo';
 
 /** Sign-up attempts from one IP address. */
@@ -27,8 +35,8 @@ function conflict(fields: FieldIssue[]) {
 }
 
 /**
- * Creates a restaurant (tenant), its owner's user account, the owner membership and a
- * signed-in session, all in one D1 batch: either everything exists afterwards or nothing.
+ * Creates a restaurant (tenant), its owner's user account, the owner membership, a trial
+ * subscription and a signed-in session, all in one D1 batch: either everything exists afterwards or nothing.
  *
  * Duplicate slugs and emails are checked first, so both can be reported at once; the
  * UNIQUE indexes still decide when two sign-ups race for the same slug or email.
@@ -47,6 +55,11 @@ export async function registerRestaurant(
   ]);
   const taken = [...(slugTaken ? [SLUG_TAKEN] : []), ...(emailTaken ? [EMAIL_TAKEN] : [])];
   if (taken.length > 0) throw conflict(taken);
+
+  const plan = await findPlanByCode(db, input.planCode ?? DEFAULT_SIGNUP_PLAN);
+  if (!plan?.isPublic) {
+    throw errors.validation([{ path: 'planCode', message: 'This plan is not available' }]);
+  }
 
   const tenant = {
     id: newId(),
@@ -77,6 +90,16 @@ export async function registerRestaurant(
     createdAt: now,
     updatedAt: now,
   } satisfies NewMembership;
+  const subscription = {
+    id: newId(),
+    planId: plan.id,
+    status: 'trialing' as const,
+    billingPeriod: null,
+    trialEndsAt: now + TRIAL_DAYS * DAY_MS,
+    currentPeriodEnd: null,
+    createdAt: now,
+    updatedAt: now,
+  };
   const { token, session } = await buildSession(
     { userId: user.id, activeTenantId: tenant.id, ...options.meta },
     now,
@@ -87,6 +110,7 @@ export async function registerRestaurant(
       repo.insertTenant(db, tenant),
       repo.insertUser(db, user),
       repo.insertMembership(db, membership),
+      insertSubscription(new TenantDb(db, tenant.id), subscription),
       insertSession(db, session),
       auditEntry(
         db,
@@ -100,6 +124,18 @@ export async function registerRestaurant(
         },
         now,
       ),
+      auditEntry(
+        db,
+        { userId: user.id, ip: options.meta.ip, requestId: options.requestId },
+        {
+          tenantId: tenant.id,
+          action: 'subscription.started',
+          entityType: 'subscription',
+          entityId: subscription.id,
+          data: { plan: plan.code, status: 'trialing', trialEndsAt: subscription.trialEndsAt },
+        },
+        now,
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error, 'tenants.slug')) throw conflict([SLUG_TAKEN]);
@@ -107,7 +143,7 @@ export async function registerRestaurant(
     throw error;
   }
 
-  return { tenant, user, membership, token, session };
+  return { tenant, user, membership, subscription, plan, token, session };
 }
 
 export type SlugAvailability =

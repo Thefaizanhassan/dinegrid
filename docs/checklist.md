@@ -34,7 +34,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.7 Branches CRUD (create, list, read, update, archive, restore), GSTIN/state validation; permission codes, role matrix and `authorize()` (brought forward from 1.8)
 - [x] 1.8 Staff invitations (link with one-time token), accept as new or existing user, member list/role/branch changes, disable/enable, branch scope in `authorize()`
 - [x] 1.9 Platform admin foundation + audit log: Super Admin tenant list/detail/approve/suspend/reactivate, audit entries for every change so far (same batch as the change), tenant and platform audit-log views, `create-super-admin` script
-- [ ] 1.10 The three plans (Starter, Professional, Enterprise), subscriptions, entitlements
+- [x] 1.10 The three plans (Starter, Professional, Enterprise; placeholder prices/limits), 14-day trial at sign-up, effective status (trialing/active/grace/expired/suspended), outlet and staff limits enforced atomically, Super Admin plan editing and manual subscription setting
 - [ ] 1.11 Restaurant profile & branding (R2)
 - [ ] 1.12 Console app screens for Phase 1 + E2E
 
@@ -60,6 +60,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0003_branches.sql` | `branches` (FK tenant, unique tenant+code, CHECKs on code/state/PIN/phone/GSTIN layout + state match/status/archived_at/timestamps) | 1.7 |
 | `apps/api/migrations/0004_staff_invitations.sql` | `membership_branches` (composite FKs pin member and branch to one tenant), `invitations` (hashed token, one open invitation per email per tenant, CHECKs on role/scope/status), unique `(id, tenant_id)` on `memberships` and `branches` | 1.8 |
 | `apps/api/migrations/0005_audit_logs.sql` | `audit_logs` (append-only; FK tenant/actor; indexes on tenant, entity, actor by id; format-only CHECKs on action/entity type; `data` must be a JSON object) | 1.9 |
+| `apps/api/migrations/0006_subscriptions.sql` | `subscription_plans` (unique code, CHECKs on prices ≥ 0, limits NULL or ≥ 1, features JSON array, INR) seeded with Starter/Professional/Enterprise **placeholders**; `subscriptions` (one per tenant, CHECKs on status/period/dates); `batch_assertions` (always empty; aborts a batch when a guard fails) | 1.10 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -93,6 +94,10 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/platform/tenants?status=&q=&cursor=&limit=` (`q`: name, slug or owner email; ≤40 chars) | Super Admin | 1.9 |
 | GET | `/api/v1/platform/tenants/:tenantId` (with member and outlet counts) | Super Admin | 1.9 |
 | POST | `/api/v1/platform/tenants/:tenantId/approve` `{ note? }`, `/suspend` `{ reason }`, `/reactivate` `{ note? }` (wrong state or lost race → 409) | Super Admin | 1.9 |
+| GET | `/api/v1/plans` (public price list; cached 5 min) | Public | 1.10 |
+| GET | `/api/v1/tenant/subscription` (plan, effective status, grace end, usage; also while pending/suspended) | `subscription.view` | 1.10 |
+| GET | `/api/v1/platform/plans`; PATCH `/api/v1/platform/plans/:planId` (prices, limits, features, public/placeholder flags) | Super Admin | 1.10 |
+| GET, PUT | `/api/v1/platform/tenants/:tenantId/subscription` (PUT: trial with end date, or active with period and end date) | Super Admin | 1.10 |
 | GET | `/api/v1/platform/audit-logs?tenantId=&action=&entityId=&cursor=&limit=` | Super Admin | 1.9 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
@@ -100,7 +105,7 @@ State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cr
 
 Every response carries a server-generated `X-Request-Id`; error bodies repeat it as `error.requestId` (1.2).
 
-Error code → HTTP status: `BAD_REQUEST` 400, `VALIDATION_FAILED` 422, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429 (+ `Retry-After`), `INTERNAL_ERROR` 500, `SERVICE_UNAVAILABLE` 503.
+Error code → HTTP status: `BAD_REQUEST` 400, `VALIDATION_FAILED` 422, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `SUBSCRIPTION_INACTIVE` 402 (`details.status`), `PLAN_LIMIT_REACHED` 403 (`details.limit`, `max`, `used`), `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429 (+ `Retry-After`), `INTERNAL_ERROR` 500, `SERVICE_UNAVAILABLE` 503.
 
 ### Frontend components / screens
 _None yet._
@@ -168,6 +173,11 @@ _None yet._
 | Audit: `auditActor()`, `auditEntry()` (same batch as the change), `auditEntryIf()` (only if the guarded update changed a row), `changes()` diff, `listAuditLogs()` | `apps/api/src/modules/audit/` | 1.9 |
 | Platform: `listTenants`, `getTenant`, `transitionTenant`, `containsPattern` (escaped LIKE, ≤50 bytes) | `apps/api/src/modules/platform/` | 1.9 |
 | `create-super-admin` script (`scripts/lib/super-admin.mjs`: hash, UUIDv7, SQL) | `apps/api/scripts/` | 1.9 |
+| `PLAN_CODES`, `PLAN_FEATURES`, `PLAN_LIMITS`, `TRIAL_DAYS`, `GRACE_DAYS`, `effectiveSubscriptionStatus()`, `isSubscriptionUsable()`, `updatePlanSchema`, `setSubscriptionSchema`, `PlanDto`, `SubscriptionDto` | `packages/shared/src/subscriptions.ts` | 1.10 |
+| `batchAssertion()`, `isBatchAssertionFailure()` | `apps/api/src/db/assert.ts` | 1.10 |
+| Plans: `listPlans`, `updatePlan`, `toPlanDto` | `apps/api/src/modules/plans/` | 1.10 |
+| Subscriptions: `entitlements`, `requireUsable`, `branchCapacity`, `staffSeatCapacity`, `joinCapacity`, `usage`, `subscriptionView` | `apps/api/src/modules/subscriptions/` | 1.10 |
+| Platform: `getTenantSubscription`, `setTenantSubscription` | `apps/api/src/modules/platform/service.ts` | 1.10 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -204,7 +214,10 @@ _None yet._
 | `packages/shared/src/audit.test.ts` | 5 (action format, query defaults/bounds, tenant query ignores `tenantId`, suspension/note schemas, transitions) | Node | 1.9 |
 | `apps/api/src/modules/platform/platform.test.ts` | 18 (non-admin 401/403, list/filters/owner email search/cursor paging, LIKE wildcards literal, query 422s incl. multi-byte search, detail counts, approve→suspend→reactivate with audit rows, wrong-state 409s, validation, concurrent approvals → one 200 + one 409 + one entry, conditional insert after a no-op update, suspension cuts tenant access, platform audit filters/paging, tenant audit isolation + spoofed `tenantId` + role/scope rules, script: hash verifies with the API, UUIDv7, input checks, created admin signs in, duplicate refused, promote keeps password) | workerd | 1.9 |
 | `apps/api/src/modules/audit/audit.test.ts` | 5 (registration, sign-in/failure/password change without secrets, outlet changes with diffs and no entry for no-ops, rejected change writes nothing, invite/join/update/disable/enable/revoke) | workerd | 1.9 |
-| **Total** | **383** (129 shared, 254 api) | | |
+| `packages/shared/src/subscriptions.test.ts` | 6 (status boundaries, suspended/none, usable set, plan/subscription schemas, sign-up plan code) | Node | 1.10 |
+| `packages/shared/src/permissions.test.ts` | +1 (`subscription.view`) | Node | 1.10 |
+| `apps/api/src/modules/subscriptions/subscriptions.test.ts` | 17 (seeded placeholders + public list, plan CHECKs, sign-up trial + audit + hidden plan refused atomically, trial → grace → expired → renewed with 402s and reads allowed, no subscription, who sees it, outlet limit incl. archive/restore, concurrent creates → one 201, upgrade, staff seats incl. replace/revoke/disable/enable, accept blocked at limit, concurrent invites, expired blocks join/update but not disable, Super Admin plan edit validation + audit, set subscription validation + audit, batch assertion rollback) | workerd | 1.10 |
+| **Total** | **407** (136 shared, 271 api) | | |
 
 ### External integrations
 | Integration | Status |
@@ -235,7 +248,8 @@ _None yet._
 - An email provider (e.g. for invitation emails and password resets). Until then the console shows the invitation link to the inviter, who sends it to the person.
 - Turnstile widget (site key + secret) for the production hostname, before deployment.
 - Whether new restaurants need Super Admin approval (`REGISTRATION_REQUIRES_APPROVAL`). Currently `false`: a restaurant is active as soon as it signs up.
-- Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. Needed by Task 1.10. If they are not ready by then, the seed values are marked as placeholders and the Super Admin can change them later without a code change.
+- Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. **The seeded values are placeholders** (Starter ₹999/mo, 1 outlet, 10 staff; Professional ₹2,499/mo, 3 outlets, 40 staff; Enterprise ₹5,999/mo, unlimited) and are flagged as such; the Super Admin replaces them in the console, no code change needed.
+- Trial length (assumed 14 days), grace period after expiry (assumed 7 days), and the default sign-up plan (assumed Starter).
 
 ### Open decisions awaiting the owner
 - D-016 Payment funds flow (before Phase 4)

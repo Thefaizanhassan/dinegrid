@@ -13,6 +13,7 @@ import * as authRepo from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
 import { auditEntry } from '../audit/service';
 import * as members from '../members/repo';
+import { joinCapacity } from '../subscriptions/service';
 import * as repo from './repo';
 
 /** Look-ups and acceptances per IP address (tokens are 256-bit; this stops noisy probing). */
@@ -114,12 +115,14 @@ export async function accept(
     createdAt: now,
     updatedAt: now,
   };
+  const cap = await joinCapacity(tdb, now);
   const session = newUser
     ? await buildSession({ userId, activeTenantId: tenant.id, ...meta }, now)
     : undefined;
 
   try {
     await runBatch(db, [
+      ...(cap.guard ? [cap.guard] : []),
       ...(newUser ? [authRepo.insertUser(db, newUser)] : []),
       members.insertMembership(tdb, membership),
       ...(branchIds.length > 0
@@ -143,6 +146,7 @@ export async function accept(
         : authRepo.setActiveTenant(db, existingSessionId ?? '', tenant.id),
     ]);
   } catch (error) {
+    cap.rethrowLimit(error);
     // Two acceptances raced: the account or membership now exists.
     if (
       isUniqueViolation(error, 'users.email') ||

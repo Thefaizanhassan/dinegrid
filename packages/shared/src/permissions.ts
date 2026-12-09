@@ -8,6 +8,7 @@ import type { MembershipRole } from './tenancy';
  */
 export const PERMISSIONS = [
   'subscription.manage',
+  'subscription.view',
   'tenant.profile.manage',
   'branch.view',
   'branch.manage',

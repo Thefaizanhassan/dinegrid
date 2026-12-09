@@ -22,10 +22,21 @@ export const AUDIT_ACTIONS = [
   'member.updated',
   'member.disabled',
   'member.enabled',
+  'subscription.started',
+  'subscription.changed',
+  'plan.updated',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['user', 'tenant', 'branch', 'membership', 'invitation'] as const;
+export const AUDIT_ENTITY_TYPES = [
+  'user',
+  'tenant',
+  'branch',
+  'membership',
+  'invitation',
+  'subscription',
+  'plan',
+] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 export type AuditLogDto = {

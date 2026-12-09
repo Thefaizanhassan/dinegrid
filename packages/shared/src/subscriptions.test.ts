@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import {
+  effectiveSubscriptionStatus,
+  GRACE_DAYS,
+  graceEndsAt,
+  isSubscriptionUsable,
+  PLAN_FEATURES,
+  setSubscriptionSchema,
+  updatePlanSchema,
+} from './subscriptions';
+import { registerRestaurantSchema } from './registration';
+
+const DAY = 86_400_000;
+const END = Date.UTC(2026, 6, 1);
+
+describe('effectiveSubscriptionStatus', () => {
+  const trial = { status: 'trialing' as const, trialEndsAt: END, currentPeriodEnd: null };
+  const paid = { status: 'active' as const, trialEndsAt: null, currentPeriodEnd: END };
+
+  it('follows the end date, then grace, then expiry (boundaries exact)', () => {
+    expect(effectiveSubscriptionStatus(trial, END - 1)).toBe('trialing');
+    expect(effectiveSubscriptionStatus(trial, END)).toBe('grace');
+    expect(effectiveSubscriptionStatus(paid, END - 1)).toBe('active');
+    expect(effectiveSubscriptionStatus(paid, END + GRACE_DAYS * DAY - 1)).toBe('grace');
+    expect(effectiveSubscriptionStatus(paid, END + GRACE_DAYS * DAY)).toBe('expired');
+    expect(graceEndsAt(paid)).toBe(END + GRACE_DAYS * DAY);
+  });
+
+  it('is suspended whenever the restaurant is, and none without a subscription', () => {
+    expect(effectiveSubscriptionStatus(paid, END - 1, 'suspended')).toBe('suspended');
+    expect(effectiveSubscriptionStatus(null, END)).toBe('none');
+    expect(effectiveSubscriptionStatus({ ...paid, currentPeriodEnd: null }, 0)).toBe('expired');
+  });
+
+  it('only trialing, active and grace are usable', () => {
+    expect(
+      ['trialing', 'active', 'grace', 'expired', 'suspended', 'none'].map((s) =>
+        isSubscriptionUsable(s as never),
+      ),
+    ).toEqual([true, true, true, false, false, false]);
+  });
+});
+
+describe('plan and subscription schemas', () => {
+  it('accepts partial plan edits with integer paise and positive limits', () => {
+    expect(updatePlanSchema.parse({ priceMonthlyMinor: 0, limits: { maxBranches: null } })).toEqual(
+      {
+        priceMonthlyMinor: 0,
+        limits: { maxBranches: null },
+      },
+    );
+    for (const bad of [
+      {},
+      { priceMonthlyMinor: 10.5 },
+      { priceYearlyMinor: -1 },
+      { limits: { maxStaff: 0 } },
+      { limits: { maxSeats: 3 } },
+      { features: ['qr_ordering', 'qr_ordering'] },
+      { features: ['x'] },
+      { code: 'gold' },
+    ]) {
+      expect(updatePlanSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(updatePlanSchema.safeParse({ features: [...PLAN_FEATURES] }).success).toBe(true);
+  });
+
+  it('requires the right fields for each subscription status', () => {
+    expect(
+      setSubscriptionSchema.safeParse({ status: 'trialing', planCode: 'starter', trialEndsAt: END })
+        .success,
+    ).toBe(true);
+    expect(
+      setSubscriptionSchema.safeParse({
+        status: 'active',
+        planCode: 'starter',
+        billingPeriod: 'monthly',
+        currentPeriodEnd: END,
+      }).success,
+    ).toBe(true);
+    for (const bad of [
+      { status: 'active', planCode: 'starter', currentPeriodEnd: END },
+      { status: 'trialing', planCode: 'starter' },
+      { status: 'trialing', planCode: 'starter', trialEndsAt: END, billingPeriod: 'monthly' },
+      { status: 'paid', planCode: 'starter' },
+    ]) {
+      expect(setSubscriptionSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('sign-up accepts only known plan codes', () => {
+    const base = {
+      restaurantName: 'A',
+      slug: 'abc-cafe',
+      ownerName: 'A',
+      email: 'a@b.co',
+      password: 'x'.repeat(10),
+    };
+    expect(registerRestaurantSchema.safeParse({ ...base, planCode: 'professional' }).success).toBe(
+      true,
+    );
+    expect(registerRestaurantSchema.safeParse({ ...base, planCode: 'gold' }).success).toBe(false);
+  });
+});

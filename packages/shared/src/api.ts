@@ -15,6 +15,8 @@ export const ERROR_CODES = [
   'FORBIDDEN', // authenticated but not allowed
   'NOT_FOUND', // route or resource does not exist (or is not visible to the caller)
   'CONFLICT', // state conflict, e.g. duplicate or stale version
+  'SUBSCRIPTION_INACTIVE', // the restaurant's trial or subscription has ended; `details.status`
+  'PLAN_LIMIT_REACHED', // the plan's limit is used up; `details.limit`, `max`, `used`
   'PAYLOAD_TOO_LARGE',
   'RATE_LIMITED',
   'INTERNAL_ERROR',
