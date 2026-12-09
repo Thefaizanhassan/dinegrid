@@ -43,11 +43,12 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 2.0 Setup and deployment guide (`docs/setup-and-deployment.md`: local setup, every table and its migration, which SQL runs where, first and later Cloudflare deployments, troubleshooting); descriptive README; `wrangler.jsonc` staging/production environments; migrate/deploy scripts; `create-super-admin --env`
 - [x] 2.1 Floors, tables and QR codes: floors and tables per outlet (create, list, edit, move between floors, archive, restore), one working QR code per table (random 32-character token, regenerate revokes the old one), table plan limit (Starter 20, Professional 60, placeholders) enforced atomically, public QR look-up for guests (`GET /api/v1/public/tables/:token`) with restaurant branding
 - [x] 2.2 Waiter table assignments and handover (API): one active waiter per table, many tables per waiter, assign, hand over (by a manager or by the waiter themself), unassign, bulk "hand over my tables" at shift end, waiter picker with table counts, "my tables", table history; append-only history; automatic release when a waiter is disabled, loses the outlet or the role, or the table/outlet is archived
+- [x] 2.3 Console screens for tables, QR and waiters: outlet picker kept in the URL; floors (add, rename, archive, restore); tables (add, edit, move floor, archive, restore, show QR, new QR code); printable QR sheet (all tables or one); waiter assignments (assign, hand over, unassign, history, bulk handover); "My tables" for waiters (hand over one table or all at shift end); public guest page `/t/<token>` with the restaurant's branding (menu and ordering come in 2.6); table usage on the Subscription page
 
 ## Owner requirements captured for later phases
 
 - [x] Waiter table assignments: one active waiter per table, many tables per waiter, handover history (schema + API, Task 2.2; design in `architecture.md` §7.4)
-- [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19)
+- [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19). The console's "My tables" page (Task 2.3) already lists a waiter's tables and hands over one or all; live updates and the phone-first waiter app remain Phase 3
 
 ## Phases 3–8
 
@@ -151,6 +152,12 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `/subscription` (`pages/Subscription.tsx`) | Plan, status, dates, usage against limits, features | `subscription.view` |
 | `/audit` (`pages/Audit.tsx`, `components/AuditTable.tsx`) | Activity log with action filter and "Load more" | `audit.view` + all outlets |
 | `/account` (`pages/Account.tsx`) | Name/email, change password | Signed in |
+| `/tables?outlet=` (`pages/Tables.tsx`, `components/OutletPicker.tsx`) | Floors (add, rename, archive, restore); tables (add, edit, move floor, archive, restore); show a table's QR code and address; new QR code (old one stops working, confirmed first) | `branch.view` / `table.manage` |
+| `/tables/print?outlet=&table=` (`pages/PrintQr.tsx`) | Printable sheet of QR cards (restaurant, table, floor, address); browser print hides everything else | `branch.view` |
+| `/assignments?outlet=` (`pages/Assignments.tsx`) | Who serves each table; assign, hand over (sends the assignment seen, so a conflict reloads), unassign, history; hand over all tables of one waiter | `table.assign` |
+| `/my-tables?outlet=` (`pages/MyTables.tsx`) | The signed-in waiter's tables; hand one to a colleague, or all at shift end with a note | `table.handover.own` |
+| `/t/:token` (`pages/GuestTable.tsx`) | Public page a QR code opens: restaurant branding, outlet and table; "not active" for revoked or unknown codes. Says plainly that phone ordering is not available yet | Public |
+| `components/QrCode.tsx` | QR code drawn as an SVG path from `lib/qr.ts` (no `innerHTML`) | — |
 | `/admin/tenants`, `/admin/tenants/:id` | Search/filter restaurants; approve, suspend (with reason), reactivate; set subscription (trial or paid, plan, period, end date, note); restaurant's activity | Super Admin |
 | `/admin/plans` (`pages/admin/AdminPlans.tsx`) | Edit name, description, prices (₹ typed, stored as paise), limits, features, sign-up visibility, placeholder flag | Super Admin |
 | `/admin/audit` | Platform-wide activity | Super Admin |
@@ -233,6 +240,8 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `useLoad`, `useSubmit` (shared zod schema first, server field errors mapped back) | `apps/console/src/lib/hooks.ts`, `forms.ts` | 1.12 |
 | `inputToMinor` / `minorToInput` (₹ text ↔ integer paise, no floating point), IST date helpers | `apps/console/src/lib/format.ts` | 1.12 |
 | `safeNext`, `homeFor` | `apps/console/src/lib/navigation.ts` | 1.12 |
+| `qrMatrix` (QR modules, error correction M, byte mode) and `qrPath` (SVG path with a 4-module quiet zone) | `apps/console/src/lib/qr.ts` | 2.3 |
+| `useOutlet()` — active outlets, `?outlet=` in the URL, picker only when there is more than one | `apps/console/src/components/OutletPicker.tsx` | 2.3 |
 | E2E stack: fresh local D1 + migrations + Super Admin + `wrangler dev` serving the built console | `apps/console/e2e/server.mjs` | 1.12 |
 | Floor/table schemas `createFloorSchema`, `updateFloorSchema`, `createTableSchema`, `updateTableSchema`, `tableCodeSchema`; `QR_TOKEN_PATTERN`, `QR_PATH_PREFIX`; DTOs `FloorDto`, `TableDto`, `QrCodeDto`, `PublicTableDto` | `packages/shared/src/tables.ts` | 2.1 |
 | Drizzle schema `floors`, `diningTables`, `qrCodes` + types | `apps/api/src/db/schema/tables.ts` | 2.1 |
@@ -288,6 +297,7 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `apps/api/src/modules/profile/profile.test.ts` | 14 (defaults, save + version + audit, stale save changes nothing, concurrent saves → one 409, field validation, DB CHECKs, role rules, isolation, expired subscription, upload → R2 + public delivery headers + 304 + audit, JPEG/WebP, replace/remove purge R2 objects, SVG/HTML/mismatch/size/dimension refusals leave nothing behind, storage limit, cross-tenant image FK and key CHECK, unknown ids) | workerd | 1.11 |
 | `apps/console/src/lib/format.test.ts` | 5 (₹ → paise without float errors, rejects, round trip, IST dates) | Node | 1.12 |
 | `apps/console/src/lib/navigation.test.ts` | 3 (open-redirect rejection incl. `//` and `\`, landing page by session) | Node | 1.12 |
+| `apps/console/src/lib/qr.test.ts` | 4 (finder patterns, same text same code, size grows with text, path inside the quiet zone) | Node | 2.3 |
 | `apps/console/e2e/journey.spec.ts` (Playwright, Chromium) | 10 (sign-in redirect + wrong password; register with plan + live slug check + field errors, pending view; Super Admin approves and records a paid plan; outlet with GSTIN/state error; invite needing an outlet; waiter joins from the link, sees only waiter screens, server refuses `/staff`, link single-use; logo upload served from R2 + profile save with field error; activity log entries; sign out and in; suspend locks the restaurant, reactivate restores it) | Real Worker (`wrangler dev`), local D1/R2 | 1.12 |
 | `packages/shared/src/tables.test.ts` | 16 (code normalisation and every invalid shape, floor/table schemas, unknown fields, QR token pattern) | Node | 2.1 |
 | `apps/api/src/modules/tables/tables.test.ts` | 26 (floor CRUD + order + archive rules, name/code uniqueness per outlet, validation, floor must be active and in the same outlet, DB composite FKs refuse cross-outlet/cross-tenant rows, QR creation, `GUEST_BASE_URL`, regenerate revokes old, concurrent regenerations leave one code, partial unique index and token CHECK, Starter limit incl. archive/restore and concurrent creates, expired → 402, waiter read-only, branch manager scope 404s, cross-tenant 404s, suspended restaurant) | workerd | 2.1 |
@@ -296,7 +306,8 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `packages/shared/src/assignments.test.ts` | 6 (server roles, note trimming, null current assignment, invalid input, bulk rules) | Node | 2.2 |
 | `apps/api/src/modules/assignments/assignments.test.ts` | 26 (assign, many tables per waiter, counter may assign, kitchen/accountant 403, handover keeps history, no-op reassign, stale id 409, ineligible waiters 422 incl. other outlet/role/disabled/other tenant, validation, archived table, concurrent assigns and handovers leave one active row, waiter hands over own table, waiter cannot take/claim/unassign, bulk handover all and chosen tables, all-or-nothing, unassign idempotent, history paging, waiter picker counts, releases on disable/scope/role/table and outlet archive, cross-tenant 404s, branch-manager scope, expired → 402, DB partial unique, composite FKs and CHECKs) | workerd | 2.2 |
 | `apps/api/src/db/migrations.test.ts` | +1 (0009 columns and partial unique index) | workerd | 2.2 |
-| **Total** | **523** unit/integration (161 shared, 354 api, 8 console) + **10** end-to-end | | |
+| `apps/console/e2e/journey.spec.ts` | +3 (floor and tables with duplicate-code and seats errors, QR shown, new QR code, print sheet; guest opens the QR address and sees restaurant, outlet, table and floor, unknown code "not active"; owner assigns T1 to the waiter, waiter sees it in "My tables" and hands it to the owner, waiter cannot edit tables, owner sees the change and the history) + activity-log check for floor, QR, assignment and handover entries | Real Worker | 2.3 |
+| **Total** | **527** unit/integration (161 shared, 354 api, 12 console) + **13** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
@@ -324,6 +335,7 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | Drizzle ORM / drizzle-kit | 0.45.x / 0.31.x | stable line; 1.0 is still RC (D-028) |
 | React / React Router / Vite | 19.x / 8.x / 8.x | console; no UI or state libraries (D-073) |
 | Playwright | 1.63.0 (pinned) | console end-to-end tests |
+| qrcode-generator | 2.0.x | console only: QR codes drawn as SVG (D-089) |
 | CI | GitHub Actions `.github/workflows/ci.yml` | job `check`: typecheck, lint, format, schema drift + tenant-scope guard, unit tests; job `e2e`: Playwright against `wrangler dev` |
 
 ### Inputs needed from the owner

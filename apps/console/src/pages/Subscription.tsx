@@ -88,8 +88,13 @@ export function SubscriptionPage() {
               <dd>{limitText(usage.branches, plan.limits.maxBranches)}</dd>
               <dt>Staff seats</dt>
               <dd>{limitText(usage.staff, plan.limits.maxStaff)}</dd>
+              <dt>Tables</dt>
+              <dd>{limitText(usage.tables, plan.limits.maxTables)}</dd>
             </dl>
-            <p className="small muted">Staff seats count active members and open invitations.</p>
+            <p className="small muted">
+              Staff seats count active members and open invitations; tables count those not
+              archived, across all outlets.
+            </p>
           </section>
           <section className="card">
             <h2>Included</h2>

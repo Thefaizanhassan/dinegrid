@@ -3,15 +3,20 @@ import { Layout } from './components/Layout';
 import { RequireAuth, RequireSuperAdmin, RequireTenant } from './components/guards';
 import { AccountPage } from './pages/Account';
 import { AcceptInvitePage } from './pages/AcceptInvite';
+import { AssignmentsPage } from './pages/Assignments';
 import { AuditPage } from './pages/Audit';
 import { BranchesPage } from './pages/Branches';
 import { BrandingPage } from './pages/Branding';
 import { ChooseRestaurantPage } from './pages/ChooseRestaurant';
 import { DashboardPage } from './pages/Dashboard';
+import { GuestTablePage } from './pages/GuestTable';
 import { LoginPage } from './pages/Login';
+import { MyTablesPage } from './pages/MyTables';
+import { PrintQrPage } from './pages/PrintQr';
 import { RegisterPage } from './pages/Register';
 import { StaffPage } from './pages/Staff';
 import { SubscriptionPage } from './pages/Subscription';
+import { TablesPage } from './pages/Tables';
 import { AdminAuditPage } from './pages/admin/AdminAudit';
 import { AdminPlansPage } from './pages/admin/AdminPlans';
 import { AdminTenantPage } from './pages/admin/AdminTenant';
@@ -32,6 +37,8 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/accept-invite', element: <AcceptInvitePage /> },
+  // What a table's QR code opens: public, no sign-in.
+  { path: '/t/:token', element: <GuestTablePage /> },
   {
     element: <RequireAuth />,
     children: [
@@ -45,6 +52,10 @@ export const router = createBrowserRouter([
             children: [
               { path: '/', element: <DashboardPage /> },
               { path: '/branches', element: <BranchesPage /> },
+              { path: '/tables', element: <TablesPage /> },
+              { path: '/tables/print', element: <PrintQrPage /> },
+              { path: '/assignments', element: <AssignmentsPage /> },
+              { path: '/my-tables', element: <MyTablesPage /> },
               { path: '/staff', element: <StaffPage /> },
               { path: '/branding', element: <BrandingPage /> },
               { path: '/subscription', element: <SubscriptionPage /> },

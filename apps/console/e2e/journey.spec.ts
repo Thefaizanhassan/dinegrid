@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 /**
  * One restaurant's first day, through the real UI and API:
  * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
+ * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
  * → branding with a logo → sign out and in → suspension and reactivation.
  */
 
@@ -30,7 +31,9 @@ test.describe.configure({ mode: 'serial' });
 
 let owner: Page;
 let admin: Page;
+let waiter: Page;
 let acceptUrl: string;
+let qrPath: string;
 
 async function signIn(page: Page, email: string, password: string) {
   await page.goto('/login');
@@ -50,6 +53,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  await waiter?.context().close();
   await owner.context().close();
   await admin.context().close();
 });
@@ -149,7 +153,7 @@ test('the owner invites a waiter for that outlet', async () => {
 });
 
 test('the waiter accepts and sees only what a waiter may see', async ({ browser }) => {
-  const waiter = await newPage(browser);
+  waiter = await newPage(browser);
   await waiter.goto(acceptUrl);
   await expect(waiter.getByText(RESTAURANT)).toBeVisible();
   await waiter.getByLabel('Your name').fill(WAITER.name);
@@ -167,10 +171,99 @@ test('the waiter accepts and sees only what a waiter may see', async ({ browser 
   // The same link cannot be used twice.
   await waiter.goto(acceptUrl);
   await expect(waiter.getByRole('alert')).toBeVisible();
-  await waiter.context().close();
 
   await owner.reload();
   await expect(owner.getByRole('cell', { name: /Ravi Kumar/ })).toBeVisible();
+});
+
+test('the owner sets up floors and tables with QR codes', async () => {
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Tables & QR' })
+    .click();
+  // One outlet: chosen automatically.
+  await expect(owner).toHaveURL(/\/tables\?outlet=/);
+  await expect(owner.getByText('Add a floor first')).toBeVisible();
+  await owner.getByLabel('New floor name').fill('Ground floor');
+  await owner.getByRole('button', { name: 'Add floor' }).click();
+  await expect(owner.getByText('Floor Ground floor added.')).toBeVisible();
+
+  for (const code of ['t1', 't2']) {
+    await owner.getByLabel('Table code').fill(code);
+    await owner.getByRole('button', { name: 'Add table' }).click();
+    await expect(
+      owner.getByText(`Table ${code.toUpperCase()} added with its QR code.`),
+    ).toBeVisible();
+  }
+  await owner.getByLabel('Table code').fill('T1');
+  await owner.getByRole('button', { name: 'Add table' }).click();
+  await expect(owner.getByText('Another table of this outlet has this code')).toBeVisible();
+  await owner.getByLabel('Seats').fill('99');
+  await owner.getByLabel('Table code').fill('T3');
+  await owner.getByRole('button', { name: 'Add table' }).click();
+  await expect(owner.getByText('At most 50 seats')).toBeVisible();
+
+  await owner.getByRole('button', { name: 'QR code of table T1' }).click();
+  await expect(owner.getByRole('img', { name: 'QR code for table T1' })).toBeVisible();
+  const href = await owner.getByRole('link', { name: /\/t\// }).getAttribute('href');
+  expect(href).toMatch(/\/t\/[\w-]{32}$/);
+  qrPath = new URL(href ?? '').pathname;
+
+  owner.once('dialog', (dialog) => void dialog.accept());
+  await owner.getByRole('button', { name: 'New QR code for table T2' }).click();
+  await expect(owner.getByText('New QR code made for table T2.', { exact: false })).toBeVisible();
+
+  await owner.getByRole('link', { name: 'Print QR codes' }).click();
+  await expect(owner).toHaveURL(/\/tables\/print\?outlet=/);
+  await expect(owner.getByRole('img', { name: /QR code for table T[12]/ })).toHaveCount(2);
+  await expect(owner.getByText('Table T1', { exact: true })).toBeVisible();
+  await expect(owner.getByRole('button', { name: 'Print' })).toBeVisible();
+});
+
+test('a guest scanning the QR code sees the restaurant and the table', async ({ browser }) => {
+  const guest = await newPage(browser);
+  await guest.goto(qrPath);
+  await expect(guest.getByRole('heading', { name: RESTAURANT })).toBeVisible();
+  await expect(guest.getByText('Indiranagar')).toBeVisible();
+  await expect(guest.getByText('Table T1')).toBeVisible();
+  await expect(guest.getByText('Ground floor')).toBeVisible();
+  await guest.goto(`/t/${'A'.repeat(32)}`);
+  await expect(guest.getByRole('heading', { name: 'This QR code is not active' })).toBeVisible();
+  await guest.context().close();
+});
+
+test('the owner gives a table to the waiter, who hands it back', async () => {
+  await owner.goto('/');
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Waiter assignments' })
+    .click();
+  await owner
+    .getByLabel('Waiter for table T1')
+    .selectOption({ label: `${WAITER.name} (0 tables)` });
+  await owner.getByRole('button', { name: 'Assign table T1' }).click();
+  await expect(owner.getByText(`Table T1 is now served by ${WAITER.name}.`)).toBeVisible();
+
+  const nav = waiter.getByRole('navigation', { name: 'Main' });
+  await waiter.goto('/');
+  await expect(nav.getByRole('link', { name: 'Waiter assignments' })).toHaveCount(0);
+  await nav.getByRole('link', { name: 'My tables' }).click();
+  await expect(waiter.getByRole('heading', { name: 'Table T1' })).toBeVisible();
+  await waiter.getByLabel('Hand table T1 to').selectOption({ label: `${OWNER.name} (0 tables)` });
+  await waiter.getByRole('button', { name: 'Hand over', exact: true }).click();
+  await expect(waiter.getByText(`Table T1 handed over to ${OWNER.name}.`)).toBeVisible();
+  await expect(waiter.getByText('No tables are assigned to you in this outlet.')).toBeVisible();
+  // A waiter sees tables but cannot change them.
+  await nav.getByRole('link', { name: 'Tables & QR' }).click();
+  await expect(waiter.getByRole('cell', { name: 'T1', exact: true })).toBeVisible();
+  await expect(waiter.getByRole('button', { name: 'Add floor' })).toHaveCount(0);
+
+  await owner.reload();
+  const row = owner.getByRole('row', { name: /T1/ });
+  await expect(row.getByRole('cell', { name: OWNER.name })).toBeVisible();
+  await owner.getByRole('button', { name: 'History of table T1' }).click();
+  await expect(owner.getByText(`${WAITER.name} from`)).toBeVisible();
+  await expect(owner.getByText(/\(Handed over\)/)).toBeVisible();
 });
 
 test('the owner sets branding with a logo', async () => {
@@ -208,6 +301,10 @@ test('the activity log records what happened', async () => {
     'member.joined',
     'tenant.branding_image_set',
     'tenant.profile_updated',
+    'floor.created',
+    'table.qr_regenerated',
+    'table.assigned',
+    'table.handed_over',
   ]) {
     await expect(owner.getByRole('cell', { name: action, exact: true })).toBeVisible();
   }

@@ -23,10 +23,11 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Edit plan prices, limits and features; record a restaurant's subscription after an offline payment
 - Platform-wide activity log
 
-**API only so far (Phase 2, screens come in Task 2.3)**
+**Tables, QR codes and waiters (Phase 2)**
 - Floors and tables per outlet, each table with its own QR code; regenerate a code if a sticker is copied or damaged
-- A public QR look-up that tells the guest page which restaurant, outlet and table was scanned, with the restaurant's branding
-- Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end), with full history
+- A printable sheet of QR cards (all tables or one), printed from the browser
+- Scanning a code opens a page with the restaurant's branding, the outlet and the table (the menu and phone ordering come later in Phase 2)
+- Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
 **Built in from the start**
 - Tenant isolation enforced in the data layer, in database constraints and by an automatic CI check

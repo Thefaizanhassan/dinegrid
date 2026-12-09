@@ -84,7 +84,13 @@ export function errorMessage(error: unknown): string {
     if (error.code === 'PLAN_LIMIT_REACHED') {
       const d = error.details as { limit?: string; max?: number };
       const what =
-        d.limit === 'maxBranches' ? 'outlets' : d.limit === 'maxStaff' ? 'staff seats' : 'storage';
+        d.limit === 'maxBranches'
+          ? 'outlets'
+          : d.limit === 'maxStaff'
+            ? 'staff seats'
+            : d.limit === 'maxTables'
+              ? 'tables'
+              : 'storage';
       return `Your plan allows ${d.max ?? 'a limited number of'} ${what === 'storage' ? 'MB of storage' : what}. Upgrade to add more.`;
     }
     if (error.reason === 'tenant_pending') return 'This restaurant is waiting for approval.';

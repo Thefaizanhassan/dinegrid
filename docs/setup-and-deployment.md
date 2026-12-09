@@ -260,7 +260,7 @@ In `env.staging.vars`:
 | `APP_ENV` | `staging` (production: `production`) |
 | `REGISTRATION_REQUIRES_APPROVAL` | `true` if a Super Admin must approve each new restaurant, `false` to let them start at once |
 | `ALLOWED_ORIGINS` | Empty, unless the console is served from a different address than the API (it normally is not) |
-| `GUEST_BASE_URL` | The address printed in table QR codes, e.g. `https://order.example.com`. Empty means the address the console was opened on. **Set it before printing QR codes** for real tables: a code that is printed points at this address for as long as the sticker is on the table |
+| `GUEST_BASE_URL` | The address printed in table QR codes, e.g. `https://order.example.com`. Empty means the address the console was opened on. **Set it before printing QR codes** for real tables: a code that is printed points at this address for as long as the sticker is on the table. That address must reach this Worker (for example a custom domain or route on it), because the page a code opens, `/t/<token>`, is served by the console |
 
 ### 5.7 Create the tables (apply migrations)
 
