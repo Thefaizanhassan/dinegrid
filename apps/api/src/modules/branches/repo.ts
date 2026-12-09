@@ -40,7 +40,5 @@ export function updateBranch(
   return tdb.db
     .update(branches)
     .set(patch)
-    .where(tdb.scope(branches.tenantId, eq(branches.id, id)))
-    .returning()
-    .get();
+    .where(tdb.scope(branches.tenantId, eq(branches.id, id)));
 }

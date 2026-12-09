@@ -61,6 +61,11 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-054 | 2026-12-09 | Who may assign what: owner → any role but owner; restaurant manager → branch manager and below + accountant; branch manager → counter, waiter, kitchen roles, only within their branches. Nobody changes their own role or an owner's | Accepted |
 | D-055 | 2026-12-09 | A branch outside a member's scope answers 404; a role without the permission answers 403 | Accepted |
 | D-056 | 2026-12-09 | Staff sign in with email and password for now; PIN/device login for shared terminals is Phase 3 | Accepted |
+| D-057 | 2026-12-09 | One `audit_logs` table for tenant and platform events, written in the same D1 batch as the change. Entries are never updated or deleted, and never hold passwords, tokens or hashes. The database checks only the format of action names, so new actions need no table rebuild | Accepted |
+| D-058 | 2026-12-09 | Tenant status changes are guarded by the current status; the audit insert is conditional on the update having changed a row (`changes() = 1`), so two admins acting at once get one success and one 409, with one entry | Accepted |
+| D-059 | 2026-12-09 | Restaurants read their audit log only with `audit.view` (owner, restaurant manager) and all-outlet scope, because entries are not split by outlet | Accepted |
+| D-060 | 2026-12-09 | The first Super Admin is created by a CLI script (`create-super-admin`) that writes to D1 through Wrangler; there is no public endpoint that can create one. The password comes from an env var or stdin, never a command-line argument | Accepted |
+| D-061 | 2026-12-09 | Lists use cursor pagination on UUIDv7 ids (newest first, `meta.nextCursor`), limit 1–200, default 50 | Accepted |
 
 ## Rationale notes
 

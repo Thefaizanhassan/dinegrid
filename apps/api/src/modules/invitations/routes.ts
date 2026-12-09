@@ -35,7 +35,14 @@ export const invitationRoutes = new Hono<AppEnv>()
       now,
     );
     const input = await readJson(c, acceptInvitationSchema);
-    const result = await service.accept(createDb(c.env.DB), c.var.auth, input, meta, now);
+    const result = await service.accept(
+      createDb(c.env.DB),
+      c.var.auth,
+      input,
+      meta,
+      now,
+      c.var.requestId,
+    );
     if (result.session) {
       setSessionCookie(c, result.session.token, result.session.session.absoluteExpiresAt, now);
     }

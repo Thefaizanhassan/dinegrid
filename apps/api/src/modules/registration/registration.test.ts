@@ -205,7 +205,7 @@ describe('registration atomicity', () => {
     // Bypasses the request schema to make the user row fail its CHECK after the tenant row.
     const input = { ...signup(), ownerName: '   ' };
     await expect(
-      registerRestaurant(db, input, { requiresApproval: false, meta }, Date.now()),
+      registerRestaurant(db, input, { requiresApproval: false, meta, requestId: null }, Date.now()),
     ).rejects.toThrow();
     expect(await tenantBySlug(input.slug)).toBeUndefined();
     expect(await userByEmail(input.email)).toBeUndefined();
@@ -215,8 +215,8 @@ describe('registration atomicity', () => {
     const a = signup();
     const b = signup({ slug: a.slug });
     const results = await Promise.allSettled([
-      registerRestaurant(db, a, { requiresApproval: false, meta }, Date.now()),
-      registerRestaurant(db, b, { requiresApproval: false, meta }, Date.now()),
+      registerRestaurant(db, a, { requiresApproval: false, meta, requestId: null }, Date.now()),
+      registerRestaurant(db, b, { requiresApproval: false, meta, requestId: null }, Date.now()),
     ]);
 
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);

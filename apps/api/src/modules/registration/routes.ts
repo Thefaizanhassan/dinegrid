@@ -36,7 +36,7 @@ export const registrationRoutes = new Hono<AppEnv>()
     const result = await service.registerRestaurant(
       createDb(c.env.DB),
       input,
-      { requiresApproval: registrationRequiresApproval(c.env), meta },
+      { requiresApproval: registrationRequiresApproval(c.env), meta, requestId: c.var.requestId },
       now,
     );
 

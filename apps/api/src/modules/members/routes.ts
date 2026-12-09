@@ -8,6 +8,7 @@ import { readJson } from '../../lib/validation';
 import { requireAuth } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permissions';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
+import { auditActor } from '../audit/service';
 import * as service from './service';
 
 /**
@@ -51,7 +52,7 @@ export const memberRoutes = new Hono<AppEnv>()
     const { invitation, token } = await service.inviteMember(
       tenantDb(c),
       ctx,
-      requireAuth(c).user.id,
+      { ...auditActor(c), userId: requireAuth(c).user.id },
       input,
       now,
     );
@@ -69,6 +70,7 @@ export const memberRoutes = new Hono<AppEnv>()
       requireTenant(c),
       c.req.param('invitationId'),
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { revoked: true });
   })
@@ -81,6 +83,7 @@ export const memberRoutes = new Hono<AppEnv>()
       c.req.param('membershipId'),
       input,
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { member });
   })
@@ -92,6 +95,7 @@ export const memberRoutes = new Hono<AppEnv>()
       c.req.param('membershipId'),
       'disabled',
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { member });
   })
@@ -103,6 +107,7 @@ export const memberRoutes = new Hono<AppEnv>()
       c.req.param('membershipId'),
       'active',
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { member });
   });

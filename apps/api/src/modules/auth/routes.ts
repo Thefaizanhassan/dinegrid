@@ -12,6 +12,7 @@ import { ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
 import { requireAuth } from '../../middleware/auth';
 import { clearSessionCookie, setSessionCookie } from './cookie';
+import { auditActor } from '../audit/service';
 import * as tenancy from '../tenancy/service';
 import * as service from './service';
 import type { SessionMeta } from './sessions';
@@ -42,6 +43,7 @@ export const authRoutes = new Hono<AppEnv>()
       input,
       sessionMeta(c),
       now,
+      c.var.requestId,
     );
     setSessionCookie(c, token, session.absoluteExpiresAt, now);
     return ok(c, { user: toSessionUser(user) });
@@ -80,6 +82,6 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/change-password', async (c) => {
     const auth = requireAuth(c);
     const input = await readJson(c, changePasswordSchema);
-    await service.changePassword(createDb(c.env.DB), auth, input, c.var.clock.now());
+    await service.changePassword(createDb(c.env.DB), auth, input, c.var.clock.now(), auditActor(c));
     return ok(c, { changed: true });
   });

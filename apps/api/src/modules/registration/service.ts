@@ -6,6 +6,7 @@ import { errors } from '../../lib/errors';
 import { newId } from '../../lib/id';
 import { HOUR_MS, MINUTE_MS } from '../../lib/time';
 import { hashPassword } from '../auth/password';
+import { auditEntry } from '../audit/service';
 import { insertSession } from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
 import * as repo from './repo';
@@ -37,7 +38,7 @@ function conflict(fields: FieldIssue[]) {
 export async function registerRestaurant(
   db: Database,
   input: RegisterRestaurantInput,
-  options: { requiresApproval: boolean; meta: SessionMeta },
+  options: { requiresApproval: boolean; meta: SessionMeta; requestId: string | null },
   now: number,
 ) {
   const [slugTaken, emailTaken] = await Promise.all([
@@ -87,6 +88,18 @@ export async function registerRestaurant(
       repo.insertUser(db, user),
       repo.insertMembership(db, membership),
       insertSession(db, session),
+      auditEntry(
+        db,
+        { userId: user.id, ip: options.meta.ip, requestId: options.requestId },
+        {
+          tenantId: tenant.id,
+          action: 'tenant.registered',
+          entityType: 'tenant',
+          entityId: tenant.id,
+          data: { slug: tenant.slug, name: tenant.name, status: tenant.status },
+        },
+        now,
+      ),
     ]);
   } catch (error) {
     if (isUniqueViolation(error, 'tenants.slug')) throw conflict([SLUG_TAKEN]);

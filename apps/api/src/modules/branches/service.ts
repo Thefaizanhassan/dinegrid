@@ -10,6 +10,7 @@ import type { TenantDb } from '../../db/tenant';
 import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
 import { withoutUndefined } from '../../lib/object';
+import { auditEntry, changes, type AuditActor } from '../audit/service';
 import * as repo from './repo';
 
 const CODE_TAKEN = { path: 'code', message: 'Another branch already uses this code' };
@@ -47,7 +48,28 @@ export async function getBranch(tdb: TenantDb, id: string): Promise<Branch> {
   return branch;
 }
 
-export async function createBranch(tdb: TenantDb, input: CreateBranchInput, now: number) {
+function branchAudit(
+  tdb: TenantDb,
+  actor: AuditActor,
+  action: 'branch.created' | 'branch.updated' | 'branch.archived' | 'branch.restored',
+  branchId: string,
+  now: number,
+  data: Record<string, unknown> = {},
+) {
+  return auditEntry(
+    tdb.db,
+    actor,
+    { tenantId: tdb.tenantId, action, entityType: 'branch', entityId: branchId, data },
+    now,
+  );
+}
+
+export async function createBranch(
+  tdb: TenantDb,
+  input: CreateBranchInput,
+  now: number,
+  actor: AuditActor,
+) {
   const row = {
     id: newId(),
     name: input.name,
@@ -64,7 +86,12 @@ export async function createBranch(tdb: TenantDb, input: CreateBranchInput, now:
     createdAt: now,
     updatedAt: now,
   };
-  await repo.insertBranch(tdb, row).catch(codeConflict);
+  await tdb.db
+    .batch([
+      repo.insertBranch(tdb, row),
+      branchAudit(tdb, actor, 'branch.created', row.id, now, { name: row.name, code: row.code }),
+    ])
+    .catch(codeConflict);
   return { ...row, tenantId: tdb.tenantId } satisfies Branch;
 }
 
@@ -73,6 +100,7 @@ export async function updateBranch(
   id: string,
   input: UpdateBranchInput,
   now: number,
+  actor: AuditActor,
 ) {
   const current = await getBranch(tdb, id);
   if (current.status === 'archived') {
@@ -92,20 +120,34 @@ export async function updateBranch(
     throw errors.validation([{ path: 'gstin', message: GSTIN_STATE_MISMATCH }]);
   }
 
-  const updated = await repo.updateBranch(tdb, id, patch).catch(codeConflict);
-  if (!updated) throw errors.notFound('Branch');
-  return updated;
+  const diff = changes(current, patch);
+  if (Object.keys(diff).length === 0) return current;
+  await tdb.db
+    .batch([
+      repo.updateBranch(tdb, id, patch),
+      branchAudit(tdb, actor, 'branch.updated', id, now, { changes: diff }),
+    ])
+    .catch(codeConflict);
+  return getBranch(tdb, id);
 }
 
 /** Archiving hides the branch from day-to-day use but keeps its history. Idempotent. */
-export async function setArchived(tdb: TenantDb, id: string, archived: boolean, now: number) {
+export async function setArchived(
+  tdb: TenantDb,
+  id: string,
+  archived: boolean,
+  now: number,
+  actor: AuditActor,
+) {
   const current = await getBranch(tdb, id);
   if ((current.status === 'archived') === archived) return current;
-  const updated = await repo.updateBranch(tdb, id, {
-    status: archived ? 'archived' : 'active',
-    archivedAt: archived ? now : null,
-    updatedAt: now,
-  });
-  if (!updated) throw errors.notFound('Branch');
-  return updated;
+  await tdb.db.batch([
+    repo.updateBranch(tdb, id, {
+      status: archived ? 'archived' : 'active',
+      archivedAt: archived ? now : null,
+      updatedAt: now,
+    }),
+    branchAudit(tdb, actor, archived ? 'branch.archived' : 'branch.restored', id, now),
+  ]);
+  return getBranch(tdb, id);
 }

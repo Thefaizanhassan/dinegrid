@@ -14,12 +14,34 @@ import { randomToken, sha256Hex } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
 import { DAY_MS, HOUR_MS } from '../../lib/time';
+import { auditEntry, changes, type AuditActor } from '../audit/service';
 import * as repo from './repo';
 
 /** Invitations one restaurant may create per hour. */
 export const INVITE_TENANT_RULE = { limit: 50, windowMs: HOUR_MS };
 
 const CANNOT_ASSIGN = 'You cannot give this role or these branches';
+
+function memberAudit(
+  tdb: TenantDb,
+  actor: AuditActor,
+  action:
+    | 'member.invited'
+    | 'member.invitation_revoked'
+    | 'member.updated'
+    | 'member.disabled'
+    | 'member.enabled',
+  entity: { type: 'membership' | 'invitation'; id: string },
+  now: number,
+  data: Record<string, unknown> = {},
+) {
+  return auditEntry(
+    tdb.db,
+    actor,
+    { tenantId: tdb.tenantId, action, entityType: entity.type, entityId: entity.id, data },
+    now,
+  );
+}
 
 type Member = Awaited<ReturnType<typeof repo.listMembers>>[number] & { branchIds: string[] };
 
@@ -99,7 +121,7 @@ export async function listMembers(tdb: TenantDb, ctx: TenantContext) {
 export async function inviteMember(
   tdb: TenantDb,
   ctx: TenantContext,
-  invitedByUserId: string,
+  actor: AuditActor & { userId: string },
   input: InviteMemberInput,
   now: number,
 ) {
@@ -125,7 +147,7 @@ export async function inviteMember(
     allBranches: input.allBranches,
     branchIds: input.allBranches ? [] : input.branchIds,
     tokenHash: await sha256Hex(token),
-    invitedByUserId,
+    invitedByUserId: actor.userId,
     status: 'pending' as const,
     expiresAt: now + INVITATION_TTL_DAYS * DAY_MS,
     acceptedAt: null,
@@ -137,6 +159,12 @@ export async function inviteMember(
   await tdb.db.batch([
     repo.revokePendingInvitation(tdb, input.email, now),
     repo.insertInvitation(tdb, invitation),
+    memberAudit(tdb, actor, 'member.invited', { type: 'invitation', id: invitation.id }, now, {
+      email: invitation.email,
+      role: invitation.role,
+      allBranches: invitation.allBranches,
+      branchIds: invitation.branchIds,
+    }),
   ]);
   return { invitation: { ...invitation, tenantId: tdb.tenantId }, token };
 }
@@ -151,11 +179,17 @@ export async function revokeInvitation(
   ctx: TenantContext,
   invitationId: string,
   now: number,
+  actor: AuditActor,
 ) {
   const inv = isUuid(invitationId) ? await repo.findInvitation(tdb, invitationId) : undefined;
   if (!inv || !canAssign(actorScope(ctx), inv)) throw errors.notFound('Invitation');
   if (inv.status !== 'pending') throw errors.conflict('This invitation is no longer open');
-  await repo.revokeInvitation(tdb, inv.id, now);
+  await tdb.db.batch([
+    repo.revokeInvitation(tdb, inv.id, now),
+    memberAudit(tdb, actor, 'member.invitation_revoked', { type: 'invitation', id: inv.id }, now, {
+      email: inv.email,
+    }),
+  ]);
 }
 
 /** Changes a member's role and/or branches. Nobody can change themselves or an owner. */
@@ -165,6 +199,7 @@ export async function updateMember(
   membershipId: string,
   input: UpdateMemberInput,
   now: number,
+  actor: AuditActor,
 ) {
   const target = await loadMember(tdb, ctx, membershipId);
   if (target.membershipId === ctx.membership.id) {
@@ -180,23 +215,36 @@ export async function updateMember(
   if (!canAssign(actorScope(ctx), next)) throw errors.forbidden(CANNOT_ASSIGN);
   if (input.branchIds) await assertActiveBranches(tdb, input.branchIds);
 
-  const update = repo.updateMembership(tdb, target.membershipId, {
-    role: next.role,
-    allBranches: next.allBranches,
-    updatedAt: now,
-  });
-  if (input.allBranches === undefined) {
-    await update;
-  } else {
-    // Scope change: membership row and branch list are replaced together.
-    await tdb.db.batch([
-      update,
-      repo.deleteMembershipBranches(tdb, target.membershipId),
-      ...(next.allBranches
-        ? []
-        : [repo.insertMembershipBranches(tdb, target.membershipId, next.branchIds, now)]),
-    ]);
-  }
+  const diff = changes(
+    { role: target.role, allBranches: target.allBranches, branchIds: [...target.branchIds].sort() },
+    { role: next.role, allBranches: next.allBranches, branchIds: [...next.branchIds].sort() },
+  );
+  if (Object.keys(diff).length === 0) return toMemberDto(target);
+
+  const scopeChanged = 'allBranches' in diff || 'branchIds' in diff;
+  await tdb.db.batch([
+    repo.updateMembership(tdb, target.membershipId, {
+      role: next.role,
+      allBranches: next.allBranches,
+      updatedAt: now,
+    }),
+    // A scope change replaces the branch list in the same transaction.
+    ...(scopeChanged ? [repo.deleteMembershipBranches(tdb, target.membershipId)] : []),
+    ...(scopeChanged && !next.allBranches
+      ? [repo.insertMembershipBranches(tdb, target.membershipId, next.branchIds, now)]
+      : []),
+    memberAudit(
+      tdb,
+      actor,
+      'member.updated',
+      { type: 'membership', id: target.membershipId },
+      now,
+      {
+        userId: target.userId,
+        changes: diff,
+      },
+    ),
+  ]);
   return loadMember(tdb, ctx, membershipId).then(toMemberDto);
 }
 
@@ -207,6 +255,7 @@ export async function setMemberStatus(
   membershipId: string,
   status: 'active' | 'disabled',
   now: number,
+  actor: AuditActor,
 ) {
   const target = await loadMember(tdb, ctx, membershipId);
   if (target.membershipId === ctx.membership.id) {
@@ -214,7 +263,17 @@ export async function setMemberStatus(
   }
   if (!canAssign(actorScope(ctx), target)) throw errors.forbidden(CANNOT_ASSIGN);
   if (target.status !== status) {
-    await repo.updateMembership(tdb, target.membershipId, { status, updatedAt: now });
+    await tdb.db.batch([
+      repo.updateMembership(tdb, target.membershipId, { status, updatedAt: now }),
+      memberAudit(
+        tdb,
+        actor,
+        status === 'disabled' ? 'member.disabled' : 'member.enabled',
+        { type: 'membership', id: target.membershipId },
+        now,
+        { userId: target.userId },
+      ),
+    ]);
   }
   return toMemberDto({ ...target, status });
 }

@@ -49,6 +49,14 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
 The committed `wrangler.jsonc` values are the production defaults; see `docs/decisions.md` D-036.
 
+### Create the first Super Admin
+
+```bash
+SUPER_ADMIN_PASSWORD='choose a long password' pnpm --filter @dinegrid/api create-super-admin --email admin@example.com --name "Platform Admin"
+```
+
+Add `--remote` to write to the deployed database (after `wrangler login`). To make an existing account a Super Admin, use `--email … --promote` (its password is not changed). Without `SUPER_ADMIN_PASSWORD` the script reads the password from standard input.
+
 ## Checks
 
 ```bash

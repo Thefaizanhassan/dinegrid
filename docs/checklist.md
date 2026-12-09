@@ -33,7 +33,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.6 Tenant context middleware, TenantDb, switch tenant, isolation tests, CI tenant-scope guard
 - [x] 1.7 Branches CRUD (create, list, read, update, archive, restore), GSTIN/state validation; permission codes, role matrix and `authorize()` (brought forward from 1.8)
 - [x] 1.8 Staff invitations (link with one-time token), accept as new or existing user, member list/role/branch changes, disable/enable, branch scope in `authorize()`
-- [ ] 1.9 Platform admin foundation + audit log
+- [x] 1.9 Platform admin foundation + audit log: Super Admin tenant list/detail/approve/suspend/reactivate, audit entries for every change so far (same batch as the change), tenant and platform audit-log views, `create-super-admin` script
 - [ ] 1.10 The three plans (Starter, Professional, Enterprise), subscriptions, entitlements
 - [ ] 1.11 Restaurant profile & branding (R2)
 - [ ] 1.12 Console app screens for Phase 1 + E2E
@@ -59,6 +59,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0002_memberships.sql` | `memberships` (FK tenant/user, unique tenant+user, CHECKs on role/status/all_branches/owner scope/timestamps) | 1.5 |
 | `apps/api/migrations/0003_branches.sql` | `branches` (FK tenant, unique tenant+code, CHECKs on code/state/PIN/phone/GSTIN layout + state match/status/archived_at/timestamps) | 1.7 |
 | `apps/api/migrations/0004_staff_invitations.sql` | `membership_branches` (composite FKs pin member and branch to one tenant), `invitations` (hashed token, one open invitation per email per tenant, CHECKs on role/scope/status), unique `(id, tenant_id)` on `memberships` and `branches` | 1.8 |
+| `apps/api/migrations/0005_audit_logs.sql` | `audit_logs` (append-only; FK tenant/actor; indexes on tenant, entity, actor by id; format-only CHECKs on action/entity type; `data` must be a JSON object) | 1.9 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -88,6 +89,11 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/tenant/members/invitations/:invitationId/revoke` | `staff.manage` | 1.8 |
 | POST | `/api/v1/invitations/lookup` `{ token }` | Public, 30/15 min per IP | 1.8 |
 | POST | `/api/v1/invitations/accept` `{ token, displayName?, password? }` | Public (existing accounts must be signed in as the invited email) | 1.8 |
+| GET | `/api/v1/tenant/audit-logs?action=&entityId=&cursor=&limit=` (own restaurant only; `meta.nextCursor`) | `audit.view` + all outlets | 1.9 |
+| GET | `/api/v1/platform/tenants?status=&q=&cursor=&limit=` (`q`: name, slug or owner email; ≤40 chars) | Super Admin | 1.9 |
+| GET | `/api/v1/platform/tenants/:tenantId` (with member and outlet counts) | Super Admin | 1.9 |
+| POST | `/api/v1/platform/tenants/:tenantId/approve` `{ note? }`, `/suspend` `{ reason }`, `/reactivate` `{ note? }` (wrong state or lost race → 409) | Super Admin | 1.9 |
+| GET | `/api/v1/platform/audit-logs?tenantId=&action=&entityId=&cursor=&limit=` | Super Admin | 1.9 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -157,6 +163,11 @@ _None yet._
 | Members: `listMembers`, `inviteMember`, `listInvitations`, `revokeInvitation`, `updateMember`, `setMemberStatus` | `apps/api/src/modules/members/` | 1.8 |
 | Invitations: `lookup`, `accept` | `apps/api/src/modules/invitations/` | 1.8 |
 | `runBatch()` (conditional statement lists as one D1 batch); `insertUser` | `apps/api/src/db/client.ts`, `modules/auth/repo.ts` | 1.8 |
+| `AUDIT_ACTIONS`, `AUDIT_ENTITY_TYPES`, `AuditLogDto`, `paginationQuerySchema`, `auditLogQuerySchema`, `platformAuditLogQuerySchema` | `packages/shared/src/audit.ts` | 1.9 |
+| `TENANT_TRANSITIONS`; `listTenantsQuerySchema`, `suspendTenantSchema`, `tenantNoteSchema`, `PlatformTenantDto`, `PlatformTenantDetailDto` | `packages/shared/src/platform.ts`, `platform-admin.ts` | 1.9 |
+| Audit: `auditActor()`, `auditEntry()` (same batch as the change), `auditEntryIf()` (only if the guarded update changed a row), `changes()` diff, `listAuditLogs()` | `apps/api/src/modules/audit/` | 1.9 |
+| Platform: `listTenants`, `getTenant`, `transitionTenant`, `containsPattern` (escaped LIKE, ≤50 bytes) | `apps/api/src/modules/platform/` | 1.9 |
+| `create-super-admin` script (`scripts/lib/super-admin.mjs`: hash, UUIDv7, SQL) | `apps/api/scripts/` | 1.9 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -190,7 +201,10 @@ _None yet._
 | `packages/shared/src/tenancy.test.ts` | 9 (`canAssign` rules, invite/update schema scope rules) | Node | 1.8 |
 | `apps/api/src/modules/members/members.test.ts` | 31 (invite, token hashed, origin-based link, replace open invite, existing member, foreign/archived branches, revoke, accept new/existing account, 7-day expiry, unknown token, role rules per manager level, branch-manager limits, listing by scope, role/scope change applies at once, disable/enable, owner/self protection, cross-tenant isolation, DB refuses cross-tenant branch link, every invitation CHECK, one open invite per email, concurrent acceptance) | workerd | 1.8 |
 | `branches.test.ts` | +1 net (interim "sees none" test replaced by two scope tests) | workerd | 1.8 |
-| **Total** | **355** (124 shared, 231 api) | | |
+| `packages/shared/src/audit.test.ts` | 5 (action format, query defaults/bounds, tenant query ignores `tenantId`, suspension/note schemas, transitions) | Node | 1.9 |
+| `apps/api/src/modules/platform/platform.test.ts` | 18 (non-admin 401/403, list/filters/owner email search/cursor paging, LIKE wildcards literal, query 422s incl. multi-byte search, detail counts, approve→suspend→reactivate with audit rows, wrong-state 409s, validation, concurrent approvals → one 200 + one 409 + one entry, conditional insert after a no-op update, suspension cuts tenant access, platform audit filters/paging, tenant audit isolation + spoofed `tenantId` + role/scope rules, script: hash verifies with the API, UUIDv7, input checks, created admin signs in, duplicate refused, promote keeps password) | workerd | 1.9 |
+| `apps/api/src/modules/audit/audit.test.ts` | 5 (registration, sign-in/failure/password change without secrets, outlet changes with diffs and no entry for no-ops, rejected change writes nothing, invite/join/update/disable/enable/revoke) | workerd | 1.9 |
+| **Total** | **383** (129 shared, 254 api) | | |
 
 ### External integrations
 | Integration | Status |
@@ -198,6 +212,7 @@ _None yet._
 | Cloudflare account (Workers Paid) | Not configured |
 | Turnstile | Code ready (sign-up). Site key + secret not configured; sign-up answers 503 outside local/test until `TURNSTILE_SECRET_KEY` is set |
 | Workers PBKDF2 iteration cap | Not verified on a deployed Worker (see D-030) |
+| Super Admin account | Created with `pnpm --filter @dinegrid/api create-super-admin` (local tested; `--remote` needs `wrangler login` and a deployed database) |
 | Payment gateway | Not selected |
 | SMS / OTP (DLT registration) | Not selected |
 | WhatsApp | Not selected |

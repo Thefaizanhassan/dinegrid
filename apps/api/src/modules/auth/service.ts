@@ -1,5 +1,5 @@
 import type { ChangePasswordInput, LoginInput } from '@dinegrid/shared';
-import type { Database } from '../../db/client';
+import { runBatch, type Database } from '../../db/client';
 import type { AuthContext } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
@@ -8,7 +8,8 @@ import { MINUTE_MS } from '../../lib/time';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password';
 import { defaultTenantId } from '../tenancy/service';
 import * as repo from './repo';
-import { createSession, type SessionMeta } from './sessions';
+import { auditEntry, type AuditActor } from '../audit/service';
+import { buildSession, type SessionMeta } from './sessions';
 
 /** All login attempts from one IP address. */
 export const LOGIN_IP_RULE = { limit: 30, windowMs: 15 * MINUTE_MS };
@@ -35,7 +36,16 @@ export async function login(
   input: LoginInput,
   meta: SessionMeta,
   now: number,
+  requestId: string | null = null,
 ) {
+  const audit = (userId: string, action: 'auth.login_succeeded' | 'auth.login_failed', data = {}) =>
+    auditEntry(
+      db,
+      { userId, ip: meta.ip, requestId },
+      { tenantId: null, action, entityType: 'user', entityId: userId, data },
+      now,
+    );
+
   await rateLimit.enforce(d1, `login:ip:${meta.ip ?? 'unknown'}`, LOGIN_IP_RULE, now);
 
   const failureKey = await accountKey(input.email);
@@ -54,23 +64,27 @@ export async function login(
   const { valid, needsRehash } = await verifyPassword(input.password, user.passwordHash);
   if (!valid) {
     await rateLimit.hit(d1, failureKey, LOGIN_ACCOUNT_FAILURE_RULE, now);
+    await audit(user.id, 'auth.login_failed', { reason: 'wrong_password' });
     throw errors.unauthenticated(INVALID_CREDENTIALS);
   }
   // Only revealed to someone who knows the password.
   if (user.status !== 'active') {
+    await audit(user.id, 'auth.login_failed', { reason: 'account_disabled' });
     throw errors.forbidden('This account has been disabled');
   }
 
   await rateLimit.reset(d1, failureKey);
-  if (needsRehash) {
-    await repo.updatePasswordHash(db, user.id, await hashPassword(input.password), now);
-  }
-
-  const { token, session } = await createSession(
-    db,
+  const { token, session } = await buildSession(
     { userId: user.id, activeTenantId: await defaultTenantId(db, user.id), ...meta },
     now,
   );
+  await runBatch(db, [
+    ...(needsRehash
+      ? [repo.updatePasswordHash(db, user.id, await hashPassword(input.password), now)]
+      : []),
+    repo.insertSession(db, session),
+    audit(user.id, 'auth.login_succeeded'),
+  ]);
   return { token, session, user };
 }
 
@@ -84,6 +98,7 @@ export async function changePassword(
   auth: AuthContext,
   input: ChangePasswordInput,
   now: number,
+  actor: AuditActor,
 ) {
   const user = await repo.findUserById(db, auth.user.id);
   if (!user?.passwordHash) throw errors.unauthenticated();
@@ -103,5 +118,11 @@ export async function changePassword(
   await db.batch([
     repo.updatePasswordHash(db, user.id, await hashPassword(input.newPassword), now),
     repo.revokeUserSessions(db, user.id, now, auth.session.id),
+    auditEntry(
+      db,
+      actor,
+      { tenantId: null, action: 'auth.password_changed', entityType: 'user', entityId: user.id },
+      now,
+    ),
   ]);
 }

@@ -6,6 +6,7 @@ import { created, ok } from '../../lib/response';
 import { parseWith, readJson } from '../../lib/validation';
 import { authorize, requirePermission } from '../../middleware/permissions';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
+import { auditActor } from '../audit/service';
 import * as repo from './repo';
 import * as service from './service';
 
@@ -31,7 +32,7 @@ export const branchRoutes = new Hono<AppEnv>()
 
   .post('/', requirePermission('branch.manage'), async (c) => {
     const input = await readJson(c, createBranchSchema);
-    const branch = await service.createBranch(tenantDb(c), input, c.var.clock.now());
+    const branch = await service.createBranch(tenantDb(c), input, c.var.clock.now(), auditActor(c));
     return created(c, { branch: service.toBranchDto(branch) });
   })
 
@@ -48,6 +49,7 @@ export const branchRoutes = new Hono<AppEnv>()
       c.req.param('branchId'),
       input,
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { branch: service.toBranchDto(branch) });
   })
@@ -58,6 +60,7 @@ export const branchRoutes = new Hono<AppEnv>()
       c.req.param('branchId'),
       true,
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { branch: service.toBranchDto(branch) });
   })
@@ -68,6 +71,7 @@ export const branchRoutes = new Hono<AppEnv>()
       c.req.param('branchId'),
       false,
       c.var.clock.now(),
+      auditActor(c),
     );
     return ok(c, { branch: service.toBranchDto(branch) });
   });

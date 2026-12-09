@@ -12,6 +12,7 @@ import { healthRoutes } from './modules/health/routes';
 import { invitationRoutes } from './modules/invitations/routes';
 import { memberRoutes } from './modules/members/routes';
 import { registrationRoutes } from './modules/registration/routes';
+import { platformRoutes } from './modules/platform/routes';
 import { tenantRoutes } from './modules/tenant/routes';
 
 export type AppOptions = {
@@ -48,6 +49,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant/members', memberRoutes);
   app.route('/api/v1/invitations', invitationRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
+  app.route('/api/v1/platform', platformRoutes);
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);

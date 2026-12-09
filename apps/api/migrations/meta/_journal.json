@@ -36,6 +36,13 @@
       "when": 1796804534486,
       "tag": "0004_staff_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796805031719,
+      "tag": "0005_audit_logs",
+      "breakpoints": true
     }
   ]
 }

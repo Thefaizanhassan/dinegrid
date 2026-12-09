@@ -11,6 +11,7 @@ import { MINUTE_MS } from '../../lib/time';
 import { hashPassword } from '../auth/password';
 import * as authRepo from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
+import { auditEntry } from '../audit/service';
 import * as members from '../members/repo';
 import * as repo from './repo';
 
@@ -59,6 +60,7 @@ export async function accept(
   input: AcceptInvitationInput,
   meta: SessionMeta,
   now: number,
+  requestId: string | null = null,
 ) {
   const { invitation, tenant } = await findOpen(db, input.token, now);
   const tdb = new TenantDb(db, invitation.tenantId);
@@ -124,6 +126,18 @@ export async function accept(
         ? [members.insertMembershipBranches(tdb, membership.id, branchIds, now)]
         : []),
       members.markInvitationAccepted(tdb, invitation.id, userId, now),
+      auditEntry(
+        db,
+        { userId, ip: meta.ip, requestId },
+        {
+          tenantId: tenant.id,
+          action: 'member.joined',
+          entityType: 'membership',
+          entityId: membership.id,
+          data: { invitationId: invitation.id, role: membership.role, newAccount: !!newUser },
+        },
+        now,
+      ),
       session
         ? authRepo.insertSession(db, session.session)
         : authRepo.setActiveTenant(db, existingSessionId ?? '', tenant.id),

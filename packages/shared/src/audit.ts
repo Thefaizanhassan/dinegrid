@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+/**
+ * Audit log vocabulary. Every security- or business-relevant change writes one entry, in
+ * the same D1 batch as the change itself. Entries are append-only.
+ */
+export const AUDIT_ACTIONS = [
+  'auth.login_succeeded',
+  'auth.login_failed',
+  'auth.password_changed',
+  'tenant.registered',
+  'tenant.approved',
+  'tenant.suspended',
+  'tenant.reactivated',
+  'branch.created',
+  'branch.updated',
+  'branch.archived',
+  'branch.restored',
+  'member.invited',
+  'member.invitation_revoked',
+  'member.joined',
+  'member.updated',
+  'member.disabled',
+  'member.enabled',
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_ENTITY_TYPES = ['user', 'tenant', 'branch', 'membership', 'invitation'] as const;
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+export type AuditLogDto = {
+  id: string;
+  tenantId: string | null;
+  actorUserId: string | null;
+  /** Display name and email of the actor at read time, when they still exist. */
+  actorName: string | null;
+  actorEmail: string | null;
+  action: AuditAction;
+  entityType: AuditEntityType;
+  entityId: string;
+  data: Record<string, unknown>;
+  ip: string | null;
+  requestId: string | null;
+  createdAt: number;
+};
+
+/** Cursor pagination over UUIDv7 ids, newest first (docs/architecture.md §9). */
+export const paginationQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.uuid('Invalid cursor').optional(),
+});
+
+export const auditLogQuerySchema = paginationQuerySchema.extend({
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  entityId: z.uuid().optional(),
+});
+
+export const platformAuditLogQuerySchema = auditLogQuerySchema.extend({
+  tenantId: z.uuid().optional(),
+});

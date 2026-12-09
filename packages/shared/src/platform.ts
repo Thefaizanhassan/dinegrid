@@ -83,3 +83,14 @@ export function slugify(name: string): string {
 }
 
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
+
+/**
+ * What a Super Admin can do to a restaurant's status, and from which statuses.
+ * Closing a restaurant is a separate, later flow (it ends a customer relationship).
+ */
+export const TENANT_TRANSITIONS = {
+  approve: { from: ['pending'], to: 'active' },
+  suspend: { from: ['pending', 'active'], to: 'suspended' },
+  reactivate: { from: ['suspended'], to: 'active' },
+} as const satisfies Record<string, { from: readonly TenantStatus[]; to: TenantStatus }>;
+export type TenantTransition = keyof typeof TENANT_TRANSITIONS;
