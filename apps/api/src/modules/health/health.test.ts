@@ -12,6 +12,7 @@ describe('GET /api/v1/health', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('application/json');
     expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
     expect(await res.json()).toEqual({
       ok: true,
       data: { status: 'ok', service: 'dinegrid-api', environment: 'local' },
@@ -24,7 +25,11 @@ describe('GET /api/v1/health', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({
       ok: false,
-      error: { code: 'NOT_FOUND', message: 'Route not found' },
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Route not found',
+        requestId: res.headers.get('X-Request-Id'),
+      },
     });
   });
 });

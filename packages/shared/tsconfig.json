@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Runtime-agnostic: no DOM, Node or Workers globals, so it runs in browser and Worker alike.
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

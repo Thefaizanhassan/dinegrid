@@ -1,0 +1,84 @@
+import type { ApiErrorDetails, ErrorCode, FieldIssue } from '@dinegrid/shared';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+
+/** HTTP status for each error code. One place, so codes and statuses never drift apart. */
+export const STATUS_BY_CODE = {
+  BAD_REQUEST: 400,
+  VALIDATION_FAILED: 422,
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  PAYLOAD_TOO_LARGE: 413,
+  RATE_LIMITED: 429,
+  INTERNAL_ERROR: 500,
+  SERVICE_UNAVAILABLE: 503,
+} as const satisfies Record<ErrorCode, ContentfulStatusCode>;
+
+type AppErrorOptions = {
+  details?: ApiErrorDetails;
+  /** Extra response headers, e.g. `Retry-After`. */
+  headers?: Record<string, string>;
+  /** Internal cause: logged, never sent to the client. */
+  cause?: unknown;
+};
+
+/**
+ * An expected, client-facing failure. Its `code`, `message` and `details` are sent to the
+ * client as-is, so they must never contain internal information (SQL, stack traces, other
+ * tenants' data). Anything else thrown becomes a generic 500.
+ */
+export class AppError extends Error {
+  override readonly name = 'AppError';
+  readonly code: ErrorCode;
+  readonly status: ContentfulStatusCode;
+  readonly details: ApiErrorDetails | undefined;
+  readonly headers: Record<string, string>;
+
+  constructor(code: ErrorCode, message: string, options: AppErrorOptions = {}) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.code = code;
+    this.status = STATUS_BY_CODE[code];
+    this.details = options.details;
+    this.headers = options.headers ?? {};
+  }
+}
+
+/** Constructors for the common cases, so call sites read as intent. */
+export const errors = {
+  badRequest: (message = 'Malformed request', details?: ApiErrorDetails) =>
+    new AppError('BAD_REQUEST', message, details ? { details } : {}),
+
+  validation: (fields: FieldIssue[], message = 'Request validation failed') =>
+    new AppError('VALIDATION_FAILED', message, { details: { fields } }),
+
+  unauthenticated: (message = 'Authentication required') =>
+    new AppError('UNAUTHENTICATED', message),
+
+  forbidden: (message = 'You do not have permission to perform this action') =>
+    new AppError('FORBIDDEN', message),
+
+  /**
+   * Also used when a resource exists but belongs to another tenant or branch the caller
+   * cannot access, so responses never reveal whether another tenant's record exists.
+   */
+  notFound: (resource = 'Resource') => new AppError('NOT_FOUND', `${resource} not found`),
+
+  conflict: (message: string, details?: ApiErrorDetails) =>
+    new AppError('CONFLICT', message, details ? { details } : {}),
+
+  payloadTooLarge: (message = 'Request body is too large') =>
+    new AppError('PAYLOAD_TOO_LARGE', message),
+
+  rateLimited: (retryAfterSeconds?: number) =>
+    new AppError(
+      'RATE_LIMITED',
+      'Too many requests, please try again later',
+      retryAfterSeconds === undefined
+        ? {}
+        : { headers: { 'Retry-After': String(Math.max(1, Math.ceil(retryAfterSeconds))) } },
+    ),
+
+  serviceUnavailable: (message = 'Service temporarily unavailable', cause?: unknown) =>
+    new AppError('SERVICE_UNAVAILABLE', message, cause === undefined ? {} : { cause }),
+};

@@ -21,4 +21,11 @@ export default tseslint.config(
       'no-console': ['warn', { allow: ['error', 'warn'] }],
     },
   },
+  {
+    // In tests a wrong non-null assumption fails the test loudly, which is the point.
+    files: ['**/*.test.ts', '**/test/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+    },
+  },
 );

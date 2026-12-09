@@ -11,11 +11,12 @@ Multi-tenant restaurant management, POS, QR ordering and billing SaaS, built on 
 ## Repository layout
 
 ```
-apps/api      Cloudflare Worker (Hono) — the backend API
-docs/         Architecture, checklist, decisions
+apps/api          Cloudflare Worker (Hono) — the backend API
+packages/shared   Code shared by the API and frontends: API types, error codes, money helpers
+docs/             Architecture, checklist, decisions
 ```
 
-`apps/console`, `apps/guest` and `packages/shared` are added by the tasks that need them.
+`apps/console` and `apps/guest` are added by the tasks that need them.
 
 ## Getting started
 

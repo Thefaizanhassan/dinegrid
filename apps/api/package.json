@@ -10,6 +10,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@dinegrid/shared": "workspace:*",
     "hono": "^5.0.0"
   },
   "devDependencies": {

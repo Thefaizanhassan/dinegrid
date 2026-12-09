@@ -26,7 +26,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 ## Phase 1 — SaaS Foundation
 
 - [x] 1.1 Monorepo scaffold, Hono health endpoint, test harness
-- [ ] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
+- [x] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
 - [ ] 1.3 D1 + Drizzle + migration workflow; first migration
 - [ ] 1.4 Password hashing, sessions, login/logout/me
 - [ ] 1.5 Restaurant registration (+ Turnstile)
@@ -60,6 +60,10 @@ _None yet._
 | GET | `/api/v1/health` | Public | 1.1 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
+Every response carries a server-generated `X-Request-Id`; error bodies repeat it as `error.requestId` (1.2).
+
+Error code → HTTP status: `BAD_REQUEST` 400, `VALIDATION_FAILED` 422, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429 (+ `Retry-After`), `INTERNAL_ERROR` 500, `SERVICE_UNAVAILABLE` 503.
+
 ### Frontend components / screens
 _None yet._
 
@@ -68,11 +72,28 @@ _None yet._
 |---|---|---|
 | `createApp()` — Hono app, route mounting, JSON 404/500 handlers | `apps/api/src/app.ts` | 1.1 |
 | `healthRoutes` | `apps/api/src/modules/health/routes.ts` | 1.1 |
+| API envelope types `ApiResponse`, `ApiSuccess`, `ApiFailure`, `ErrorCode` list, `FieldIssue` | `packages/shared/src/api.ts` | 1.2 |
+| Money: `percentOf`, `multiplyMinor`, `sumMinor`, `roundToNearest`, `allocate`, `assertMinorUnits`, `assertBasisPoints`, `CURRENCY_MINOR_DIGITS` | `packages/shared/src/money.ts` | 1.2 |
+| `AppError`, `errors.*` constructors, `STATUS_BY_CODE` | `apps/api/src/lib/errors.ts` | 1.2 |
+| `ok()`, `created()`, `fail()` response helpers | `apps/api/src/lib/response.ts` | 1.2 |
+| `newId()` UUIDv7, `createUuidV7Generator`, `isUuid`, `isUuidV7`, `uuidV7Timestamp` | `apps/api/src/lib/id.ts` | 1.2 |
+| `Clock`, `systemClock`, duration constants, `toIsoString`, `isEpochMs` | `apps/api/src/lib/time.ts` | 1.2 |
+| `log()` structured logger, `serializeError` | `apps/api/src/lib/log.ts` | 1.2 |
+| `requestIdMiddleware` (server-generated `X-Request-Id`) | `apps/api/src/middleware/request-id.ts` | 1.2 |
+| `errorHandler`, `notFoundHandler` | `apps/api/src/middleware/error-handler.ts` | 1.2 |
+| Test helper `manualClock` | `apps/api/test/helpers/clock.ts` | 1.2 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
 |---|---|---|---|
-| `apps/api/src/modules/health/health.test.ts` | 3 (health 200, wrong method 404, unknown route JSON 404) | workerd | 1.1 |
+| `apps/api/src/modules/health/health.test.ts` | 3 (health 200 + request id, wrong method 404, unknown route JSON 404) | workerd | 1.1, 1.2 |
+| `packages/shared/src/money.test.ts` | 27 (rounding, float-trap regressions, overflow, allocation invariants) | Node | 1.2 |
+| `packages/shared/src/api.test.ts` | 2 | Node | 1.2 |
+| `apps/api/src/lib/id.test.ts` | 10 (format, ordering within 1 ms, overflow, clock skew, bit layout, bounds) | workerd | 1.2 |
+| `apps/api/src/lib/time.test.ts` | 4 | workerd | 1.2 |
+| `apps/api/src/lib/errors.test.ts` | 4 | workerd | 1.2 |
+| `apps/api/src/middleware/error-handler.test.ts` | 13 (request id, envelopes, 4xx/5xx mapping, no leakage, logging) | workerd | 1.2 |
+| **Total** | **63** | | |
 
 ### External integrations
 | Integration | Status |
