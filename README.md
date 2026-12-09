@@ -23,6 +23,10 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Edit plan prices, limits and features; record a restaurant's subscription after an offline payment
 - Platform-wide activity log
 
+**API only so far (Phase 2, screens come in Task 2.3)**
+- Floors and tables per outlet, each table with its own QR code; regenerate a code if a sticker is copied or damaged
+- A public QR look-up that tells the guest page which restaurant, outlet and table was scanned, with the restaurant's branding
+
 **Built in from the start**
 - Tenant isolation enforced in the data layer, in database constraints and by an automatic CI check
 - Plan limits that hold even when many requests arrive at once

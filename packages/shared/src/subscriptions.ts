@@ -32,7 +32,7 @@ export const PLAN_FEATURES = [
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 
-/** Limits; `null` means unlimited. Phase 1 enforces branches and staff. */
+/** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables. */
 export const PLAN_LIMITS = [
   'maxBranches',
   'maxStaff',
@@ -183,6 +183,8 @@ export type SubscriptionUsageDto = {
   branches: number;
   /** Active members plus open invitations (an invitation holds a seat). */
   staff: number;
+  /** Tables that are not archived, across all outlets. */
+  tables: number;
 };
 
 export function graceEndsAt(sub: SubscriptionDates): number | null {

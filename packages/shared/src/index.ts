@@ -9,4 +9,5 @@ export * from './platform-admin';
 export * from './profile';
 export * from './registration';
 export * from './subscriptions';
+export * from './tables';
 export * from './tenancy';

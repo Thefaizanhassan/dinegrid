@@ -83,6 +83,12 @@ export async function branchCapacity(tdb: TenantDb, now: number) {
   return capacity(tdb, 'maxBranches', ent.plan.maxBranches, repo.branchCountSql(tdb));
 }
 
+/** Room for one more table (create, restore). */
+export async function tableCapacity(tdb: TenantDb, now: number) {
+  const ent = await requireUsable(tdb, now);
+  return capacity(tdb, 'maxTables', ent.plan.maxTables, repo.tableCountSql(tdb));
+}
+
 /** Room for one more staff seat (invite, enable). */
 export async function staffSeatCapacity(tdb: TenantDb, now: number, exceptEmail?: string) {
   const ent = await requireUsable(tdb, now);
@@ -104,11 +110,12 @@ export async function joinCapacity(tdb: TenantDb, now: number) {
 }
 
 export async function usage(tdb: TenantDb, now: number): Promise<SubscriptionUsageDto> {
-  const [branches, staff] = await Promise.all([
+  const [branches, staff, tables] = await Promise.all([
     repo.countOf(tdb, repo.branchCountSql(tdb)),
     repo.countOf(tdb, repo.staffSeatCountSql(tdb, now)),
+    repo.countOf(tdb, repo.tableCountSql(tdb)),
   ]);
-  return { branches, staff };
+  return { branches, staff, tables };
 }
 
 export function toSubscriptionDto(ent: Entitlements): SubscriptionDto | null {

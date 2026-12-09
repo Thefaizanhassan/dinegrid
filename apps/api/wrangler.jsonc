@@ -24,6 +24,10 @@
     "ALLOWED_ORIGINS": "",
     // "true": new restaurants start as `pending` until a Super Admin approves them.
     "REGISTRATION_REQUIRES_APPROVAL": "false",
+    // Address printed in table QR codes (`<GUEST_BASE_URL>/t/<token>`), e.g.
+    // https://menu.example.com. Empty: the address the console is opened on.
+    // Printed codes must keep working, so choose it before printing and keep it.
+    "GUEST_BASE_URL": "",
   },
   // Secrets (never in this file; set with `wrangler secret put <NAME>`, locally in .dev.vars):
   //   TURNSTILE_SECRET_KEY  Turnstile secret for sign-up. Without it, sign-up answers 503
@@ -53,6 +57,7 @@
         "APP_ENV": "staging",
         "ALLOWED_ORIGINS": "",
         "REGISTRATION_REQUIRES_APPROVAL": "true",
+        "GUEST_BASE_URL": "",
       },
       "d1_databases": [
         {
@@ -73,6 +78,7 @@
         "APP_ENV": "production",
         "ALLOWED_ORIGINS": "",
         "REGISTRATION_REQUIRES_APPROVAL": "true",
+        "GUEST_BASE_URL": "",
       },
       "d1_databases": [
         {

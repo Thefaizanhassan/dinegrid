@@ -16,6 +16,8 @@ import { mediaRoutes } from './modules/media/routes';
 import { planRoutes } from './modules/plans/routes';
 import { profileRoutes } from './modules/profile/routes';
 import { platformRoutes } from './modules/platform/routes';
+import { publicRoutes } from './modules/public/routes';
+import { tableRoutes } from './modules/tables/routes';
 import { tenantRoutes } from './modules/tenant/routes';
 
 export type AppOptions = {
@@ -52,10 +54,12 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant/members', memberRoutes);
   app.route('/api/v1/invitations', invitationRoutes);
   app.route('/api/v1/tenant/profile', profileRoutes);
+  app.route('/api/v1/tenant', tableRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);
   app.route('/api/v1/media', mediaRoutes);
+  app.route('/api/v1/public', publicRoutes);
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);

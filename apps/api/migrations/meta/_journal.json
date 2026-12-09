@@ -57,6 +57,13 @@
       "when": 1796806472527,
       "tag": "0007_profile_branding",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796817732170,
+      "tag": "0008_floors_tables_qr",
+      "breakpoints": true
     }
   ]
 }

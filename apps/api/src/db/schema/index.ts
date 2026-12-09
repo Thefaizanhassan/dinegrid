@@ -6,3 +6,4 @@ export * from './audit';
 export * from './subscriptions';
 export * from './system';
 export * from './profile';
+export * from './tables';

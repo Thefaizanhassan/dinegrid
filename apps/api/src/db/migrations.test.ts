@@ -60,6 +60,46 @@ describe('migrations', () => {
     );
   });
 
+  it('create floors, dining tables and QR codes (0008)', async () => {
+    expect(Object.keys(await columns('floors')).sort()).toEqual(
+      [
+        'archived_at',
+        'branch_id',
+        'created_at',
+        'id',
+        'name',
+        'sort_order',
+        'status',
+        'tenant_id',
+        'updated_at',
+      ].sort(),
+    );
+    expect(Object.keys(await columns('dining_tables')).sort()).toEqual(
+      [
+        'archived_at',
+        'branch_id',
+        'code',
+        'created_at',
+        'floor_id',
+        'id',
+        'seats',
+        'sort_order',
+        'status',
+        'tenant_id',
+        'updated_at',
+      ].sort(),
+    );
+    expect(Object.keys(await columns('qr_codes')).sort()).toEqual(
+      ['branch_id', 'created_at', 'id', 'revoked_at', 'table_id', 'tenant_id', 'token'].sort(),
+    );
+    const { results } = await env.DB.prepare(
+      "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'qr_codes'",
+    ).all<{ name: string; sql: string | null }>();
+    const active = results.find((r) => r.sql?.includes('revoked_at'));
+    expect(active?.sql).toMatch(/UNIQUE INDEX/);
+    expect(active?.sql).toMatch(/WHERE "?revoked_at"? IS NULL/i);
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

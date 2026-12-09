@@ -28,6 +28,15 @@ export const AUDIT_ACTIONS = [
   'subscription.started',
   'subscription.changed',
   'plan.updated',
+  'floor.created',
+  'floor.updated',
+  'floor.archived',
+  'floor.restored',
+  'table.created',
+  'table.updated',
+  'table.archived',
+  'table.restored',
+  'table.qr_regenerated',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -39,6 +48,8 @@ export const AUDIT_ENTITY_TYPES = [
   'invitation',
   'subscription',
   'plan',
+  'floor',
+  'table',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

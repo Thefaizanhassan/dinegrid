@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import {
   branches,
+  diningTables,
   invitations,
   memberships,
   subscriptionPlans,
@@ -33,6 +34,12 @@ export function updateSubscription(
 export function branchCountSql(tdb: TenantDb) {
   return sql`(SELECT count(*) FROM ${branches} WHERE ${branches.tenantId} = ${tdb.tenantId}
     AND ${branches.status} <> 'archived')`;
+}
+
+/** SQL: tables that count against the plan (not archived), across all outlets. */
+export function tableCountSql(tdb: TenantDb) {
+  return sql`(SELECT count(*) FROM ${diningTables} WHERE ${diningTables.tenantId} = ${tdb.tenantId}
+    AND ${diningTables.status} <> 'archived')`;
 }
 
 /** SQL: active members. */

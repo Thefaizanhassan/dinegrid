@@ -41,6 +41,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 ## Phase 2 — Tables, QR, waiters, menu, guest ordering
 
 - [x] 2.0 Setup and deployment guide (`docs/setup-and-deployment.md`: local setup, every table and its migration, which SQL runs where, first and later Cloudflare deployments, troubleshooting); descriptive README; `wrangler.jsonc` staging/production environments; migrate/deploy scripts; `create-super-admin --env`
+- [x] 2.1 Floors, tables and QR codes: floors and tables per outlet (create, list, edit, move between floors, archive, restore), one working QR code per table (random 32-character token, regenerate revokes the old one), table plan limit (Starter 20, Professional 60, placeholders) enforced atomically, public QR look-up for guests (`GET /api/v1/public/tables/:token`) with restaurant branding
 
 ## Owner requirements captured for later phases
 
@@ -66,6 +67,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0005_audit_logs.sql` | `audit_logs` (append-only; FK tenant/actor; indexes on tenant, entity, actor by id; format-only CHECKs on action/entity type; `data` must be a JSON object) | 1.9 |
 | `apps/api/migrations/0006_subscriptions.sql` | `subscription_plans` (unique code, CHECKs on prices ≥ 0, limits NULL or ≥ 1, features JSON array, INR) seeded with Starter/Professional/Enterprise **placeholders**; `subscriptions` (one per tenant, CHECKs on status/period/dates); `batch_assertions` (always empty; aborts a batch when a guard fails) | 1.10 |
 | `apps/api/migrations/0007_profile_branding.sql` | `media_assets` (tenant-owned; R2 key CHECKed against tenant/id/type, size/dimension/sha256 CHECKs, `deleted_at`/`purged_at`), `tenant_profiles` (one per tenant; composite FKs pin logo/banner to the same tenant; colour, font, theme, URL, contact and version CHECKs) | 1.11 |
+| `apps/api/migrations/0008_floors_tables_qr.sql` | `floors` (unique outlet+name, composite FK `(branch_id, tenant_id)` → branches, CHECKs on name/order/status/archived_at), `dining_tables` (unique outlet+code, composite FK `(floor_id, branch_id, tenant_id)` → floors, CHECKs on code/seats/order/status), `qr_codes` (unique token, partial unique `table_id WHERE revoked_at IS NULL`, composite FK to `dining_tables`, token format CHECK) | 2.1 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -109,6 +111,13 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/platform/plans`; PATCH `/api/v1/platform/plans/:planId` (prices, limits, features, public/placeholder flags) | Super Admin | 1.10 |
 | GET, PUT | `/api/v1/platform/tenants/:tenantId/subscription` (PUT: trial with end date, or active with period and end date) | Super Admin | 1.10 |
 | GET | `/api/v1/platform/audit-logs?tenantId=&action=&entityId=&cursor=&limit=` | Super Admin | 1.9 |
+| GET, POST | `/api/v1/tenant/branches/:branchId/floors?status=` | view: `branch.view`; create: `table.manage` | 2.1 |
+| PATCH | `/api/v1/tenant/floors/:floorId`; POST `…/archive` (409 while it has active tables), `…/restore` | `table.manage` | 2.1 |
+| GET, POST | `/api/v1/tenant/branches/:branchId/tables?status=` (list ordered by floor then table; each with its current QR code and printed URL; `no-store`) | view: `branch.view`; create: `table.manage` + plan room | 2.1 |
+| GET, PATCH | `/api/v1/tenant/tables/:tableId` (PATCH may move it to another floor of the same outlet) | `branch.view` / `table.manage` | 2.1 |
+| POST | `/api/v1/tenant/tables/:tableId/archive`, `/restore` (restore needs an active floor and plan room) | `table.manage` | 2.1 |
+| POST | `/api/v1/tenant/tables/:tableId/qr/regenerate` (old code stops working at once) | `table.manage` | 2.1 |
+| GET | `/api/v1/public/tables/:token` (restaurant name, branding, outlet and table; 404 if the code is revoked or anything is archived, pending or suspended; `no-store`; 1200/h per IP) | Public | 2.1 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -216,6 +225,11 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `inputToMinor` / `minorToInput` (₹ text ↔ integer paise, no floating point), IST date helpers | `apps/console/src/lib/format.ts` | 1.12 |
 | `safeNext`, `homeFor` | `apps/console/src/lib/navigation.ts` | 1.12 |
 | E2E stack: fresh local D1 + migrations + Super Admin + `wrangler dev` serving the built console | `apps/console/e2e/server.mjs` | 1.12 |
+| Floor/table schemas `createFloorSchema`, `updateFloorSchema`, `createTableSchema`, `updateTableSchema`, `tableCodeSchema`; `QR_TOKEN_PATTERN`, `QR_PATH_PREFIX`; DTOs `FloorDto`, `TableDto`, `QrCodeDto`, `PublicTableDto` | `packages/shared/src/tables.ts` | 2.1 |
+| Drizzle schema `floors`, `diningTables`, `qrCodes` + types | `apps/api/src/db/schema/tables.ts` | 2.1 |
+| Tables repo (`listFloors`, `listTables` with current QR, `insertQr`, `revokeQr`, `activeTableCount`, `nextFloorSort`, `nextTableSort`, …) and service (`createFloor`, `updateFloor`, `setFloorArchived`, `createTable`, `updateTable`, `setTableArchived`, `regenerateQr`, `qrUrl`, `toTableDto`) | `apps/api/src/modules/tables/` | 2.1 |
+| `tableCapacity()` (plan limit `maxTables`, non-archived tables across all outlets), `tableCountSql()`; usage now includes `tables` | `apps/api/src/modules/subscriptions/` | 2.1 |
+| `resolveTable()`, `findTableByToken()` (platform-level look-up by QR token), `QR_LOOKUP_IP_RULE`; `publicRoutes` | `apps/api/src/modules/public/` | 2.1 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -261,7 +275,11 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `apps/console/src/lib/format.test.ts` | 5 (₹ → paise without float errors, rejects, round trip, IST dates) | Node | 1.12 |
 | `apps/console/src/lib/navigation.test.ts` | 3 (open-redirect rejection incl. `//` and `\`, landing page by session) | Node | 1.12 |
 | `apps/console/e2e/journey.spec.ts` (Playwright, Chromium) | 10 (sign-in redirect + wrong password; register with plan + live slug check + field errors, pending view; Super Admin approves and records a paid plan; outlet with GSTIN/state error; invite needing an outlet; waiter joins from the link, sees only waiter screens, server refuses `/staff`, link single-use; logo upload served from R2 + profile save with field error; activity log entries; sign out and in; suspend locks the restaurant, reactivate restores it) | Real Worker (`wrangler dev`), local D1/R2 | 1.12 |
-| **Total** | **440** unit/integration (139 shared, 293 api, 8 console) + **10** end-to-end | | |
+| `packages/shared/src/tables.test.ts` | 16 (code normalisation and every invalid shape, floor/table schemas, unknown fields, QR token pattern) | Node | 2.1 |
+| `apps/api/src/modules/tables/tables.test.ts` | 26 (floor CRUD + order + archive rules, name/code uniqueness per outlet, validation, floor must be active and in the same outlet, DB composite FKs refuse cross-outlet/cross-tenant rows, QR creation, `GUEST_BASE_URL`, regenerate revokes old, concurrent regenerations leave one code, partial unique index and token CHECK, Starter limit incl. archive/restore and concurrent creates, expired → 402, waiter read-only, branch manager scope 404s, cross-tenant 404s, suspended restaurant) | workerd | 2.1 |
+| `apps/api/src/modules/public/public.test.ts` | 7 (resolve without sign-in, default and saved branding, regenerated code 404, archived table/outlet hidden, pending/suspended restaurant hidden, malformed tokens, per-IP limit) | workerd | 2.1 |
+| `apps/api/src/db/migrations.test.ts` | +1 (0008 columns and the partial unique index on `qr_codes`) | workerd | 2.1 |
+| **Total** | **490** unit/integration (155 shared, 327 api, 8 console) + **10** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
