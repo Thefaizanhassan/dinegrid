@@ -1,0 +1,459 @@
+# Setup and deployment guide
+
+Everything needed to run DineGrid on your computer, and to put it on Cloudflare: every command, where to run it, and which SQL runs against which database.
+
+**Contents**
+
+1. [What you need](#1-what-you-need)
+2. [Local setup, step by step](#2-local-setup-step-by-step)
+3. [The database: every table and the SQL that creates it](#3-the-database-every-table-and-the-sql-that-creates-it)
+4. [Which SQL runs where](#4-which-sql-runs-where)
+5. [First deployment to Cloudflare](#5-first-deployment-to-cloudflare)
+6. [Every later deployment](#6-every-later-deployment)
+7. [Configuration reference](#7-configuration-reference)
+8. [Useful SQL for checking a database (read-only)](#8-useful-sql-for-checking-a-database-read-only)
+9. [Troubleshooting](#9-troubleshooting)
+
+All commands are run from the **repository root** (`dinegrid/`) unless a step says otherwise.
+
+---
+
+## 1. What you need
+
+| For | You need |
+|---|---|
+| Local development | Node.js **22.12 or newer**, pnpm **10** (`corepack enable` installs the pinned version), Git. No Cloudflare account. |
+| Browser tests | Playwright's Chromium (installed once, see 2.8) |
+| Deployment | A Cloudflare account on the **Workers Paid** plan; a domain on Cloudflare (for your own address, optional at first); a Turnstile widget |
+| Later phases | Email provider, SMS/OTP provider (with TRAI DLT registration), payment gateway — not needed yet |
+
+---
+
+## 2. Local setup, step by step
+
+### 2.1 Get the code and install
+
+```bash
+git clone <your-repository-url> dinegrid
+```
+
+```bash
+cd dinegrid
+```
+
+```bash
+corepack enable
+```
+
+```bash
+pnpm install
+```
+
+### 2.2 Create the local database
+
+```bash
+pnpm db:migrate:local
+```
+
+This applies every file in `apps/api/migrations/` (in name order) to a local SQLite file under `apps/api/.wrangler/state/`. Wrangler records each applied file in the `d1_migrations` table, so running it again applies only new files. No SQL needs to be typed by hand.
+
+Check what is applied:
+
+```bash
+pnpm --filter @dinegrid/api db:migrations:local
+```
+
+### 2.3 Create your Super Admin (local)
+
+```bash
+SUPER_ADMIN_PASSWORD='choose-a-long-password' pnpm --filter @dinegrid/api create-super-admin --email you@example.com --name "Your Name"
+```
+
+The script hashes the password on your machine, writes one SQL `INSERT` into a temporary file, runs it with Wrangler against the local database, deletes the file and checks the result. To give Super Admin rights to an account that already exists, use `--email … --promote` instead of a password.
+
+### 2.4 Start the API
+
+```bash
+pnpm dev
+```
+
+The API answers at <http://localhost:8787/api/v1/health>. `pnpm dev` runs with `APP_ENV=local`, so sign-up works without Turnstile.
+
+### 2.5 Start the console
+
+In a second terminal:
+
+```bash
+pnpm dev:console
+```
+
+Open <http://localhost:5173>. Vite forwards `/api` requests to the API on port 8787.
+
+To see the production layout instead (console and API on one address), build the console once; the API then serves it at <http://localhost:8787>:
+
+```bash
+pnpm --filter @dinegrid/console build
+```
+
+### 2.6 Try it
+
+1. Open `/register`, create a restaurant (it starts as **active** locally, because local `REGISTRATION_REQUIRES_APPROVAL` is `false`).
+2. Add an outlet, invite a staff member, open the invitation link in a private window.
+3. Sign in as the Super Admin (another browser or private window) to see `/admin/tenants` and `/admin/plans`.
+
+### 2.7 Run the checks
+
+```bash
+pnpm check
+```
+
+Typecheck, lint, formatting, the migration drift check, the tenant-isolation guard, and all unit/integration tests. Tests create their own databases; they never touch your local data.
+
+### 2.8 Run the browser tests
+
+Once per machine:
+
+```bash
+pnpm --filter @dinegrid/console exec playwright install chromium
+```
+
+Then:
+
+```bash
+pnpm e2e
+```
+
+This builds the console, starts the API on port 8788 with a **separate, fresh** database in `apps/console/.e2e-state/`, creates a test Super Admin, and runs the journey in Chromium.
+
+### 2.9 Reset the local database
+
+Stop `pnpm dev`, delete the local state and migrate again:
+
+```bash
+rm -rf apps/api/.wrangler/state
+```
+
+```bash
+pnpm db:migrate:local
+```
+
+Then repeat 2.3.
+
+### 2.10 Local secrets (optional)
+
+Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` (git-ignored). To try Turnstile locally, use Cloudflare's test keys:
+
+- `apps/api/.dev.vars`: `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`
+- `apps/console/.env.local`: `VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA`
+
+---
+
+## 3. The database: every table and the SQL that creates it
+
+DineGrid uses **Cloudflare D1** (SQLite). The schema is written in TypeScript (`apps/api/src/db/schema/*.ts`); from it, drizzle-kit generates plain SQL files in `apps/api/migrations/`. **Those SQL files are the only thing that ever changes a database's structure.**
+
+Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (UTC); money is integer paise; enums are text with a `CHECK`; tenant-owned tables have `tenant_id` and are only reached through the tenant-scoped data layer.
+
+| Migration file (run in this order) | Tables it creates | What they hold | Tenant-owned |
+|---|---|---|---|
+| `0000_init.sql` | `tenants` | One row per restaurant: slug (web address), name, status (`pending`, `active`, `suspended`, `closed`), currency | — (the tenant itself) |
+| | `users` | Every person who can sign in: email (unique, lower-case), password hash, name, platform role (`super_admin` or none), status | No (one account can belong to several restaurants) |
+| `0001_auth_sessions.sql` | `auth_sessions` | Signed-in sessions: SHA-256 of the cookie token (never the token), active restaurant, idle and absolute expiry, revoked time | No |
+| | `rate_limits` | Fixed-window counters for login, sign-up and other limits | No |
+| `0002_memberships.sql` | `memberships` | Who works where: user + restaurant + role (owner, restaurant manager, branch manager, counter, waiter, kitchen manager, kitchen staff, accountant), all-outlet flag, status | Yes |
+| `0003_branches.sql` | `branches` | Outlets: name, code (unique per restaurant), address, GST state code, PIN, phone, GSTIN (checked against the state), status (`active`/`archived`) | Yes |
+| `0004_staff_invitations.sql` | `membership_branches` | Which outlets a member limited to some outlets may work in (composite keys stop cross-restaurant links) | Yes |
+| | `invitations` | Staff invitations: email, role, outlets, SHA-256 of the link token, 7-day expiry, status (`pending`, `accepted`, `revoked`); one open invitation per email per restaurant | Yes |
+| `0005_audit_logs.sql` | `audit_logs` | Append-only history of every change (who, what, when, from which IP); written in the same batch as the change. Platform events have no tenant | Yes (or platform) |
+| `0006_subscriptions.sql` | `subscription_plans` | The three plans: prices per month/quarter/year (paise), limits (outlets, staff, tables, monthly orders, storage; `NULL` = unlimited), features, public/placeholder flags. **Seeds Starter, Professional, Enterprise with placeholder values** | No |
+| | `subscriptions` | One per restaurant: plan, stored status (`trialing`/`active`), billing period, trial end, paid-until date | Yes |
+| | `batch_assertions` | Always empty. A guard inserts into it to abort a batch when a limit would be exceeded (its `CHECK(0)` always fails) | No |
+| `0007_profile_branding.sql` | `media_assets` | Uploaded logos and banners: R2 object key, type, size, pixel size, SHA-256, deleted/purged times | Yes |
+| | `tenant_profiles` | One per restaurant: legal name, contact, description, website, colours, font, theme, promotion message, current logo and banner, edit version | Yes |
+| *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
+
+Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
+
+Phase 2 tasks add tables in new migration files (`0008_…` and later); each is added to this table when it lands.
+
+---
+
+## 4. Which SQL runs where
+
+There are only three kinds of SQL in this project, and each has one way to run:
+
+| SQL | Where it lives | Local database | Tests | Staging (Cloudflare) | Production (Cloudflare) |
+|---|---|---|---|---|---|
+| **Migrations** (tables, indexes, constraints, seeded plans) | `apps/api/migrations/NNNN_*.sql` | `pnpm db:migrate:local` | Applied automatically to a fresh database per test file | `pnpm --filter @dinegrid/api db:migrate:staging` | `pnpm --filter @dinegrid/api db:migrate:production` |
+| **Super Admin account** | Generated by `apps/api/scripts/create-super-admin.mjs` (never stored) | `create-super-admin` (2.3) | Test helpers | `create-super-admin --remote --env staging` | `create-super-admin --remote --env production` |
+| **Read-only checks** | Section 8 of this guide | `wrangler d1 execute DB --local --command "…"` | — | `… --remote --env staging --command "…"` | `… --remote --env production --command "…"` |
+
+Rules:
+
+- **Run migrations only with `wrangler d1 migrations apply`** (the scripts above). It applies files in order, skips the ones already applied, records each in `d1_migrations`, and rolls back a file that fails.
+- **Do not paste migration files into the Cloudflare dashboard's D1 console.** The dashboard does not record them in `d1_migrations`, so the next `migrations apply` would try to run them again and fail on "table already exists".
+- **Never edit an applied migration file.** Changes are made with a new file (see `docs/database.md`).
+- **Apply migrations before deploying the code that needs them** (section 6).
+- Prices and limits of the plans are changed in the console (`/admin/plans`), not with SQL.
+
+---
+
+## 5. First deployment to Cloudflare
+
+Do this once for **staging**, check it, then repeat for **production**. Commands below show staging; for production replace `staging` with `production` in names and flags.
+
+### 5.1 Sign in to Cloudflare from the terminal
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler login
+```
+
+A browser window asks you to allow Wrangler. Check which account you are using:
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler whoami
+```
+
+If you have several accounts, add `"account_id": "<your account id>"` at the top of `apps/api/wrangler.jsonc`.
+
+### 5.2 Create the database
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 create dinegrid-staging --location apac
+```
+
+(`apac` places the primary copy near India.) The output contains a `database_id`. Open `apps/api/wrangler.jsonc` and replace `REPLACE-WITH-STAGING-D1-DATABASE-ID` in `env.staging.d1_databases` with it. Commit that change: the id is not a secret.
+
+### 5.3 Create the image bucket
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler r2 bucket create dinegrid-media-staging
+```
+
+The name must match `env.staging.r2_buckets` in `wrangler.jsonc` (it already does).
+
+### 5.4 Create the Turnstile widget
+
+In the Cloudflare dashboard: **Turnstile → Add widget**. Add the hostnames the console will use (for example `dinegrid-api-staging.<your-subdomain>.workers.dev`, and later `app.example.com`). You get:
+
+- a **site key** (public): put it in `apps/console/.env.staging` as `VITE_TURNSTILE_SITE_KEY=<site key>`. This file can be committed.
+- a **secret key**: store it as a Worker secret (next step). Never put it in a file in the repository.
+
+### 5.5 Set the secrets
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler secret put TURNSTILE_SECRET_KEY --env staging
+```
+
+Paste the Turnstile secret when asked. Without it, sign-up answers "service unavailable" outside local development (on purpose: it never runs without bot protection).
+
+### 5.6 Check the settings in `wrangler.jsonc`
+
+In `env.staging.vars`:
+
+| Var | Set to |
+|---|---|
+| `APP_ENV` | `staging` (production: `production`) |
+| `REGISTRATION_REQUIRES_APPROVAL` | `true` if a Super Admin must approve each new restaurant, `false` to let them start at once |
+| `ALLOWED_ORIGINS` | Empty, unless the console is served from a different address than the API (it normally is not) |
+
+### 5.7 Create the tables (apply migrations)
+
+```bash
+pnpm --filter @dinegrid/api db:migrate:staging
+```
+
+Wrangler lists the files it will apply (`0000_init.sql` … the latest) and asks for confirmation. Then check:
+
+```bash
+pnpm --filter @dinegrid/api db:migrations:staging
+```
+
+It should say there are no migrations left to apply.
+
+### 5.8 Build and deploy
+
+```bash
+pnpm deploy:staging
+```
+
+This builds the console with `apps/console/.env.staging` and deploys the Worker `dinegrid-api-staging` with the console files. Wrangler prints the address, e.g. `https://dinegrid-api-staging.<your-subdomain>.workers.dev`.
+
+### 5.9 Create the Super Admin on the deployed database
+
+```bash
+SUPER_ADMIN_PASSWORD='a-long-unique-password' pnpm --filter @dinegrid/api create-super-admin --email you@example.com --name "Your Name" --remote --env staging
+```
+
+Use a password you do not use anywhere else. The script prints `ok: … is a Super Admin (remote staging database …)`.
+
+### 5.10 Smoke test
+
+```bash
+curl -s https://dinegrid-api-staging.<your-subdomain>.workers.dev/api/v1/health
+```
+
+```bash
+curl -s https://dinegrid-api-staging.<your-subdomain>.workers.dev/api/v1/health/ready
+```
+
+Both should answer `"ok": true` (`ready` checks the database). Then, in a browser: register a test restaurant, approve it as Super Admin, add an outlet, invite a staff member, upload a logo.
+
+### 5.11 Set real plan prices
+
+Sign in as Super Admin → **Plans** → edit Starter, Professional and Enterprise. Untick "Prices are placeholders" when they are final.
+
+### 5.12 Custom domain (production)
+
+1. Add your domain to Cloudflare (dashboard → **Add a site**) if it is not there yet.
+2. In `apps/api/wrangler.jsonc`, `env.production`, uncomment the `routes` line and set your address, e.g. `{ "pattern": "app.example.com", "custom_domain": true }`. Set `"workers_dev": false` so the Worker is only reachable on your domain.
+3. Add the same hostname to the Turnstile widget.
+4. Deploy again (`pnpm deploy:production`). Cloudflare creates the DNS record and certificate.
+
+### 5.13 Production checklist
+
+- [ ] `wrangler d1 create dinegrid-production --location apac`, id pasted into `env.production`
+- [ ] `wrangler r2 bucket create dinegrid-media-production`
+- [ ] Turnstile widget for the production hostname; site key in `apps/console/.env.production`; `wrangler secret put TURNSTILE_SECRET_KEY --env production`
+- [ ] `env.production.vars` reviewed (approval on or off)
+- [ ] `pnpm --filter @dinegrid/api db:migrate:production`
+- [ ] `pnpm deploy:production`
+- [ ] Super Admin created with `--remote --env production`
+- [ ] Health and ready checks, then a test sign-up
+- [ ] Plan prices set
+- [ ] Custom domain (5.12)
+
+---
+
+## 6. Every later deployment
+
+Always in this order, **staging first**, then production:
+
+1. Make sure `pnpm check` passes and the code is on the branch you deploy from.
+2. Record a restore point (production):
+   ```bash
+   pnpm --filter @dinegrid/api exec wrangler d1 time-travel info dinegrid-production
+   ```
+   Note the bookmark it prints.
+3. Apply new migrations (if any):
+   ```bash
+   pnpm --filter @dinegrid/api db:migrate:production
+   ```
+4. Deploy:
+   ```bash
+   pnpm deploy:production
+   ```
+5. Smoke test (5.10).
+
+**If the new code is wrong:** roll back the Worker in the dashboard (**Workers → dinegrid-api-production → Deployments → Rollback**), or redeploy the previous commit. Migrations are written to stay compatible with the previous code, so the database does not need to go back.
+
+**If a migration damaged data** (last resort, loses every write after the bookmark):
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 time-travel restore dinegrid-production --bookmark=<bookmark>
+```
+
+Details: `docs/database.md`, "Rollback strategy".
+
+---
+
+## 7. Configuration reference
+
+### Worker variables (`apps/api/wrangler.jsonc`, per environment)
+
+| Name | Values | Meaning |
+|---|---|---|
+| `APP_ENV` | `local`, `test`, `staging`, `production` | Only `local` and `test` may skip Turnstile |
+| `ALLOWED_ORIGINS` | Comma-separated origins, usually empty | Extra sites allowed to send changes (the Worker's own address is always allowed) |
+| `REGISTRATION_REQUIRES_APPROVAL` | `true` / `false` | New restaurants start `pending` until a Super Admin approves them |
+
+### Worker secrets (`wrangler secret put <NAME> --env <env>`)
+
+| Name | Needed for | Without it |
+|---|---|---|
+| `TURNSTILE_SECRET_KEY` | Sign-up bot check | Sign-up answers 503 (outside local/test) |
+
+Later phases add provider keys (email, SMS, payments) the same way. Secrets never go in the repository or the console.
+
+### Bindings
+
+| Binding | Local | Staging | Production |
+|---|---|---|---|
+| `DB` (D1) | `apps/api/.wrangler/state` | `dinegrid-staging` | `dinegrid-production` |
+| `MEDIA` (R2) | local folder | `dinegrid-media-staging` | `dinegrid-media-production` |
+| Static assets | `apps/console/dist` | same, built with `--mode staging` | same, built with `--mode production` |
+
+### Console build settings (`apps/console/.env.<mode>`)
+
+| Name | Meaning |
+|---|---|
+| `VITE_TURNSTILE_SITE_KEY` | Public Turnstile site key. Empty: the widget is not shown |
+
+### Scripts
+
+| Command (from the root) | Does |
+|---|---|
+| `pnpm dev` / `pnpm dev:console` | API on :8787 / console on :5173 |
+| `pnpm db:migrate:local` | Apply migrations to the local database |
+| `pnpm --filter @dinegrid/api db:migrate:staging` / `:production` | Apply migrations to a deployed database |
+| `pnpm --filter @dinegrid/api db:migrations:<local\|staging\|production>` | List applied / pending migrations |
+| `pnpm --filter @dinegrid/api create-super-admin …` | Create or promote a Super Admin |
+| `pnpm --filter @dinegrid/api db:generate --name=<name>` | Generate a migration after a schema change |
+| `pnpm check` | All checks and tests |
+| `pnpm e2e` | Browser tests |
+| `pnpm deploy:staging` / `pnpm deploy:production` | Build the console and deploy the Worker |
+
+---
+
+## 8. Useful SQL for checking a database (read-only)
+
+Run against the local database by replacing `--remote --env production` with `--local`. These only read.
+
+Which migrations are applied:
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT id, name, applied_at FROM d1_migrations ORDER BY id"
+```
+
+Restaurants by status:
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT status, COUNT(*) AS n FROM tenants GROUP BY status"
+```
+
+Super Admins:
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT email, status FROM users WHERE platform_role = 'super_admin'"
+```
+
+Plans and prices (paise):
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT code, price_monthly_minor, max_branches, max_staff, is_placeholder FROM subscription_plans ORDER BY sort_order"
+```
+
+Latest activity:
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT created_at, action, tenant_id FROM audit_logs ORDER BY id DESC LIMIT 20"
+```
+
+Make changes through the console or the API, not with SQL: they write the audit log, check permissions and keep related rows consistent.
+
+---
+
+## 9. Troubleshooting
+
+| Problem | Cause and fix |
+|---|---|
+| `no such table: …` locally | Migrations not applied: `pnpm db:migrate:local` |
+| Sign-up says the service is unavailable (deployed) | `TURNSTILE_SECRET_KEY` not set for that environment (5.5) |
+| Sign-up says the security check failed | The Turnstile widget does not list the hostname you are on, or the site key in `.env.<mode>` does not belong to the secret |
+| Changes are refused with 403 from a different address | The console is on another origin; add it to `ALLOWED_ORIGINS` |
+| `wrangler deploy` complains about the database id | `REPLACE-WITH-…` still in `wrangler.jsonc` (5.2) |
+| Console shows a blank page after deploy | The console was not built; use `pnpm deploy:<env>`, which builds it first |
+| `migrations apply` fails with "table already exists" | Migrations were pasted into the dashboard. Insert the missing rows into `d1_migrations` (`id`, `name`, `applied_at`) for the files that were run by hand, then apply again |
+| Images do not upload (deployed) | The R2 bucket for that environment does not exist (5.3) |
+| A restaurant cannot make changes (402) | Its subscription ended; the Super Admin sets it on the restaurant's page |
+| Locked out after failed logins | Wait 15 minutes (5 failed attempts per account per 15 minutes) |

@@ -8,7 +8,9 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p e2e/tsconfig.json",
     "preview": "vite preview",
     "e2e": "pnpm build && playwright test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:staging": "tsc -p tsconfig.json && vite build --mode staging",
+    "build:production": "tsc -p tsconfig.json && vite build --mode production"
   },
   "dependencies": {
     "@dinegrid/shared": "workspace:*",

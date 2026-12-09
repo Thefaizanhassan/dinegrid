@@ -38,12 +38,16 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.11 Restaurant profile & branding: profile fields, colours/font/theme/promo with version check, logo and banner uploads to R2 (PNG/JPEG/WebP verified from bytes, size and pixel limits, no SVG), plan storage limit, public image delivery
 - [x] 1.12 Console app (`apps/console`, React + Vite) for every Phase 1 feature, served by the Worker on the same origin; Playwright end-to-end journey against the real Worker, local D1 and R2
 
+## Phase 2 — Tables, QR, waiters, menu, guest ordering
+
+- [x] 2.0 Setup and deployment guide (`docs/setup-and-deployment.md`: local setup, every table and its migration, which SQL runs where, first and later Cloudflare deployments, troubleshooting); descriptive README; `wrangler.jsonc` staging/production environments; migrate/deploy scripts; `create-super-admin --env`
+
 ## Owner requirements captured for later phases
 
 - [ ] Waiter table assignments: one active waiter per table, many tables per waiter, handover history (schema + API in Phase 2, M11; design in `architecture.md` §7.4)
 - [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19)
 
-## Phases 2–8
+## Phases 3–8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
 

@@ -80,4 +80,4 @@ The production deploy order is therefore: record restore point → apply migrati
 
 `wrangler dev` and the `--local` commands use a SQLite file under `apps/api/.wrangler/state/` (git-ignored). Delete that folder to start from an empty database, then run `db:migrate:local` again.
 
-No Cloudflare account or remote database is needed for local development. The remote database and its `database_id` are set up in the first deployment task.
+No Cloudflare account or remote database is needed for local development. Creating the staging and production databases, and applying migrations to them, is described step by step in [`setup-and-deployment.md`](./setup-and-deployment.md).

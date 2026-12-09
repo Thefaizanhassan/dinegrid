@@ -13,7 +13,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm db:check && pnpm test",
-    "db:check": "pnpm --filter @dinegrid/api db:check"
+    "db:check": "pnpm --filter @dinegrid/api db:check",
+    "dev": "pnpm --filter @dinegrid/api dev",
+    "dev:console": "pnpm --filter @dinegrid/console dev",
+    "db:migrate:local": "pnpm --filter @dinegrid/api db:migrate:local",
+    "e2e": "pnpm --filter @dinegrid/console e2e",
+    "deploy:staging": "pnpm --filter @dinegrid/console build:staging && pnpm --filter @dinegrid/api exec wrangler deploy --env staging",
+    "deploy:production": "pnpm --filter @dinegrid/console build:production && pnpm --filter @dinegrid/api exec wrangler deploy --env production"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

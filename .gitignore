@@ -14,3 +14,7 @@ worker-configuration.d.ts
 apps/console/.e2e-state/
 apps/console/test-results/
 apps/console/playwright-report/
+
+# Local-only Vite env files
+apps/console/.env.local
+apps/console/.env.*.local

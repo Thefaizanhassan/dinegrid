@@ -7,6 +7,7 @@
 //
 // Without SUPER_ADMIN_PASSWORD the password is read from standard input (first line).
 // --remote writes to the deployed database (needs `wrangler login`); default is local.
+// --env staging|production picks the deployed environment (with --remote).
 // --persist-to <dir> uses a local database kept in <dir> (as `wrangler dev --persist-to`).
 // The password is hashed here and never passed on a command line or written to disk
 // except inside a temporary SQL file that is deleted straight after.
@@ -31,6 +32,7 @@ const { values } = parseArgs({
     remote: { type: 'boolean', default: false },
     promote: { type: 'boolean', default: false },
     'persist-to': { type: 'string' },
+    env: { type: 'string' },
   },
 });
 
@@ -56,6 +58,7 @@ function wrangler(args) {
       'DB',
       values.remote ? '--remote' : '--local',
       ...(values['persist-to'] && !values.remote ? ['--persist-to', values['persist-to']] : []),
+      ...(values.env ? ['--env', values.env] : []),
       ...args,
     ],
     {
@@ -102,5 +105,5 @@ if (row?.platform_role !== 'super_admin') {
   process.exit(1);
 }
 console.log(
-  `ok: ${row.email} is a Super Admin (${values.remote ? 'remote' : 'local'} database, status ${row.status}).`,
+  `ok: ${row.email} is a Super Admin (${values.remote ? `remote${values.env ? ` ${values.env}` : ''}` : 'local'} database, status ${row.status}).`,
 );

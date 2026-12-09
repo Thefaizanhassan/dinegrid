@@ -38,8 +38,52 @@
     },
   ],
   // Logos and banners (Task 1.11). Keys: tenants/<tenantId>/branding/<mediaId>.<ext>.
-  // The bucket is created in the first deployment task (`wrangler r2 bucket create`).
+  // Local development and tests use a local bucket; deployed buckets are set per environment.
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media" }],
   // Other bindings (KV, Durable Objects, Queues) are added by the tasks that need them.
-  // Staging/production environments are added with the first deployment task.
+
+  // Deployed environments. Bindings and vars are NOT inherited from the top level, so each
+  // environment repeats them. Step-by-step setup: docs/setup-and-deployment.md.
+  //   pnpm deploy:staging      → Worker "dinegrid-api-staging"
+  //   pnpm deploy:production   → Worker "dinegrid-api-production"
+  "env": {
+    "staging": {
+      "workers_dev": true,
+      "vars": {
+        "APP_ENV": "staging",
+        "ALLOWED_ORIGINS": "",
+        "REGISTRATION_REQUIRES_APPROVAL": "true",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dinegrid-staging",
+          // Paste the id printed by `npx wrangler d1 create dinegrid-staging`.
+          "database_id": "REPLACE-WITH-STAGING-D1-DATABASE-ID",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-staging" }],
+    },
+    "production": {
+      // Serve only on your own domain once it is added (see the guide, step "Custom domain").
+      "workers_dev": true,
+      // "routes": [{ "pattern": "app.example.com", "custom_domain": true }],
+      "vars": {
+        "APP_ENV": "production",
+        "ALLOWED_ORIGINS": "",
+        "REGISTRATION_REQUIRES_APPROVAL": "true",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dinegrid-production",
+          // Paste the id printed by `npx wrangler d1 create dinegrid-production`.
+          "database_id": "REPLACE-WITH-PRODUCTION-D1-DATABASE-ID",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-production" }],
+    },
+  },
 }

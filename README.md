@@ -1,91 +1,144 @@
 # DineGrid
 
-Multi-tenant restaurant management, POS, QR ordering and billing SaaS, built on Cloudflare (Workers, D1, R2, KV, Durable Objects, Queues).
+DineGrid is a multi-restaurant (multi-tenant) software service for restaurants in India: restaurant management, point of sale, QR-code table ordering, kitchen display, billing with GST, and a waiter interface. One DineGrid installation serves many restaurants; each restaurant's data is kept strictly separate from every other's.
 
-**Status:** Phase 1 (SaaS foundation) complete — see the [checklist](docs/checklist.md).
+It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database and R2 for images. Later phases add Durable Objects (live updates), Queues (background work) and KV.
 
-- [Architecture & development plan](docs/architecture.md)
-- [Implementation checklist](docs/checklist.md)
-- [Technical decision record](docs/decisions.md)
-- [Database: migrations & rollback](docs/database.md)
+**Status:** Phase 1 (SaaS foundation) is complete. Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering) is in progress. See the [implementation checklist](docs/checklist.md) for exactly what works.
+
+---
+
+## What works today
+
+**For restaurant owners and staff** (web console)
+- Register a restaurant with a free 14-day trial on one of three plans: Starter, Professional, Enterprise
+- Outlets (branches) with address, GST state and GSTIN validation
+- Staff invitations by link, eight roles (owner, restaurant manager, branch manager, counter, waiter, kitchen manager, kitchen staff, accountant), access limited to chosen outlets
+- Restaurant profile and branding: logo, banner, colours, font, theme, promotion message
+- Subscription status and plan usage; an activity log of every change
+- Work in several restaurants with one account and switch between them
+
+**For the DineGrid operator (Super Admin)**
+- Approve, suspend and reactivate restaurants
+- Edit plan prices, limits and features; record a restaurant's subscription after an offline payment
+- Platform-wide activity log
+
+**Built in from the start**
+- Tenant isolation enforced in the data layer, in database constraints and by an automatic CI check
+- Plan limits that hold even when many requests arrive at once
+- Every change and its audit-log entry written together, atomically
+- Money stored as integer paise; never floating point
+- Secure sessions (HttpOnly cookies, hashed tokens), rate limits, cross-site request protection, Cloudflare Turnstile on sign-up
+
+## Roadmap
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
+| 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | In progress |
+| 3 | Live updates, counter verification, kitchen display, waiter app, table status | Planned |
+| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Planned |
+| 5 | Inventory, recipes, suppliers, purchase orders | Planned |
+| 6 | Customers, loyalty, coupons, reviews | Planned |
+| 7 | Takeaway, delivery, reservations, analytics | Planned |
+| 8 | Hardening, load tests, monitoring | Planned |
+
+---
+
+## How it fits together
+
+```
+ Browser (console, later guest menu)
+        │  same address: /  → console files      /api/* → API
+        ▼
+ Cloudflare Worker "dinegrid-api" (Hono)
+   ├─ middleware: request id, errors, CSRF, session, tenant context, permissions
+   ├─ modules: auth, registration, tenancy, branches, members, invitations,
+   │           platform, plans, subscriptions, profile, media, audit, …
+   ├─ D1 (DB)     – all data, accessed through a tenant-scoped layer
+   └─ R2 (MEDIA)  – logos and banners
+```
+
+- **API:** Hono on Cloudflare Workers, TypeScript, Drizzle ORM, zod validation.
+- **Console:** React, React Router and Vite; plain CSS. Served by the same Worker.
+- **Shared package:** validation schemas, permissions, error codes and money helpers used by both the API and the console, so the rules are written once.
 
 ## Repository layout
 
 ```
-apps/api          Cloudflare Worker (Hono) — the backend API; also serves the built console
-apps/console      Restaurant & Super Admin console (React + Vite), Playwright E2E tests
-packages/shared   Code shared by the API and frontends: API types, schemas, error codes, money helpers
-docs/             Architecture, checklist, decisions
+apps/api            The Cloudflare Worker: API, database schema and migrations, scripts
+  src/modules/      One folder per feature (routes → service → repo)
+  src/db/schema/    Database tables (TypeScript, source for migrations)
+  migrations/       Generated SQL migrations — the only way the database structure changes
+  scripts/          create-super-admin, migration drift check, tenant-isolation guard
+  wrangler.jsonc    Worker configuration: bindings, vars, staging/production environments
+apps/console        Web console for restaurants and the Super Admin (React + Vite)
+  e2e/              Playwright browser tests against the real Worker
+packages/shared     Schemas, permissions, error codes, money helpers shared by API and console
+docs/               Architecture, setup and deployment, database, checklist, decisions
 ```
 
-`apps/guest` (QR ordering) is added in a later phase.
+---
 
-## Getting started
+## Quick start (local)
 
-Requirements: Node.js 22.12+ and pnpm 10 (`corepack enable` installs the pinned version).
+Requirements: Node.js 22.12+ and pnpm 10 (`corepack enable`). No Cloudflare account is needed.
 
 ```bash
 pnpm install
 ```
 
 ```bash
-pnpm --filter @dinegrid/api dev
+pnpm db:migrate:local
 ```
-
-Before the first run, create the local database:
 
 ```bash
-pnpm --filter @dinegrid/api db:migrate:local
+SUPER_ADMIN_PASSWORD='choose-a-long-password' pnpm --filter @dinegrid/api create-super-admin --email you@example.com --name "Your Name"
 ```
-
-The API then answers at <http://localhost:8787/api/v1/health> (and `/api/v1/health/ready` checks the database). No Cloudflare account is needed for local development.
-
-API endpoints are listed in the [checklist](docs/checklist.md#api-endpoints).
-
-`pnpm dev` runs with `APP_ENV=local`, which lets sign-up work without Turnstile. To test Turnstile locally, put Cloudflare's test secret in `apps/api/.dev.vars` (git-ignored):
-
-```
-TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
-```
-
-The committed `wrangler.jsonc` values are the production defaults; see `docs/decisions.md` D-036.
-
-### Console
-
-With the API running (`pnpm --filter @dinegrid/api dev`), start the console with hot reload:
 
 ```bash
-pnpm --filter @dinegrid/console dev
+pnpm dev
 ```
 
-Open <http://localhost:5173>; Vite forwards `/api` to the API on port 8787. To try the production layout (console and API on one origin), build the console and open <http://localhost:8787>:
+In a second terminal:
 
 ```bash
-pnpm --filter @dinegrid/console build
+pnpm dev:console
 ```
 
-The Turnstile widget appears on sign-up only when `VITE_TURNSTILE_SITE_KEY` is set at build time (see `apps/console/.env.example`); the site key is public, the secret stays a Worker secret.
+Open <http://localhost:5173>, register a restaurant, or sign in as the Super Admin.
 
-### End-to-end tests
+**The full guide** — every setup step, every database table and the migration that creates it, which SQL runs where, the first deployment to Cloudflare, later deployments and troubleshooting — is in **[docs/setup-and-deployment.md](docs/setup-and-deployment.md)**.
 
-```bash
-pnpm --filter @dinegrid/console e2e
-```
+## Common commands
 
-Builds the console, starts `wrangler dev` on port 8788 with a fresh local database (state in `apps/console/.e2e-state/`, git-ignored) and a test Super Admin, and runs the Playwright journey in Chromium. On a machine without Playwright's Chromium, install it once with `pnpm --filter @dinegrid/console exec playwright install chromium`.
+| Command | What it does |
+|---|---|
+| `pnpm dev` | API on <http://localhost:8787> (local database, no Turnstile) |
+| `pnpm dev:console` | Console on <http://localhost:5173> with hot reload |
+| `pnpm db:migrate:local` | Create or update the local database |
+| `pnpm check` | Typecheck, lint, format, migration and isolation checks, all tests (same as CI) |
+| `pnpm e2e` | Browser tests (Playwright) against a fresh local stack |
+| `pnpm deploy:staging` / `pnpm deploy:production` | Build the console and deploy (after the setup in the guide) |
 
-### Create the first Super Admin
+## Testing
 
-```bash
-SUPER_ADMIN_PASSWORD='choose a long password' pnpm --filter @dinegrid/api create-super-admin --email admin@example.com --name "Platform Admin"
-```
+- **Unit and integration tests** run inside the real Workers runtime (`workerd`) with a fresh D1 database per test file, via `@cloudflare/vitest-plugin`. They cover permissions, tenant isolation, concurrency (duplicate and simultaneous requests), database constraints and audit entries.
+- **Browser tests** (Playwright) run a restaurant's first day end to end: register, approval, outlet, invitation, a waiter joining, branding upload, suspension.
+- **CI** (GitHub Actions) runs both on every pull request and on `main`.
 
-Add `--remote` to write to the deployed database (after `wrangler login`), or `--persist-to <dir>` for a local database kept elsewhere. To make an existing account a Super Admin, use `--email … --promote` (its password is not changed). Without `SUPER_ADMIN_PASSWORD` the script reads the password from standard input.
+## Documentation
 
-## Checks
+| Document | What it covers |
+|---|---|
+| [Setup and deployment](docs/setup-and-deployment.md) | Local setup, tables and migrations, which SQL runs where, Cloudflare deployment |
+| [Database](docs/database.md) | Changing the schema, migration rules, rollback strategy |
+| [Architecture](docs/architecture.md) | Design, data model, security, roadmap |
+| [Checklist](docs/checklist.md) | What is done: migrations, endpoints, screens, tests |
+| [Decisions](docs/decisions.md) | Every technical decision and assumption, with dates |
 
-```bash
-pnpm check
-```
+## Security notes
 
-Runs typecheck, lint, format check, the schema drift check and unit/integration tests (the same steps as the CI `check` job; CI also runs the end-to-end tests). Tests run inside the real Workers runtime (`workerd`) via `@cloudflare/vitest-plugin`.
+- Secrets (Turnstile secret, later payment and messaging keys) are Worker secrets, set with `wrangler secret put`; they are never in the repository or the console.
+- A restaurant id or outlet id sent by the browser is never trusted: the restaurant comes from the signed-in session, and every outlet is checked against it.
+- Payments (Phase 4) will only be marked paid from verified gateway webhooks, never from the browser.

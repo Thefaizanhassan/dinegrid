@@ -12,7 +12,11 @@
     "create-super-admin": "node scripts/create-super-admin.mjs",
     "db:check": "node scripts/check-migrations.mjs && node scripts/check-tenant-scope.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrations:local": "wrangler d1 migrations list DB --local"
+    "db:migrations:local": "wrangler d1 migrations list DB --local",
+    "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
+    "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production",
+    "db:migrations:staging": "wrangler d1 migrations list DB --remote --env staging",
+    "db:migrations:production": "wrangler d1 migrations list DB --remote --env production"
   },
   "dependencies": {
     "@dinegrid/shared": "workspace:*",
