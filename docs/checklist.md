@@ -29,7 +29,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
 - [x] 1.3 D1 + Drizzle + migration workflow; first migration
 - [x] 1.4 Password hashing, sessions, login/logout/me, change password, rate limiting, CSRF
-- [ ] 1.5 Restaurant registration (+ Turnstile)
+- [x] 1.5 Restaurant registration (tenant + owner + owner membership + session in one batch), Turnstile, slug availability
 - [ ] 1.6 Tenant context middleware, TenantDb, isolation suite
 - [ ] 1.7 Branches CRUD
 - [ ] 1.8 Memberships, staff invites, roles, `authorize()`
@@ -56,6 +56,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 |---|---|---|
 | `apps/api/migrations/0000_init.sql` | `tenants` (unique slug, CHECKs on slug/status/currency/name/timestamps), `users` (unique lower-case email, CHECKs on email/phone/name/role/status/timestamps) | 1.3 |
 | `apps/api/migrations/0001_auth_sessions.sql` | `auth_sessions` (unique token hash, FK user cascade / active tenant set null, idle ≤ absolute CHECK), `rate_limits` (fixed-window counters) | 1.4 |
+| `apps/api/migrations/0002_memberships.sql` | `memberships` (FK tenant/user, unique tenant+user, CHECKs on role/status/all_branches/owner scope/timestamps) | 1.5 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -68,6 +69,8 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/auth/logout` (revokes the session, clears the cookie) | Session | 1.4 |
 | GET | `/api/v1/auth/me` (user + session expiry, `no-store`) | Session | 1.4 |
 | POST | `/api/v1/auth/change-password` (revokes the user's other sessions) | Session | 1.4 |
+| POST | `/api/v1/registration` (creates restaurant + owner, signs the owner in; 409 on taken slug/email) | Public, Turnstile, 10/h per IP | 1.5 |
+| GET | `/api/v1/registration/slug-availability?slug=` | Public, 120/15 min per IP | 1.5 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -110,6 +113,14 @@ _None yet._
 | `createSession`, `resolveSession` (idle sliding + absolute expiry) | `apps/api/src/modules/auth/sessions.ts` | 1.4 |
 | `login`, `logout`, `changePassword` services; auth repository; cookie helpers; routes | `apps/api/src/modules/auth/` | 1.4 |
 | Test helpers `testClient` (cookie jar, per-test IP), `createUser` | `apps/api/test/helpers/` | 1.4 |
+| Role and membership vocabulary `MEMBERSHIP_ROLES`, `ROLE_LABELS`, `MEMBERSHIP_STATUSES` | `packages/shared/src/tenancy.ts` | 1.5 |
+| `registerRestaurantSchema`, `slugSchema`, `restaurantNameSchema`; `slugify`, `RESERVED_SLUGS` | `packages/shared/src/registration.ts`, `platform.ts` | 1.5 |
+| Drizzle schema `memberships` | `apps/api/src/db/schema/tenancy.ts` | 1.5 |
+| `assertHuman()` Turnstile Siteverify (fails closed) | `apps/api/src/lib/turnstile.ts` | 1.5 |
+| `isDevelopment()`, `registrationRequiresApproval()` | `apps/api/src/lib/config.ts` | 1.5 |
+| `buildSession()` (session row for a batch) | `apps/api/src/modules/auth/sessions.ts` | 1.5 |
+| `registerRestaurant()`, `checkSlug()`; registration routes | `apps/api/src/modules/registration/` | 1.5 |
+| `testClient({ env })` binding overrides | `apps/api/test/helpers/http.ts` | 1.5 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -133,13 +144,15 @@ _None yet._
 | `apps/api/src/middleware/csrf.test.ts` | 6 | workerd | 1.4 |
 | `apps/api/src/modules/auth/password.test.ts` | 12 (format, wrong passwords, rehash on old iterations, malformed hashes, dummy) | workerd | 1.4 |
 | `apps/api/src/modules/auth/auth.test.ts` | 18 (login, uniform 401, disabled user, lockout and release, per-IP limit, rehash, cookie flags, forged token, logout, idle and absolute expiry, change password) | workerd | 1.4 |
-| **Total** | **195** (58 shared, 137 api) | | |
+| `packages/shared/src/registration.test.ts` | 21 (slugify, reserved slugs, normalisation, unknown fields, each invalid field) | Node | 1.5 |
+| `apps/api/src/modules/registration/registration.test.ts` | 20 (rows + session created, owner login, approval → pending, taken slug/email/both → 409 with nothing written, 422s, reserved slug, smuggled fields, IP limit, batch atomicity, concurrent sign-ups, Turnstile: missing secret 503 / missing token / success / rejected 403 / unreachable 503, slug availability) | workerd | 1.5 |
+| **Total** | **236** (79 shared, 157 api) | | |
 
 ### External integrations
 | Integration | Status |
 |---|---|
 | Cloudflare account (Workers Paid) | Not configured |
-| Turnstile | Not configured |
+| Turnstile | Code ready (sign-up). Site key + secret not configured; sign-up answers 503 outside local/test until `TURNSTILE_SECRET_KEY` is set |
 | Workers PBKDF2 iteration cap | Not verified on a deployed Worker (see D-030) |
 | Payment gateway | Not selected |
 | SMS / OTP (DLT registration) | Not selected |
@@ -160,6 +173,8 @@ _None yet._
 | CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, schema drift, test |
 
 ### Inputs needed from the owner
+- Turnstile widget (site key + secret) for the production hostname, before deployment.
+- Whether new restaurants need Super Admin approval (`REGISTRATION_REQUIRES_APPROVAL`). Currently `false`: a restaurant is active as soon as it signs up.
 - Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. Needed by Task 1.10. If they are not ready by then, the seed values are marked as placeholders and the Super Admin can change them later without a code change.
 
 ### Open decisions awaiting the owner

@@ -41,6 +41,14 @@ The API then answers at <http://localhost:8787/api/v1/health> (and `/api/v1/heal
 
 API endpoints are listed in the [checklist](docs/checklist.md#api-endpoints).
 
+`pnpm dev` runs with `APP_ENV=local`, which lets sign-up work without Turnstile. To test Turnstile locally, put Cloudflare's test secret in `apps/api/.dev.vars` (git-ignored):
+
+```
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+```
+
+The committed `wrangler.jsonc` values are the production defaults; see `docs/decisions.md` D-036.
+
 ## Checks
 
 ```bash

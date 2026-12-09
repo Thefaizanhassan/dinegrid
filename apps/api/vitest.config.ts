@@ -11,6 +11,9 @@ export default defineConfig({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
         bindings: {
+          // Test values for the vars in wrangler.jsonc (whose committed values are production's).
+          APP_ENV: 'test',
+          ALLOWED_ORIGINS: 'http://localhost:5173',
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
         },
       },

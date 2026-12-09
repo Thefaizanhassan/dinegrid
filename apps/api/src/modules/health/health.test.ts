@@ -16,7 +16,7 @@ describe('GET /api/v1/health', () => {
     expect(res.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
     expect(await res.json()).toEqual({
       ok: true,
-      data: { status: 'ok', service: 'dinegrid-api', environment: 'local' },
+      data: { status: 'ok', service: 'dinegrid-api', environment: 'test' },
     });
   });
 

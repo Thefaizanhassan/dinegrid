@@ -13,8 +13,11 @@ export const SESSION_TOUCH_INTERVAL_MS = 10 * MINUTE_MS;
 
 export type SessionMeta = { ip: string | null; userAgent: string | null };
 
-export async function createSession(
-  db: Database,
+/**
+ * Builds a new session row and its token without writing it, so callers can insert it in
+ * the same batch as other rows (registration creates the user and session atomically).
+ */
+export async function buildSession(
   input: { userId: string; activeTenantId: string | null } & SessionMeta,
   now: number,
 ) {
@@ -32,8 +35,17 @@ export async function createSession(
     ip: input.ip,
     userAgent: input.userAgent?.slice(0, 512) ?? null,
   };
-  await repo.insertSession(db, session);
   return { token, session };
+}
+
+export async function createSession(
+  db: Database,
+  input: { userId: string; activeTenantId: string | null } & SessionMeta,
+  now: number,
+) {
+  const built = await buildSession(input, now);
+  await repo.insertSession(db, built.session);
+  return built;
 }
 
 /**

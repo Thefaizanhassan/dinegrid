@@ -31,3 +31,22 @@ export type AppEnv = {
     auth: AuthContext | undefined;
   };
 };
+
+// Secrets are not in wrangler.jsonc, so `wrangler types` cannot see them. They are declared
+// optional on purpose: code must handle a secret that has not been configured yet.
+export interface Secrets {
+  /** Cloudflare Turnstile secret key (`wrangler secret put TURNSTILE_SECRET_KEY`). */
+  TURNSTILE_SECRET_KEY?: string;
+}
+
+// `Env` (used by the app) and `Cloudflare.Env` (used by `cloudflare:workers`) are separate
+// generated interfaces; both get the secrets.
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging
+  interface Env extends Secrets {}
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- merging into the generated namespace
+  namespace Cloudflare {
+    // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- declaration merging
+    interface Env extends Secrets {}
+  }
+}

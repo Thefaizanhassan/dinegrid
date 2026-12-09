@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestIdMiddleware } from './middleware/request-id';
 import { authRoutes } from './modules/auth/routes';
 import { healthRoutes } from './modules/health/routes';
+import { registrationRoutes } from './modules/registration/routes';
 
 export type AppOptions = {
   /** Source of "now". Tests pass a manual clock to exercise expiry. */
@@ -38,6 +39,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.route('/api/v1/health', healthRoutes);
   app.route('/api/v1/auth', authRoutes);
+  app.route('/api/v1/registration', registrationRoutes);
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);

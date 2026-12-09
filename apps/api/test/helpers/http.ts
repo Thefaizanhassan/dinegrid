@@ -6,8 +6,16 @@ import type { Clock } from '../../src/lib/time';
  * A small client for route tests: JSON bodies, a cookie jar for the session cookie, and a
  * fixed client IP (each test can use its own IP so rate limits do not leak between tests).
  */
-export function testClient(options: { clock?: Clock; ip?: string } = {}) {
+export function testClient(
+  options: {
+    clock?: Clock;
+    ip?: string;
+    /** Binding overrides, e.g. `{ APP_ENV: 'production', TURNSTILE_SECRET_KEY: '…' }`. */
+    env?: Partial<Env>;
+  } = {},
+) {
   const app = createApp(options.clock ? { clock: options.clock } : {});
+  const bindings: Env = { ...env, ...options.env };
   let cookie: string | undefined;
   const ip =
     options.ip ?? `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
@@ -28,7 +36,7 @@ export function testClient(options: { clock?: Clock; ip?: string } = {}) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     };
-    const res = await app.request(`http://dinegrid.test${path}`, init, env);
+    const res = await app.request(`http://dinegrid.test${path}`, init, bindings);
     const setCookie = res.headers.get('set-cookie');
     if (setCookie) {
       const [pair] = setCookie.split(';');

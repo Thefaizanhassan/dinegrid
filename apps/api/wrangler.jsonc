@@ -5,12 +5,21 @@
   // Pinned runtime behaviour. Raise deliberately, never automatically.
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // Committed values are the safe production defaults. Local development overrides them on
+  // the command line (`pnpm dev`) and tests in vitest.config.ts, so a plain `wrangler deploy`
+  // can never ship a Worker that believes it is running locally.
   "vars": {
-    "APP_ENV": "local",
-    // Extra origins allowed to make state-changing requests (comma-separated), e.g. the
-    // Vite dev server. The Worker's own origin is always allowed.
-    "ALLOWED_ORIGINS": "http://localhost:5173",
+    // local | test | staging | production. Only local and test may skip Turnstile.
+    "APP_ENV": "production",
+    // Extra origins allowed to make state-changing requests (comma-separated). The Worker's
+    // own origin is always allowed.
+    "ALLOWED_ORIGINS": "",
+    // "true": new restaurants start as `pending` until a Super Admin approves them.
+    "REGISTRATION_REQUIRES_APPROVAL": "false",
   },
+  // Secrets (never in this file; set with `wrangler secret put <NAME>`, locally in .dev.vars):
+  //   TURNSTILE_SECRET_KEY  Turnstile secret for sign-up. Without it, sign-up answers 503
+  //                         outside local/test.
   "d1_databases": [
     {
       "binding": "DB",

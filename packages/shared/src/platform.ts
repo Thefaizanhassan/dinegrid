@@ -34,4 +34,52 @@ export function isValidSlug(value: string): boolean {
   );
 }
 
+/**
+ * Slugs a restaurant may not take: words used by DineGrid's own pages and routes, and
+ * words that would let a tenant impersonate the platform.
+ */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
+  'admin',
+  'api',
+  'app',
+  'assets',
+  'billing',
+  'console',
+  'dashboard',
+  'dinegrid',
+  'guest',
+  'help',
+  'login',
+  'logout',
+  'menu',
+  'platform',
+  'register',
+  'signup',
+  'static',
+  'status',
+  'support',
+  'www',
+]);
+
+export function isReservedSlug(value: string): boolean {
+  return RESERVED_SLUGS.has(value);
+}
+
+/**
+ * Suggests a slug from a restaurant name: "Café Spice & Grill" → "cafe-spice-grill".
+ * Returns '' when nothing usable is left (e.g. a name in a non-Latin script); the person
+ * then types a slug themselves.
+ */
+export function slugify(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, SLUG_MAX_LENGTH)
+    .replace(/-+$/, '');
+  return slug.length >= SLUG_MIN_LENGTH ? slug : '';
+}
+
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';

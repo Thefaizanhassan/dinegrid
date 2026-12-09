@@ -40,6 +40,12 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-033 | 2026-12-09 | Rate limiting uses fixed-window counters in D1 (one atomic upsert per hit) instead of KV (not atomic) or Durable Objects (more moving parts for now) | Accepted |
 | D-034 | 2026-12-09 | Login throttling: 30 attempts per IP per 15 min, and 5 failed attempts per account per 15 min; one uniform 401 message; a disabled account is revealed only after the correct password | Accepted |
 | D-035 | 2026-12-09 | Passwords: 10–128 characters, no composition rules (NIST SP 800-63B style) | Accepted |
+| D-036 | 2026-12-09 | `wrangler.jsonc` holds production-safe var values (`APP_ENV=production`, no extra origins); `pnpm dev` passes local values with `--var`, tests set theirs in `vitest.config.ts`; var types are plain strings (`--strict-vars=false`) | Accepted |
+| D-037 | 2026-12-09 | Turnstile fails closed: no secret → 503 (except `APP_ENV` local/test), Siteverify unreachable → 503, rejected token → 403. Action and hostname are not checked: tokens are single-use and bound to DineGrid's own site key | Accepted |
+| D-038 | 2026-12-09 | Sign-up creates tenant, owner user, owner membership and session in one D1 batch and signs the owner in. Tenant starts `active`, or `pending` when `REGISTRATION_REQUIRES_APPROVAL=true` | Accepted (default "no approval" is an assumption) |
+| D-039 | 2026-12-09 | A sign-up with an email that already has an account gets 409 (this reveals that the account exists; Turnstile and a 10/hour IP limit make it costly to probe). Adding a second restaurant to an existing account is a later, signed-in flow | Accepted |
+| D-040 | 2026-12-09 | Reserved slugs (`admin`, `api`, `www`, …) are an application rule only, not a DB CHECK: it is policy, not data validity, and the Super Admin may need to use them | Accepted |
+| D-041 | 2026-12-09 | Tenants and users are never hard-deleted; foreign keys to them have no cascade, and memberships are disabled rather than deleted | Accepted |
 
 ## Rationale notes
 
