@@ -55,6 +55,12 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-048 | 2026-12-09 | GSTIN is checked for layout, check character and state match (app), and layout + state match (DB). Whether it is actually registered is not checked (needs a GST data provider) | Accepted |
 | D-049 | 2026-12-09 | GST state codes 25 and 28 (retired) are not accepted for new branches | Accepted (assumption) |
 | D-050 | 2026-12-09 | Branches are archived, never deleted; an archived branch must be restored before it can be edited | Accepted |
+| D-051 | 2026-12-09 | Child rows of tenant-owned parents use composite foreign keys `(parent_id, tenant_id)` → `parent(id, tenant_id)`, so the database refuses cross-tenant links | Accepted |
+| D-052 | 2026-12-09 | Staff join by invitation: 7-day link with a 256-bit token (SHA-256 stored, token in the URL fragment). Without an email provider, the link is returned to the inviter once. A new invitation for the same email replaces the open one | Accepted |
+| D-053 | 2026-12-09 | An invitation to an email that already has an account can only be accepted while signed in as that account; otherwise acceptance creates the account and signs it in | Accepted |
+| D-054 | 2026-12-09 | Who may assign what: owner → any role but owner; restaurant manager → branch manager and below + accountant; branch manager → counter, waiter, kitchen roles, only within their branches. Nobody changes their own role or an owner's | Accepted |
+| D-055 | 2026-12-09 | A branch outside a member's scope answers 404; a role without the permission answers 403 | Accepted |
+| D-056 | 2026-12-09 | Staff sign in with email and password for now; PIN/device login for shared terminals is Phase 3 | Accepted |
 
 ## Rationale notes
 

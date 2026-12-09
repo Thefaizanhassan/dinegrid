@@ -6,7 +6,7 @@ import { TenantDb } from '../db/tenant';
 import type { AppEnv, TenantContext } from '../env';
 import { AppError } from '../lib/errors';
 import { setActiveTenant } from '../modules/auth/repo';
-import { findUserMembership } from '../modules/tenancy/repo';
+import { findUserMembership, membershipBranchIds } from '../modules/tenancy/repo';
 import { isUsable } from '../modules/tenancy/service';
 import { requireAuth } from './auth';
 
@@ -59,6 +59,9 @@ export function tenantContext(options: { allow?: readonly TenantStatus[] } = {})
         id: membership.membershipId,
         role: membership.role,
         allBranches: membership.allBranches,
+        branchIds: membership.allBranches
+          ? []
+          : await membershipBranchIds(db, membership.tenantId, membership.membershipId),
       },
     });
     await next();

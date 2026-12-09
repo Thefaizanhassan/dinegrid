@@ -1,7 +1,7 @@
 // tenant-scope: platform — users and sessions are not owned by a tenant.
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { Database } from '../../db/client';
-import { authSessions, users, type AuthSession } from '../../db/schema';
+import { authSessions, users, type AuthSession, type NewUser } from '../../db/schema';
 
 /** Queries for users and sessions. No business rules here: see service.ts. */
 
@@ -11,6 +11,10 @@ export function findUserByEmail(db: Database, email: string) {
 
 export function findUserById(db: Database, id: string) {
   return db.select().from(users).where(eq(users.id, id)).get();
+}
+
+export function insertUser(db: Database, row: NewUser) {
+  return db.insert(users).values(row);
 }
 
 export function updatePasswordHash(

@@ -32,7 +32,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.5 Restaurant registration (tenant + owner + owner membership + session in one batch), Turnstile, slug availability
 - [x] 1.6 Tenant context middleware, TenantDb, switch tenant, isolation tests, CI tenant-scope guard
 - [x] 1.7 Branches CRUD (create, list, read, update, archive, restore), GSTIN/state validation; permission codes, role matrix and `authorize()` (brought forward from 1.8)
-- [ ] 1.8 Staff invitations, member management, branch scope for `authorize()`
+- [x] 1.8 Staff invitations (link with one-time token), accept as new or existing user, member list/role/branch changes, disable/enable, branch scope in `authorize()`
 - [ ] 1.9 Platform admin foundation + audit log
 - [ ] 1.10 The three plans (Starter, Professional, Enterprise), subscriptions, entitlements
 - [ ] 1.11 Restaurant profile & branding (R2)
@@ -58,6 +58,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0001_auth_sessions.sql` | `auth_sessions` (unique token hash, FK user cascade / active tenant set null, idle ≤ absolute CHECK), `rate_limits` (fixed-window counters) | 1.4 |
 | `apps/api/migrations/0002_memberships.sql` | `memberships` (FK tenant/user, unique tenant+user, CHECKs on role/status/all_branches/owner scope/timestamps) | 1.5 |
 | `apps/api/migrations/0003_branches.sql` | `branches` (FK tenant, unique tenant+code, CHECKs on code/state/PIN/phone/GSTIN layout + state match/status/archived_at/timestamps) | 1.7 |
+| `apps/api/migrations/0004_staff_invitations.sql` | `membership_branches` (composite FKs pin member and branch to one tenant), `invitations` (hashed token, one open invitation per email per tenant, CHECKs on role/scope/status), unique `(id, tenant_id)` on `memberships` and `branches` | 1.8 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -79,6 +80,14 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/tenant/branches/:branchId` | `branch.view` | 1.7 |
 | PATCH | `/api/v1/tenant/branches/:branchId` (partial; `null` clears; archived → 409) | `branch.manage` | 1.7 |
 | POST | `/api/v1/tenant/branches/:branchId/archive`, `/restore` (idempotent) | `branch.manage` | 1.7 |
+| GET | `/api/v1/tenant/members` (branch managers see their branches' members) | `staff.view` | 1.8 |
+| PATCH | `/api/v1/tenant/members/:membershipId` (role and/or branch scope) | `staff.manage` | 1.8 |
+| POST | `/api/v1/tenant/members/:membershipId/disable`, `/enable` | `staff.manage` | 1.8 |
+| GET | `/api/v1/tenant/members/invitations` (open ones, with `expired` flag) | `staff.view` | 1.8 |
+| POST | `/api/v1/tenant/members/invitations` (returns `acceptUrl` once; 50/h per tenant) | `staff.manage` | 1.8 |
+| POST | `/api/v1/tenant/members/invitations/:invitationId/revoke` | `staff.manage` | 1.8 |
+| POST | `/api/v1/invitations/lookup` `{ token }` | Public, 30/15 min per IP | 1.8 |
+| POST | `/api/v1/invitations/accept` `{ token, displayName?, password? }` | Public (existing accounts must be signed in as the invited email) | 1.8 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -142,6 +151,12 @@ _None yet._
 | Drizzle schema `branches` | `apps/api/src/db/schema/branches.ts` | 1.7 |
 | Branch repo (TenantDb), service (`createBranch`, `updateBranch`, `setArchived`, `getBranch`), routes | `apps/api/src/modules/branches/` | 1.7 |
 | `withoutUndefined()` for partial updates | `apps/api/src/lib/object.ts` | 1.7 |
+| `INVITABLE_ROLES`, `ASSIGNABLE_ROLES`, `canAssign()`, `inviteMemberSchema`, `updateMemberSchema`, `acceptInvitationSchema`, `MemberDto`, `InvitationDto` | `packages/shared/src/tenancy.ts` | 1.8 |
+| Drizzle schema `membershipBranches`, `invitations` | `apps/api/src/db/schema/tenancy.ts` | 1.8 |
+| `authorize(ctx, permission, { branchId })`, `inBranchScope()`; tenant context loads `branchIds` | `apps/api/src/middleware/` | 1.8 |
+| Members: `listMembers`, `inviteMember`, `listInvitations`, `revokeInvitation`, `updateMember`, `setMemberStatus` | `apps/api/src/modules/members/` | 1.8 |
+| Invitations: `lookup`, `accept` | `apps/api/src/modules/invitations/` | 1.8 |
+| `runBatch()` (conditional statement lists as one D1 batch); `insertUser` | `apps/api/src/db/client.ts`, `modules/auth/repo.ts` | 1.8 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -172,7 +187,10 @@ _None yet._
 | `packages/shared/src/branches.test.ts` | 21 (GSTIN check character incl. every single-character change, layout, state match, code normalisation, invalid fields, unknown fields, retired states, partial update) | Node | 1.7 |
 | `packages/shared/src/permissions.test.ts` | 17 (full role matrix, one test per permission) | Node | 1.7 |
 | `apps/api/src/modules/branches/branches.test.ts` | 28 (CRUD, body tenant id refused, code uniqueness per tenant, GSTIN vs state on partial update, archive/restore, 404s, cross-tenant isolation, per-role permissions, branch-limited members, pending tenant, every CHECK, schema/DB parity) | workerd | 1.7 |
-| **Total** | **314** (115 shared, 199 api) | | |
+| `packages/shared/src/tenancy.test.ts` | 9 (`canAssign` rules, invite/update schema scope rules) | Node | 1.8 |
+| `apps/api/src/modules/members/members.test.ts` | 31 (invite, token hashed, origin-based link, replace open invite, existing member, foreign/archived branches, revoke, accept new/existing account, 7-day expiry, unknown token, role rules per manager level, branch-manager limits, listing by scope, role/scope change applies at once, disable/enable, owner/self protection, cross-tenant isolation, DB refuses cross-tenant branch link, every invitation CHECK, one open invite per email, concurrent acceptance) | workerd | 1.8 |
+| `branches.test.ts` | +1 net (interim "sees none" test replaced by two scope tests) | workerd | 1.8 |
+| **Total** | **355** (124 shared, 231 api) | | |
 
 ### External integrations
 | Integration | Status |
@@ -199,6 +217,7 @@ _None yet._
 | CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, schema drift + tenant-scope guard, test |
 
 ### Inputs needed from the owner
+- An email provider (e.g. for invitation emails and password resets). Until then the console shows the invitation link to the inviter, who sends it to the person.
 - Turnstile widget (site key + secret) for the production hostname, before deployment.
 - Whether new restaurants need Super Admin approval (`REGISTRATION_REQUIRES_APPROVAL`). Currently `false`: a restaurant is active as soon as it signs up.
 - Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. Needed by Task 1.10. If they are not ready by then, the seed values are marked as placeholders and the Super Admin can change them later without a code change.

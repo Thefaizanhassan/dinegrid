@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
 import { constraintViolation } from '../../db/errors';
-import { branches, type NewBranch } from '../../db/schema';
+import { branches, membershipBranches, type NewBranch } from '../../db/schema';
 import { newId } from '../../lib/id';
 import { testClient } from '../../../test/helpers/http';
 import { addMember, signIn, tenantWithMember } from '../../../test/helpers/tenants';
@@ -195,12 +195,33 @@ describe('branch permissions', () => {
     expect((await member.post(`${BASE}/${id}/archive`)).status).toBe(403);
   });
 
-  it('shows branch-limited members no branches until they are assigned (Task 1.8)', async () => {
+  it('shows branch-limited members only their own branches', async () => {
     const { tenant, client: owner } = await tenantWithMember();
-    const { body } = await owner.post(BASE, branchBody());
+    const mine = (await owner.post(BASE, branchBody({ name: 'Mine' }))).body?.data.branch.id;
+    const other = (await owner.post(BASE, branchBody({ name: 'Other' }))).body?.data.branch.id;
+
+    const user = await createUser();
+    const membership = await addMember(tenant.id, user.id, { role: 'waiter', allBranches: false });
+    await db.insert(membershipBranches).values({
+      tenantId: tenant.id,
+      membershipId: membership.id,
+      branchId: mine,
+      createdAt: 1,
+    });
+    const waiter = await signIn(user.email, user.password);
+
+    expect((await waiter.get(BASE)).body?.data.branches.map((b: { id: string }) => b.id)).toEqual([
+      mine,
+    ]);
+    expect((await waiter.get(`${BASE}/${mine}`)).status).toBe(200);
+    expect((await waiter.get(`${BASE}/${other}`)).status).toBe(404);
+  });
+
+  it('shows a branch-limited member without branches nothing', async () => {
+    const { tenant, client: owner } = await tenantWithMember();
+    await owner.post(BASE, branchBody());
     const waiter = await memberClient(tenant.id, 'waiter', false);
     expect((await waiter.get(BASE)).body?.data.branches).toEqual([]);
-    expect((await waiter.get(`${BASE}/${body?.data.branch.id}`)).status).toBe(404);
   });
 
   it('is closed to pending restaurants and anonymous callers', async () => {

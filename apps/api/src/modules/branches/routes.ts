@@ -2,10 +2,9 @@ import { createBranchSchema, updateBranchSchema } from '@dinegrid/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../../env';
-import { errors } from '../../lib/errors';
 import { created, ok } from '../../lib/response';
 import { parseWith, readJson } from '../../lib/validation';
-import { requirePermission } from '../../middleware/permissions';
+import { authorize, requirePermission } from '../../middleware/permissions';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
 import * as repo from './repo';
 import * as service from './service';
@@ -20,10 +19,13 @@ export const branchRoutes = new Hono<AppEnv>()
 
   .get('/', requirePermission('branch.view'), async (c) => {
     const { status } = parseWith(listQuery, c.req.query());
-    // Branch-limited members see only their branches; branch assignment arrives in Task 1.8,
-    // until then they see none.
-    if (!requireTenant(c).membership.allBranches) return ok(c, { branches: [] });
-    const rows = await repo.listBranches(tenantDb(c), status);
+    const { membership } = requireTenant(c);
+    // Branch-limited members see only their own branches.
+    const rows = await repo.listBranches(
+      tenantDb(c),
+      status,
+      membership.allBranches ? undefined : membership.branchIds,
+    );
     return ok(c, { branches: rows.map(service.toBranchDto) });
   })
 
@@ -33,8 +35,8 @@ export const branchRoutes = new Hono<AppEnv>()
     return created(c, { branch: service.toBranchDto(branch) });
   })
 
-  .get('/:branchId', requirePermission('branch.view'), async (c) => {
-    if (!requireTenant(c).membership.allBranches) throw errors.notFound('Branch');
+  .get('/:branchId', async (c) => {
+    authorize(requireTenant(c), 'branch.view', { branchId: c.req.param('branchId') });
     const branch = await service.getBranch(tenantDb(c), c.req.param('branchId'));
     return ok(c, { branch: service.toBranchDto(branch) });
   })

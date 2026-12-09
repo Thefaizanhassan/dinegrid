@@ -29,6 +29,8 @@ export type TenantContext = {
     id: string;
     role: MembershipRole;
     allBranches: boolean;
+    /** The branches a branch-limited member works in; empty when `allBranches`. */
+    branchIds: string[];
   };
 };
 

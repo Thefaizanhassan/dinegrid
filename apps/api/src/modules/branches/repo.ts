@@ -1,14 +1,21 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { branches, type Branch, type NewBranch } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
 
 export type BranchFilter = 'active' | 'archived' | 'all';
 
-export function listBranches(tdb: TenantDb, filter: BranchFilter) {
+/** `onlyIds`: restrict to these branches (a branch-limited member's scope). */
+export function listBranches(tdb: TenantDb, filter: BranchFilter, onlyIds?: readonly string[]) {
   return tdb.db
     .select()
     .from(branches)
-    .where(tdb.scope(branches.tenantId, filter === 'all' ? undefined : eq(branches.status, filter)))
+    .where(
+      tdb.scope(
+        branches.tenantId,
+        filter === 'all' ? undefined : eq(branches.status, filter),
+        onlyIds ? inArray(branches.id, [...onlyIds]) : undefined,
+      ),
+    )
     .orderBy(asc(branches.name), asc(branches.id))
     .all();
 }

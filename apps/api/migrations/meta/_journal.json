@@ -29,6 +29,13 @@
       "when": 1796804277212,
       "tag": "0003_branches",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796804534486,
+      "tag": "0004_staff_invitations",
+      "breakpoints": true
     }
   ]
 }

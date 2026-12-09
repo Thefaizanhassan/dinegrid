@@ -38,6 +38,8 @@ export const branches = sqliteTable(
   },
   (t) => [
     uniqueIndex('branches_tenant_code_unique').on(t.tenantId, t.code),
+    // Target of composite foreign keys that pin child rows to the branch's own tenant.
+    uniqueIndex('branches_id_tenant_unique').on(t.id, t.tenantId),
     index('branches_tenant_status_idx').on(t.tenantId, t.status),
     check('branches_name_check', sql`length(trim(${col(t.name)})) BETWEEN 1 AND 120`),
     check(

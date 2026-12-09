@@ -1,7 +1,7 @@
 // tenant-scope: user — looks memberships up by the signed-in user across their tenants.
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../../db/client';
-import { memberships, tenants } from '../../db/schema';
+import { membershipBranches, memberships, tenants } from '../../db/schema';
 
 const membershipWithTenant = {
   membershipId: memberships.id,
@@ -36,3 +36,18 @@ export function findUserMembership(db: Database, userId: string, tenantId: strin
 }
 
 export type MembershipWithTenant = Awaited<ReturnType<typeof findUserMembership>> & {};
+
+/** Branch ids of one membership (for branch-limited members). */
+export async function membershipBranchIds(db: Database, tenantId: string, membershipId: string) {
+  const rows = await db
+    .select({ branchId: membershipBranches.branchId })
+    .from(membershipBranches)
+    .where(
+      and(
+        eq(membershipBranches.tenantId, tenantId),
+        eq(membershipBranches.membershipId, membershipId),
+      ),
+    )
+    .all();
+  return rows.map((r) => r.branchId);
+}
