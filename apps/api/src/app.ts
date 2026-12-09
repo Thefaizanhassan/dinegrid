@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from './env';
+import type { OtpSender } from './lib/otp';
 import { systemClock, type Clock } from './lib/time';
 import { sessionMiddleware } from './middleware/auth';
 import { csrfMiddleware } from './middleware/csrf';
@@ -27,6 +28,8 @@ import { tenantRoutes } from './modules/tenant/routes';
 export type AppOptions = {
   /** Source of "now". Tests pass a manual clock to exercise expiry. */
   clock?: Clock;
+  /** Who sends one-time codes, instead of `OTP_PROVIDER`. Tests pass a recording sender. */
+  otpSender?: OtpSender | null;
 };
 
 /**
@@ -45,6 +48,7 @@ export function createApp(options: AppOptions = {}) {
     '*',
     createMiddleware<AppEnv>(async (c, next) => {
       c.set('clock', clock);
+      c.set('otpSenderOverride', options.otpSender);
       await next();
     }),
   );

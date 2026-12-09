@@ -90,6 +90,8 @@ export type GuestSessionDto = {
   guestNumber: number;
   displayName: string | null;
   joinedAt: number;
+  /** The verified phone number, masked ("+91 ••••••3210"); null when not verified (2.8). */
+  phone: string | null;
   diningSession: {
     id: string;
     openedAt: number;
@@ -107,6 +109,8 @@ export type GuestSessionDto = {
 export type GuestStateDto = {
   session: GuestSessionDto | null;
   ended: GuestEndedReason | null;
+  /** True when this deployment can send verification codes (2.8); the app offers it only then. */
+  phoneVerification: boolean;
 };
 
 /** A guest at a table, as staff see them. */
@@ -116,6 +120,8 @@ export type DiningGuestDto = {
   displayName: string | null;
   joinedAt: number;
   lastSeenAt: number;
+  /** The guest verified a phone number (the number itself is not shown here). */
+  verified: boolean;
 };
 
 /** A table's sitting, as staff see it. */

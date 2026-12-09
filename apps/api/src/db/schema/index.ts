@@ -9,4 +9,5 @@ export * from './profile';
 export * from './tables';
 export * from './assignments';
 export * from './menu';
+export * from './customers';
 export * from './dining';

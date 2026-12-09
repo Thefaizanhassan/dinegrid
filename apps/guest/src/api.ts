@@ -1,10 +1,12 @@
-import type { ApiFailure, ApiSuccess } from '@dinegrid/shared';
+import type { ApiFailure, ApiSuccess, FieldIssue } from '@dinegrid/shared';
 
 /** A failed request: `status` 0 means the network was unreachable. */
 export class GuestApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Per-field problems of a 422 answer, as the server words them. */
+    readonly fields: FieldIssue[] = [],
   ) {
     super(message);
   }
@@ -47,6 +49,7 @@ async function request<T>(
     throw new GuestApiError(
       res.status,
       json?.error?.message ?? `Something went wrong (${res.status}). Please try again.`,
+      json?.error?.details?.fields ?? [],
     );
   }
   return json.data;

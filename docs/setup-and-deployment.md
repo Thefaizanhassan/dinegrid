@@ -195,11 +195,14 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `menu_item_outlets` | Items that are not simply available in an outlet: `sold_out` (for now) or `hidden` (not sold there). No row means available | Yes |
 | `0011_dining_sessions.sql` | `dining_sessions` | One sitting at a table: opened when the first guest joins from the QR code, closed by staff, by 4 hours without activity (`expired`) or by archiving the table or outlet. Waiter at opening, opened / last activity / closed times, who closed it. At most one open sitting per table | Yes |
 | | `guest_sessions` | One phone at a sitting: guest number (Guest 1, 2, …), optional first name, SHA-256 of the phone's cookie secret (never the secret), last seen, cookie expiry, and when and why it ended (`left`, `session_closed`, `moved`) | Yes |
+| `0012_customers_otp.sql` | `customers` | A restaurant's customers: mobile numbers verified by a one-time code (`+91` and ten digits), one row per restaurant and number, first and last verification time. Restaurants never share customers | Yes |
+| | `guest_sessions` | **Rebuilt, data kept**: adds `customer_id` (the verified number linked to this place at the table). SQLite cannot add a foreign key to an existing table, so it is copied, the old one dropped and the copy renamed; existing guests start unverified. Tested on a database with a guest already at a table | (as above) |
+| | `otp_challenges` | One code sent to a number for a guest's place: SHA-256 of the code (never the code), tries used (at most 5), provider name, sent / expiry (5 minutes) / used times | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-Later Phase 2 tasks add tables in new migration files (`0012_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+Later Phase 2 tasks add tables in new migration files (`0013_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -282,6 +285,7 @@ In `env.staging.vars`:
 | `REGISTRATION_REQUIRES_APPROVAL` | `true` if a Super Admin must approve each new restaurant, `false` to let them start at once |
 | `ALLOWED_ORIGINS` | Empty, unless the console is served from a different address than the API (it normally is not) |
 | `GUEST_BASE_URL` | The address printed in table QR codes, e.g. `https://order.example.com`. Empty means the address the console was opened on. **Set it before printing QR codes** for real tables: a code that is printed points at this address for as long as the sticker is on the table. That address must reach this Worker (for example a custom domain or route on it), because the page a code opens, `/t/<token>`, is served by the console |
+| `OTP_PROVIDER` | Leave **empty** | Who sends guest phone verification codes. Empty turns phone verification off (the guest app does not offer it). No SMS provider is supported yet; `dev` is refused outside local development |
 
 ### 5.7 Create the tables (apply migrations)
 
@@ -393,6 +397,7 @@ Details: `docs/database.md`, "Rollback strategy".
 | `ALLOWED_ORIGINS` | Comma-separated origins, usually empty | Extra sites allowed to send changes (the Worker's own address is always allowed). `pnpm dev` sets `http://localhost:5173,http://localhost:5174` so the console and the guest app dev servers can both send changes |
 | `REGISTRATION_REQUIRES_APPROVAL` | `true` / `false` | New restaurants start `pending` until a Super Admin approves them |
 | `GUEST_BASE_URL` | An `https://` address without a trailing path, or empty | Start of the address printed in table QR codes (`<GUEST_BASE_URL>/t/<token>`). Empty: the address of the request that created or showed the table. The address must reach this same Worker (for example a second custom domain on it), which answers `/t/*` with the guest app. Locally `pnpm dev` sets it to `http://localhost:5174` (the guest dev server) |
+| `OTP_PROVIDER` | empty, `dev` | Sender of guest phone verification codes (Task 2.8). Empty (the default in every environment in `wrangler.jsonc`): phone verification is off and the guest app does not offer it. `dev`: no SMS is sent and the code is returned to the guest app and shown on screen, honoured only when `APP_ENV` is `local` or `test` (`pnpm dev` and the end-to-end tests set it); elsewhere it is refused and logged. Any other name is refused and logged. An SMS provider will be added as a new name with its own Worker secret |
 
 ### Worker secrets (`wrangler secret put <NAME> --env <env>`)
 
@@ -400,7 +405,7 @@ Details: `docs/database.md`, "Rollback strategy".
 |---|---|---|
 | `TURNSTILE_SECRET_KEY` | Sign-up bot check | Sign-up answers 503 (outside local/test) |
 
-Later phases add provider keys (email, SMS, payments) the same way. Secrets never go in the repository or the console.
+Later phases add provider keys (email, SMS, payments) the same way; the SMS provider's key will go with its `OTP_PROVIDER` name. Secrets never go in the repository or the console.
 
 ### Bindings
 

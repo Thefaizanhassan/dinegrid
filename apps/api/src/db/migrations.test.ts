@@ -191,6 +191,7 @@ describe('migrations', () => {
         'expires_at',
         'guest_number',
         'id',
+        'customer_id',
         'last_seen_at',
         'tenant_id',
         'token_hash',
@@ -204,7 +205,38 @@ describe('migrations', () => {
     const { results: fks } = await env.DB.prepare('PRAGMA foreign_key_list(guest_sessions)').all<{
       table: string;
     }>();
-    expect(new Set(fks.map((f) => f.table))).toEqual(new Set(['dining_sessions', 'tenants']));
+    expect(new Set(fks.map((f) => f.table))).toEqual(
+      new Set(['dining_sessions', 'tenants', 'customers']),
+    );
+  });
+
+  it('create customers and one-time code challenges, and rebuild guest_sessions (0012)', async () => {
+    expect(Object.keys(await columns('customers')).sort()).toEqual(
+      ['created_at', 'id', 'last_verified_at', 'phone', 'tenant_id'].sort(),
+    );
+    expect(Object.keys(await columns('otp_challenges')).sort()).toEqual(
+      [
+        'attempts',
+        'code_hash',
+        'consumed_at',
+        'created_at',
+        'expires_at',
+        'guest_session_id',
+        'id',
+        'phone',
+        'provider',
+        'purpose',
+        'tenant_id',
+      ].sort(),
+    );
+    const unique = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'customers_tenant_phone_unique'",
+    ).first<{ sql: string }>();
+    expect(unique?.sql).toMatch(/UNIQUE INDEX/);
+    const { results: fks } = await env.DB.prepare('PRAGMA foreign_key_list(otp_challenges)').all<{
+      table: string;
+    }>();
+    expect(new Set(fks.map((f) => f.table))).toEqual(new Set(['guest_sessions', 'tenants']));
   });
 
   it('run with foreign key enforcement on', async () => {

@@ -60,30 +60,36 @@ export function OpenTablesPage() {
             No table is open. A table opens when a guest scans its QR code and joins it.
           </p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Table</th>
-                <th>Guests</th>
-                <th>Waiter</th>
-                <th>Open since</th>
-                <th>Last activity</th>
-                {canClose ? <th>Close</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {data.data.sessions.map((s) => (
-                <SessionRow
-                  key={s.id}
-                  session={s}
-                  now={data.data?.loadedAt ?? Date.now()}
-                  canClose={canClose}
-                  onDone={done}
-                  onError={failed}
-                />
-              ))}
-            </tbody>
-          </table>
+          <>
+            <p className="small muted">
+              ✓ marks a guest who verified their phone number. The number itself stays with the
+              guest.
+            </p>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Table</th>
+                  <th>Guests</th>
+                  <th>Waiter</th>
+                  <th>Open since</th>
+                  <th>Last activity</th>
+                  {canClose ? <th>Close</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {data.data.sessions.map((s) => (
+                  <SessionRow
+                    key={s.id}
+                    session={s}
+                    now={data.data?.loadedAt ?? Date.now()}
+                    canClose={canClose}
+                    onDone={done}
+                    onError={failed}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </>
         )
       ) : null}
     </>
@@ -131,7 +137,9 @@ function SessionRow({
         ) : (
           <>
             {s.guests.length} {s.guests.length === 1 ? 'guest' : 'guests'}
-            <div className="small muted">{s.guests.map(guestLabel).join(', ')}</div>
+            <div className="small muted">
+              {s.guests.map((g) => guestLabel(g) + (g.verified ? ' ✓' : '')).join(', ')}
+            </div>
           </>
         )}
       </td>

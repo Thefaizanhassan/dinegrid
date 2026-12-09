@@ -256,10 +256,10 @@ describe('a guest at the table', () => {
   it('reads nothing without a cookie, and a forged cookie is cleared', async () => {
     const none = await phone().get(G);
     expect(none.status).toBe(200);
-    expect(none.body?.data).toEqual({ session: null, ended: null });
+    expect(none.body?.data).toEqual({ session: null, ended: null, phoneVerification: false });
     expect(none.setCookie).toBeNull();
     const forged = await phone().get(G, { cookie: `__Host-dg_guest=${'a'.repeat(43)}` });
-    expect(forged.body?.data).toEqual({ session: null, ended: null });
+    expect(forged.body?.data).toEqual({ session: null, ended: null, phoneVerification: false });
     expect(forged.setCookie).toMatch(/^__Host-dg_guest=;/);
   });
 
@@ -285,7 +285,7 @@ describe('a guest at the table', () => {
     await join(b, t1.token);
     const left = await a.delete(G);
     expect(left.status).toBe(200);
-    expect(left.body?.data).toEqual({ session: null, ended: 'left' });
+    expect(left.body?.data).toEqual({ session: null, ended: 'left', phoneVerification: false });
     expect(left.setCookie).toMatch(/^__Host-dg_guest=;/);
     expect((await a.get(G)).body?.data.session).toBeNull();
     const [sitting] = await sessionsOf(t1.tableId);
@@ -329,7 +329,7 @@ describe('a guest at the table', () => {
     expect(list.body?.data.sessions[0]).toMatchObject({ id: old!.id, idle: true });
 
     const stale = await a.get(G);
-    expect(stale.body?.data).toEqual({ session: null, ended: 'expired' });
+    expect(stale.body?.data).toEqual({ session: null, ended: 'expired', phoneVerification: false });
     expect(stale.setCookie).toMatch(/^__Host-dg_guest=;/);
 
     const fresh = await join(phone(), t1.token);
@@ -389,7 +389,11 @@ describe('staff and open tables', () => {
       closedBy: { userId: w.userId },
       guests: [{ guestNumber: 1 }],
     });
-    expect((await a.get(G)).body?.data).toEqual({ session: null, ended: 'session_closed' });
+    expect((await a.get(G)).body?.data).toEqual({
+      session: null,
+      ended: 'session_closed',
+      phoneVerification: false,
+    });
 
     const again = await w.client.post(`${T}/dining-sessions/${sitting!.id}/close`);
     expect(again.status).toBe(409);

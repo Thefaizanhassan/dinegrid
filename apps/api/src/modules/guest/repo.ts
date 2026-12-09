@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import {
   branches,
+  customers,
   diningSessions,
   diningTables,
   floors,
@@ -26,6 +27,8 @@ export function findGuestByTokenHash(db: Database, tokenHash: string) {
       branchName: branches.name,
       branchStatus: branches.status,
       tenantStatus: tenants.status,
+      tenantName: tenants.name,
+      customerPhone: customers.phone,
     })
     .from(guestSessions)
     .innerJoin(
@@ -51,6 +54,13 @@ export function findGuestByTokenHash(db: Database, tokenHash: string) {
       and(eq(branches.id, diningSessions.branchId), eq(branches.tenantId, diningSessions.tenantId)),
     )
     .innerJoin(tenants, eq(tenants.id, guestSessions.tenantId))
+    .leftJoin(
+      customers,
+      and(
+        eq(customers.id, guestSessions.customerId),
+        eq(customers.tenantId, guestSessions.tenantId),
+      ),
+    )
     .where(eq(guestSessions.tokenHash, tokenHash))
     .get();
 }

@@ -1,6 +1,7 @@
 import { GUEST_NAME_MAX_LENGTH, type GuestStateDto, type PublicTableDto } from '@dinegrid/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getJson, GuestApiError, sendJson } from './api';
+import { PhonePanel } from './PhonePanel';
 import { endedMessage, peopleAtTable, peopleCount } from './table';
 
 type Table = PublicTableDto['table'];
@@ -185,6 +186,7 @@ export function TablePanel({ table, qrToken }: { table: Table; qrToken: string }
         </div>
       )}
       {error ? <p role="alert">{error}</p> : null}
+      {state.phoneVerification ? <PhonePanel session={session} onState={setState} /> : null}
     </section>
   );
 }

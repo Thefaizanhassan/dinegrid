@@ -1,21 +1,45 @@
-import { joinTableSchema, updateGuestSchema } from '@dinegrid/shared';
+import {
+  joinTableSchema,
+  requestOtpSchema,
+  updateGuestSchema,
+  verifyOtpSchema,
+} from '@dinegrid/shared';
 import { Hono, type Context } from 'hono';
 import { createDb } from '../../db/client';
 import type { AppEnv } from '../../env';
+import { otpSenderFor, type OtpSender } from '../../lib/otp';
 import * as rateLimit from '../../lib/rate-limit';
 import { ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
 import { auditActor } from '../audit/service';
 import { sessionMeta } from '../auth/routes';
+import * as customers from '../customers/service';
 import { applyGuestCookie, readGuestCookie } from './cookie';
 import * as service from './service';
+
+/** Who sends one-time codes here: the test override, else `OTP_PROVIDER`; null = nobody. */
+function otpSender(c: Context<AppEnv>): OtpSender | null {
+  const override = c.var.otpSenderOverride;
+  return override !== undefined ? override : otpSenderFor(c.env);
+}
 
 function reply(c: Context<AppEnv>, result: service.GuestResult, now: number) {
   applyGuestCookie(c, result.cookie, now);
   // Per phone and changing all the time: never cached anywhere.
   c.header('Cache-Control', 'no-store');
-  return ok(c, result.state);
+  return ok(c, { ...result.state, phoneVerification: otpSender(c) !== null });
+}
+
+function otpDeps(c: Context<AppEnv>, now: number): customers.OtpDeps {
+  return {
+    db: createDb(c.env.DB),
+    d1: c.env.DB,
+    env: c.env,
+    now,
+    ip: sessionMeta(c).ip ?? 'unknown',
+    sender: otpSender(c),
+  };
 }
 
 /**
@@ -55,6 +79,28 @@ export const guestSessionRoutes = new Hono<AppEnv>()
   .delete('/session', async (c) => {
     const now = c.var.clock.now();
     return reply(c, await service.leaveTable(createDb(c.env.DB), readGuestCookie(c), now), now);
+  })
+
+  // Optional phone verification (Task 2.8).
+  .post('/session/phone/code', async (c) => {
+    const input = await readJson(c, requestOtpSchema);
+    const now = c.var.clock.now();
+    const challenge = await customers.requestPhoneCode(otpDeps(c, now), readGuestCookie(c), input);
+    c.header('Cache-Control', 'no-store');
+    return ok(c, challenge);
+  })
+  .post('/session/phone/verify', async (c) => {
+    const input = await readJson(c, verifyOtpSchema);
+    const now = c.var.clock.now();
+    return reply(
+      c,
+      await customers.verifyPhoneCode(otpDeps(c, now), readGuestCookie(c), input),
+      now,
+    );
+  })
+  .delete('/session/phone', async (c) => {
+    const now = c.var.clock.now();
+    return reply(c, await customers.removePhone(otpDeps(c, now), readGuestCookie(c)), now);
   });
 
 /** Staff view of the tables' sittings, mounted at `/api/v1/tenant`. */

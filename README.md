@@ -28,6 +28,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - A printable sheet of QR cards (all tables or one), printed from the browser
 - Scanning a code opens the guest app on the phone (see Menu below)
 - **Several guests per table:** each guest taps "Join table" on their own phone (a first name is optional) and sees who else is at the table; the first one opens the table's sitting. Staff see every open table of an outlet on the **Open tables** page (guests, waiter, since when, idle tables) and close a table when the guests leave, which frees it for the next guests. Archiving a table or outlet closes it too
+- **Optional phone verification:** a guest at a table can verify their mobile number with a 6-digit code. The number becomes a customer of that restaurant only (for history and loyalty later); staff see a ✓ next to the guest, never the number, and the guest can remove it. **No SMS provider is connected yet**, so this is switched off in staging and production; in local development the code is shown on screen instead of being sent
 - Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
 **Menu (Phase 2)**
@@ -35,7 +36,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Item photos, stored in R2 and counted toward the plan's storage
 - Console screens to manage it all: the Menu page (categories and items), an item editor with prices per size, add-ons and photo, an Add-on groups page, and a Menu availability page per outlet
 - Each outlet can mark an item sold out, or not sold there; branch managers do this for their own outlets
-- **Guest app:** scanning a table's QR code opens a small, phone-first page in the restaurant's colours with its logo and banner, the table, and the outlet's menu as it is right now: sections, search, a "veg only" switch, sold-out dishes greyed out, and each dish's photo, prices and add-ons on tap. No sign-in or app install. Ordering from the phone comes in Tasks 2.8–2.9; until then the page says a member of staff takes the order
+- **Guest app:** scanning a table's QR code opens a small, phone-first page in the restaurant's colours with its logo and banner, the table, and the outlet's menu as it is right now: sections, search, a "veg only" switch, sold-out dishes greyed out, and each dish's photo, prices and add-ons on tap. No sign-in or app install. Ordering from the phone comes in Task 2.9; until then the page says a member of staff takes the order
 - Nothing is deleted: items, variants and options are archived, so past orders keep their meaning
 
 **Built in from the start**
@@ -77,7 +78,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 
 - **API:** Hono on Cloudflare Workers, TypeScript, Drizzle ORM, zod validation.
 - **Console:** React, React Router and Vite; plain CSS. Served by the same Worker.
-- **Guest app:** React and Vite, no router, kept small for phones on slow networks (about 70 KB compressed). Served by the same Worker at `/t/<token>`.
+- **Guest app:** React and Vite, no router, kept small for phones on slow networks (about 75 KB compressed). Served by the same Worker at `/t/<token>`.
 - **Shared package:** validation schemas, permissions, error codes and money helpers used by the API, the console and the guest app, so the rules are written once.
 
 ## Repository layout

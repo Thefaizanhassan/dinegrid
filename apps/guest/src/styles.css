@@ -186,6 +186,26 @@ img {
   margin-top: 0.6rem;
 }
 
+/* Optional phone verification (Task 2.8). */
+.phone {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--guest-line);
+}
+.phone h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.phone .seat__form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.phone__dev {
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius);
+  border: 1px dashed var(--guest-line);
+}
+
 .guest__empty {
   margin: 2rem 1.25rem;
   text-align: center;

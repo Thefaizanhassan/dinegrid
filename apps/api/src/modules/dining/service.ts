@@ -4,6 +4,7 @@ import {
   GUEST_SESSION_TTL_MS,
   GUEST_TOKEN_PATTERN,
   GUESTS_PER_TABLE_MAX,
+  maskPhone,
   QR_TOKEN_PATTERN,
   type DiningSessionDto,
   type GuestEndedReason,
@@ -39,7 +40,7 @@ export const GUEST_JOIN_IP_RULE = { limit: 300, windowMs: HOUR_MS };
 // Guests (no staff account; the table comes from the QR token, the guest from the cookie)
 // ---------------------------------------------------------------------------------------
 
-type GuestRow = NonNullable<Awaited<ReturnType<typeof guestRepo.findGuestByTokenHash>>>;
+export type GuestRow = NonNullable<Awaited<ReturnType<typeof guestRepo.findGuestByTokenHash>>>;
 
 type Lookup =
   | { kind: 'none' }
@@ -57,7 +58,11 @@ function endedReason(row: GuestRow, now: number): GuestEndedReason | null {
   return null;
 }
 
-async function lookup(db: Database, token: string | undefined, now: number): Promise<Lookup> {
+export async function lookup(
+  db: Database,
+  token: string | undefined,
+  now: number,
+): Promise<Lookup> {
   if (token === undefined || !GUEST_TOKEN_PATTERN.test(token)) return { kind: 'none' };
   const row = await guestRepo.findGuestByTokenHash(db, await sha256Hex(token));
   if (!row) return { kind: 'none' };
@@ -65,7 +70,7 @@ async function lookup(db: Database, token: string | undefined, now: number): Pro
   return reason ? { kind: 'ended', reason } : { kind: 'active', row };
 }
 
-async function toGuestDto(db: Database, row: GuestRow): Promise<GuestSessionDto> {
+export async function toGuestDto(db: Database, row: GuestRow): Promise<GuestSessionDto> {
   const tdb = new TenantDb(db, row.guest.tenantId);
   const guests = await repo.activeGuests(tdb, row.dining.id);
   return {
@@ -73,6 +78,7 @@ async function toGuestDto(db: Database, row: GuestRow): Promise<GuestSessionDto>
     guestNumber: row.guest.guestNumber,
     displayName: row.guest.displayName,
     joinedAt: row.guest.createdAt,
+    phone: row.customerPhone ? maskPhone(row.customerPhone) : null,
     diningSession: {
       id: row.dining.id,
       openedAt: row.dining.openedAt,
@@ -94,7 +100,11 @@ export type CookieAction =
   /** Leave the cookie as it is. */
   | null;
 
-export type GuestResult = { state: GuestStateDto; cookie: CookieAction };
+/** The guest's state; the route adds `phoneVerification`, which depends on configuration. */
+export type GuestResult = {
+  state: Omit<GuestStateDto, 'phoneVerification'>;
+  cookie: CookieAction;
+};
 
 /**
  * Where this phone is sitting. Reading counts as activity at the table, at most once per
@@ -201,6 +211,12 @@ export async function joinTable(
         tableId: table.tableId,
         tokenHash,
         displayName: input.displayName ?? null,
+        // A verified phone stays verified when it moves to another table of the same
+        // restaurant (customers belong to one restaurant).
+        customerId:
+          current.kind === 'active' && current.row.guest.tenantId === table.tenantId
+            ? current.row.guest.customerId
+            : null,
         now,
         expiresAt,
       }),
@@ -221,7 +237,7 @@ export async function joinTable(
   };
 }
 
-async function requireActive(db: Database, token: string | undefined, now: number) {
+export async function requireActive(db: Database, token: string | undefined, now: number) {
   const found = await lookup(db, token, now);
   if (found.kind !== 'active') throw errors.unauthenticated('Join the table first');
   return found.row;
@@ -272,6 +288,7 @@ function toGuest(g: GuestSession) {
     displayName: g.displayName,
     joinedAt: g.createdAt,
     lastSeenAt: g.lastSeenAt,
+    verified: g.customerId !== null,
   };
 }
 

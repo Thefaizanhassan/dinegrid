@@ -389,7 +389,7 @@ Later phases add, without changing the keys above: kitchen stations and tickets,
 
 - Menu browsing is public: a QR token resolves to branch and table, and no login is required.
 - Tapping "Join table" creates a **guest session** (Task 2.7; D-109): an opaque token in an HttpOnly cookie on the device, bound to the dining session. Ordering (2.9) will require it.
-- **Optional mobile OTP** (Phase 2) links the guest session to a per-tenant `customers` record for history and loyalty. OTP challenges are platform-level; customer profiles are per tenant, so one restaurant cannot see another's customers.
+- **Optional mobile OTP** (Task 2.8; D-117–D-124) links the guest session to a per-tenant `customers` record for history and loyalty. Customer profiles are per tenant, so one restaurant cannot see another's customers. OTP challenges are stored per tenant against the guest session (changed from "platform-level", D-121); the per-number send limit spans all tenants through the rate-limit table. Codes go through an `OtpSender` chosen by `OTP_PROVIDER`; none is configured until an SMS provider and DLT registration are in place, so the feature is off outside local development.
 
 ### 8.3 Authorization (RBAC)
 

@@ -29,3 +29,8 @@ export function peopleAtTable(guests: GuestSessionDto['diningSession']['guests']
 export function peopleCount(n: number): string {
   return n === 1 ? '1 person' : `${n} people`;
 }
+
+/** Whole seconds from `now` until `at` (both epoch ms), never below zero. */
+export function secondsUntil(at: number, now: number): number {
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}

@@ -1,4 +1,5 @@
 import type { MembershipRole } from '@dinegrid/shared';
+import type { OtpSender } from './lib/otp';
 import type { Clock } from './lib/time';
 
 /** The signed-in user and session, set by the session middleware (middleware/auth.ts). */
@@ -45,6 +46,11 @@ export type AppEnv = {
     requestId: string;
     /** Source of "now" for this request; tests substitute a manual clock. */
     clock: Clock;
+    /**
+     * A code sender given to `createApp` (tests); undefined means "use OTP_PROVIDER".
+     * Read it through `otpSender(c)` (modules/customers/routes.ts).
+     */
+    otpSenderOverride: OtpSender | null | undefined;
     /** Present when the request carries a valid session cookie. */
     auth: AuthContext | undefined;
     /** Present on tenant-scoped routes, after the membership has been verified. */

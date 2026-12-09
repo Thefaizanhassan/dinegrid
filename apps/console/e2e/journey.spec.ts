@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
  * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
- * menu on a phone → two guests join a table and the waiter closes it → sign out and in → suspension and reactivation.
+ * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -425,6 +425,18 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
   await expect(meera.getByRole('heading', { name: 'You are at table T1' })).toBeVisible();
   await expect(meera.getByText('1 person at this table: You (Meera)')).toBeVisible();
 
+  // Optional phone verification. Local runs use the development provider: no SMS is sent
+  // and the page shows the code.
+  await meera.getByRole('button', { name: 'Verify your phone number' }).click();
+  const verifyPhone = meera.getByRole('group', { name: /Verify your phone number/ });
+  await verifyPhone.getByLabel('Mobile number').fill('98765 43210');
+  await verifyPhone.getByRole('button', { name: 'Send code' }).click();
+  await expect(verifyPhone.getByText('We sent a 6-digit code to +91 ••••••3210.')).toBeVisible();
+  const devCode = await verifyPhone.getByRole('note').locator('strong').textContent();
+  await verifyPhone.getByLabel('Code').fill(devCode ?? '');
+  await verifyPhone.getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(meera.getByText('Phone verified: +91 ••••••3210')).toBeVisible();
+
   await second.goto(qrPath);
   await second.getByRole('button', { name: 'Join table' }).click();
   await expect(second.getByText('2 people at this table: You and Meera')).toBeVisible();
@@ -437,7 +449,8 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
     .click();
   const row = waiter.getByRole('row').filter({ hasText: 'T1' });
   await expect(row).toContainText('2 guests');
-  await expect(row).toContainText('Meera, Guest 2');
+  await expect(row).toContainText('Meera ✓, Guest 2');
+  await expect(row).not.toContainText('3210');
   // The waiter handed T1 back to the owner earlier.
   await expect(row).toContainText('Asha Rao');
 

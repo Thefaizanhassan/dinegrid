@@ -14,6 +14,8 @@ export default defineConfig({
           // Test values for the vars in wrangler.jsonc (whose committed values are production's).
           APP_ENV: 'test',
           ALLOWED_ORIGINS: 'http://localhost:5173',
+          // Tests that send codes pass their own sender (test/helpers/http.ts) or turn on `dev`.
+          OTP_PROVIDER: '',
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
         },
       },

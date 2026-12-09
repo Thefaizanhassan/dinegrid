@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { createApp } from '../../src/app';
+import type { OtpSender } from '../../src/lib/otp';
 import type { Clock } from '../../src/lib/time';
 
 /**
@@ -9,6 +10,8 @@ import type { Clock } from '../../src/lib/time';
 export function testClient(
   options: {
     clock?: Clock;
+    /** Who sends one-time codes (default: whatever OTP_PROVIDER says, normally nobody). */
+    otpSender?: OtpSender | null;
     ip?: string;
     /** Binding overrides, e.g. `{ APP_ENV: 'production', TURNSTILE_SECRET_KEY: '…' }`. */
     env?: Partial<Env>;
@@ -16,7 +19,10 @@ export function testClient(
     configure?: (app: ReturnType<typeof createApp>) => void;
   } = {},
 ) {
-  const app = createApp(options.clock ? { clock: options.clock } : {});
+  const app = createApp({
+    ...(options.clock ? { clock: options.clock } : {}),
+    ...(options.otpSender !== undefined ? { otpSender: options.otpSender } : {}),
+  });
   options.configure?.(app);
   const bindings: Env = { ...env, ...options.env };
   let cookie: string | undefined;

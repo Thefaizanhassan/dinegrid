@@ -31,6 +31,11 @@
     // https://menu.example.com. Empty: the address the console is opened on.
     // Printed codes must keep working, so choose it before printing and keep it.
     "GUEST_BASE_URL": "",
+    // Who sends guests' phone verification codes (Task 2.8). Empty: nobody, and the guest
+    // app does not offer phone verification. "dev": sends nothing and returns the code in
+    // the API response, honoured only when APP_ENV is local or test. Real SMS providers are
+    // added behind the same interface (src/lib/otp.ts) once one is chosen.
+    "OTP_PROVIDER": "",
   },
   // Secrets (never in this file; set with `wrangler secret put <NAME>`, locally in .dev.vars):
   //   TURNSTILE_SECRET_KEY  Turnstile secret for sign-up. Without it, sign-up answers 503
@@ -61,6 +66,7 @@
         "ALLOWED_ORIGINS": "",
         "REGISTRATION_REQUIRES_APPROVAL": "true",
         "GUEST_BASE_URL": "",
+        "OTP_PROVIDER": "",
       },
       "d1_databases": [
         {
@@ -82,6 +88,7 @@
         "ALLOWED_ORIGINS": "",
         "REGISTRATION_REQUIRES_APPROVAL": "true",
         "GUEST_BASE_URL": "",
+        "OTP_PROVIDER": "",
       },
       "d1_databases": [
         {

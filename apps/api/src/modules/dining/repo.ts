@@ -123,6 +123,7 @@ export function insertGuest(
     tableId: string;
     tokenHash: string;
     displayName: string | null;
+    customerId: string | null;
     now: number;
     expiresAt: number;
   },
@@ -131,7 +132,7 @@ export function insertGuest(
     sql`SELECT ${g.id}, ${tdb.tenantId}, ds.id, ${g.tokenHash},
         (SELECT coalesce(max(x.guest_number), 0) + 1 FROM ${guestSessions} x
           WHERE x.dining_session_id = ds.id AND x.tenant_id = ds.tenant_id),
-        ${g.displayName}, ${g.now}, ${g.now}, ${g.expiresAt}, NULL, NULL
+        ${g.displayName}, ${g.now}, ${g.now}, ${g.expiresAt}, NULL, NULL, ${g.customerId}
       FROM ${diningSessions} ds
       WHERE ds.table_id = ${g.tableId} AND ds.tenant_id = ${tdb.tenantId} AND ds.status = 'open'`,
   );

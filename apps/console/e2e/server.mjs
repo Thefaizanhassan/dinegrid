@@ -59,6 +59,8 @@ const child = spawn(
     'APP_ENV:local',
     '--var',
     'REGISTRATION_REQUIRES_APPROVAL:true',
+    '--var',
+    'OTP_PROVIDER:dev',
     '--show-interactive-dev-session=false',
   ],
   { cwd: api, stdio: 'inherit', env },
