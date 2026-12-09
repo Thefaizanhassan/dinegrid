@@ -23,7 +23,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] Testing strategy
 - [x] Risks & limitations
 
-## Phase 1 — SaaS Foundation
+## Phase 1 — SaaS Foundation ✅
 
 - [x] 1.1 Monorepo scaffold, Hono health endpoint, test harness
 - [x] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
@@ -36,7 +36,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.9 Platform admin foundation + audit log: Super Admin tenant list/detail/approve/suspend/reactivate, audit entries for every change so far (same batch as the change), tenant and platform audit-log views, `create-super-admin` script
 - [x] 1.10 The three plans (Starter, Professional, Enterprise; placeholder prices/limits), 14-day trial at sign-up, effective status (trialing/active/grace/expired/suspended), outlet and staff limits enforced atomically, Super Admin plan editing and manual subscription setting
 - [x] 1.11 Restaurant profile & branding: profile fields, colours/font/theme/promo with version check, logo and banner uploads to R2 (PNG/JPEG/WebP verified from bytes, size and pixel limits, no SVG), plan storage limit, public image delivery
-- [ ] 1.12 Console app screens for Phase 1 + E2E
+- [x] 1.12 Console app (`apps/console`, React + Vite) for every Phase 1 feature, served by the Worker on the same origin; Playwright end-to-end journey against the real Worker, local D1 and R2
 
 ## Owner requirements captured for later phases
 
@@ -114,7 +114,25 @@ Every response carries a server-generated `X-Request-Id`; error bodies repeat it
 Error code → HTTP status: `BAD_REQUEST` 400, `VALIDATION_FAILED` 422, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `SUBSCRIPTION_INACTIVE` 402 (`details.status`), `PLAN_LIMIT_REACHED` 403 (`details.limit`, `max`, `used`), `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429 (+ `Retry-After`), `INTERNAL_ERROR` 500, `SERVICE_UNAVAILABLE` 503.
 
 ### Frontend components / screens
-_None yet._
+All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permission matrix; the API re-checks everything.
+
+| Route / component | What it does | Who |
+|---|---|---|
+| `/login` (`pages/Login.tsx`) | Sign in; returns to the page asked for (`?next=`, same-site only) | Public |
+| `/register` (`pages/Register.tsx`) | Plan choice from `/plans`, live address check, Turnstile widget (when a site key is set), field errors from the shared schema and the server | Public |
+| `/accept-invite#token=…` (`pages/AcceptInvite.tsx`) | Shows the invitation; new account (name + password) or sign in as the invited email; wrong-account warning | Public |
+| `/choose-restaurant` | Switch between restaurants (server checks the membership) | Signed in |
+| `/` (`pages/Dashboard.tsx`) | Role, pending/suspended/expired notices, plan and usage, next steps | Member |
+| `/branches` (`pages/Branches.tsx`, `components/BranchForm.tsx`) | List (active/archived/all), create, edit, archive, restore | `branch.view` / `branch.manage` |
+| `/staff` (`pages/Staff.tsx`, `components/ScopePicker.tsx`) | Members, invitations, invite (link shown once with Copy), revoke, change role/outlets, disable/enable; only roles the actor may assign | `staff.view` / `staff.manage` |
+| `/branding` (`pages/Branding.tsx`) | Profile fields, colours, font, theme, promotion; logo/banner upload, replace, remove; live preview; stale-version notice with reload | Member (edit: `tenant.profile.manage`) |
+| `/subscription` (`pages/Subscription.tsx`) | Plan, status, dates, usage against limits, features | `subscription.view` |
+| `/audit` (`pages/Audit.tsx`, `components/AuditTable.tsx`) | Activity log with action filter and "Load more" | `audit.view` + all outlets |
+| `/account` (`pages/Account.tsx`) | Name/email, change password | Signed in |
+| `/admin/tenants`, `/admin/tenants/:id` | Search/filter restaurants; approve, suspend (with reason), reactivate; set subscription (trial or paid, plan, period, end date, note); restaurant's activity | Super Admin |
+| `/admin/plans` (`pages/admin/AdminPlans.tsx`) | Edit name, description, prices (₹ typed, stored as paise), limits, features, sign-up visibility, placeholder flag | Super Admin |
+| `/admin/audit` | Platform-wide activity | Super Admin |
+| `components/Layout.tsx`, `guards.tsx`, `ui.tsx` | Sidebar by permission and restaurant status; sign-in / restaurant / Super Admin guards; accessible fields (label, hint, error), alerts, badges | — |
 
 ### Services & functions
 | Item | Location | Task |
@@ -188,6 +206,12 @@ _None yet._
 | `imageInfo()` (PNG/JPEG/WebP type + size from bytes), `readLimited()` | `apps/api/src/lib/images.ts` | 1.11 |
 | Profile: `getProfile`, `updateProfile`, `checkImage`, `setImage`, `removeImage` (R2 object first, DB batch, cleanup on failure, purge of replaced objects) | `apps/api/src/modules/profile/` | 1.11 |
 | Media delivery route | `apps/api/src/modules/media/` | 1.11 |
+| Console API client: `request`, `api.*`, `ApiError`, `errorMessage` (friendly text for 402/limit/tenant reasons) | `apps/console/src/lib/api.ts` | 1.12 |
+| `SessionProvider` / `useSession` (`me`, active membership, `can()`, sign-out) | `apps/console/src/lib/session.tsx` | 1.12 |
+| `useLoad`, `useSubmit` (shared zod schema first, server field errors mapped back) | `apps/console/src/lib/hooks.ts`, `forms.ts` | 1.12 |
+| `inputToMinor` / `minorToInput` (₹ text ↔ integer paise, no floating point), IST date helpers | `apps/console/src/lib/format.ts` | 1.12 |
+| `safeNext`, `homeFor` | `apps/console/src/lib/navigation.ts` | 1.12 |
+| E2E stack: fresh local D1 + migrations + Super Admin + `wrangler dev` serving the built console | `apps/console/e2e/server.mjs` | 1.12 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -230,13 +254,16 @@ _None yet._
 | `packages/shared/src/profile.test.ts` | 3 | Node | 1.11 |
 | `apps/api/src/lib/images.test.ts` | 8 (real PNG, baseline/progressive JPEG, lossy/lossless/extended WebP; SVG/GIF/HTML/empty/truncated rejected; stream limit) | workerd | 1.11 |
 | `apps/api/src/modules/profile/profile.test.ts` | 14 (defaults, save + version + audit, stale save changes nothing, concurrent saves → one 409, field validation, DB CHECKs, role rules, isolation, expired subscription, upload → R2 + public delivery headers + 304 + audit, JPEG/WebP, replace/remove purge R2 objects, SVG/HTML/mismatch/size/dimension refusals leave nothing behind, storage limit, cross-tenant image FK and key CHECK, unknown ids) | workerd | 1.11 |
-| **Total** | **432** (139 shared, 293 api) | | |
+| `apps/console/src/lib/format.test.ts` | 5 (₹ → paise without float errors, rejects, round trip, IST dates) | Node | 1.12 |
+| `apps/console/src/lib/navigation.test.ts` | 3 (open-redirect rejection incl. `//` and `\`, landing page by session) | Node | 1.12 |
+| `apps/console/e2e/journey.spec.ts` (Playwright, Chromium) | 10 (sign-in redirect + wrong password; register with plan + live slug check + field errors, pending view; Super Admin approves and records a paid plan; outlet with GSTIN/state error; invite needing an outlet; waiter joins from the link, sees only waiter screens, server refuses `/staff`, link single-use; logo upload served from R2 + profile save with field error; activity log entries; sign out and in; suspend locks the restaurant, reactivate restores it) | Real Worker (`wrangler dev`), local D1/R2 | 1.12 |
+| **Total** | **440** unit/integration (139 shared, 293 api, 8 console) + **10** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
 |---|---|
 | Cloudflare account (Workers Paid) | Not configured |
-| Turnstile | Code ready (sign-up). Site key + secret not configured; sign-up answers 503 outside local/test until `TURNSTILE_SECRET_KEY` is set |
+| Turnstile | Code ready (sign-up API + console widget). Site key (`VITE_TURNSTILE_SITE_KEY`, build time) and secret (`TURNSTILE_SECRET_KEY`) not configured; sign-up answers 503 outside local/test until the secret is set |
 | Workers PBKDF2 iteration cap | Not verified on a deployed Worker (see D-030) |
 | R2 bucket `dinegrid-media` | Binding `MEDIA` configured; local/test use Miniflare. The real bucket is created in the first deployment task |
 | Super Admin account | Created with `pnpm --filter @dinegrid/api create-super-admin` (local tested; `--remote` needs `wrangler login` and a deployed database) |
@@ -256,7 +283,9 @@ _None yet._
 | Vitest + `@cloudflare/vitest-plugin` | 5.x / 1.x | |
 | ESLint + typescript-eslint, Prettier | 10.x / 8.x, 3.x | |
 | Drizzle ORM / drizzle-kit | 0.45.x / 0.31.x | stable line; 1.0 is still RC (D-028) |
-| CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, schema drift + tenant-scope guard, test |
+| React / React Router / Vite | 19.x / 8.x / 8.x | console; no UI or state libraries (D-073) |
+| Playwright | 1.63.0 (pinned) | console end-to-end tests |
+| CI | GitHub Actions `.github/workflows/ci.yml` | job `check`: typecheck, lint, format, schema drift + tenant-scope guard, unit tests; job `e2e`: Playwright against `wrangler dev` |
 
 ### Inputs needed from the owner
 - An email provider (e.g. for invitation emails and password resets). Until then the console shows the invitation link to the inviter, who sends it to the person.

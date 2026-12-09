@@ -23,7 +23,7 @@ export default tseslint.config(
   },
   {
     // Node.js maintenance scripts.
-    files: ['**/scripts/**/*.mjs'],
+    files: ['**/scripts/**/*.mjs', 'apps/console/e2e/**/*.mjs'],
     languageOptions: {
       globals: { process: 'readonly', console: 'readonly' },
     },

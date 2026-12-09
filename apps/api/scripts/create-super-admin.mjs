@@ -7,6 +7,7 @@
 //
 // Without SUPER_ADMIN_PASSWORD the password is read from standard input (first line).
 // --remote writes to the deployed database (needs `wrangler login`); default is local.
+// --persist-to <dir> uses a local database kept in <dir> (as `wrangler dev --persist-to`).
 // The password is hashed here and never passed on a command line or written to disk
 // except inside a temporary SQL file that is deleted straight after.
 import { execFileSync } from 'node:child_process';
@@ -29,6 +30,7 @@ const { values } = parseArgs({
     name: { type: 'string' },
     remote: { type: 'boolean', default: false },
     promote: { type: 'boolean', default: false },
+    'persist-to': { type: 'string' },
   },
 });
 
@@ -47,7 +49,15 @@ async function readPassword() {
 function wrangler(args) {
   return execFileSync(
     'npx',
-    ['wrangler', 'd1', 'execute', 'DB', values.remote ? '--remote' : '--local', ...args],
+    [
+      'wrangler',
+      'd1',
+      'execute',
+      'DB',
+      values.remote ? '--remote' : '--local',
+      ...(values['persist-to'] && !values.remote ? ['--persist-to', values['persist-to']] : []),
+      ...args,
+    ],
     {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'inherit'],

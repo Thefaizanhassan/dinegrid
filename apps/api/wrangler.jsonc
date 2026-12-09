@@ -5,6 +5,14 @@
   // Pinned runtime behaviour. Raise deliberately, never automatically.
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // The console (apps/console, built with `pnpm --filter @dinegrid/console build`) is served
+  // from the same origin. /api/* always runs the Worker; any other unknown path gets
+  // index.html so client-side routes work on reload.
+  "assets": {
+    "directory": "../console/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
   // Committed values are the safe production defaults. Local development overrides them on
   // the command line (`pnpm dev`) and tests in vitest.config.ts, so a plain `wrangler deploy`
   // can never ship a Worker that believes it is running locally.

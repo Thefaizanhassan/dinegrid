@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { homeFor, safeNext } from './navigation';
+import type { Me } from './session';
+
+const user = { id: 'u', email: 'a@b.co', displayName: 'A', platformRole: null };
+const membership = {
+  membershipId: 'm',
+  tenantId: 't',
+  tenantSlug: 's',
+  tenantName: 'T',
+  tenantStatus: 'active' as const,
+  role: 'owner' as const,
+  allBranches: true,
+};
+const me = (over: Partial<Me>): Me => ({
+  user,
+  session: { expiresAt: 0 },
+  activeTenantId: null,
+  memberships: [],
+  ...over,
+});
+
+describe('safeNext', () => {
+  it('keeps same-site paths only', () => {
+    expect(safeNext('/staff?x=1')).toBe('/staff?x=1');
+    expect(safeNext('//evil.example/x')).toBeNull();
+    expect(safeNext('https://evil.example')).toBeNull();
+    expect(safeNext('/\\evil.example')).toBeNull();
+    expect(safeNext('javascript:alert(1)')).toBeNull();
+    expect(safeNext(null)).toBeNull();
+  });
+});
+
+describe('homeFor', () => {
+  it('goes where the user was heading first', () => {
+    expect(homeFor(me({ activeTenantId: 't', memberships: [membership] }), '/staff')).toBe(
+      '/staff',
+    );
+  });
+  it('then the dashboard, restaurant chooser or platform pages', () => {
+    expect(homeFor(me({ activeTenantId: 't', memberships: [membership] }), null)).toBe('/');
+    expect(homeFor(me({ memberships: [membership] }), null)).toBe('/choose-restaurant');
+    expect(homeFor(me({ user: { ...user, platformRole: 'super_admin' } }), null)).toBe(
+      '/admin/tenants',
+    );
+    expect(homeFor(me({}), null)).toBe('/');
+  });
+});

@@ -1,0 +1,389 @@
+import {
+  ASSIGNABLE_ROLES,
+  canAssign,
+  inviteMemberSchema,
+  ROLE_LABELS,
+  updateMemberSchema,
+  type BranchDto,
+  type InvitationDto,
+  type MemberDto,
+  type MembershipRole,
+  type RoleScope,
+} from '@dinegrid/shared';
+import { useState, type FormEvent } from 'react';
+import { ScopePicker } from '../components/ScopePicker';
+import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextField } from '../components/ui';
+import { api, errorMessage } from '../lib/api';
+import { formatDate } from '../lib/format';
+import { useSubmit } from '../lib/forms';
+import { useLoad } from '../lib/hooks';
+import { useSession } from '../lib/session';
+
+type Data = { members: MemberDto[]; invitations: InvitationDto[]; branches: BranchDto[] };
+
+export function StaffPage() {
+  const { me, active, can } = useSession();
+  const canManage = can('staff.manage');
+  const data = useLoad<Data>(async (signal) => {
+    const [m, i, b] = await Promise.all([
+      api.get<{ members: MemberDto[] }>('/tenant/members', signal),
+      api.get<{ invitations: InvitationDto[] }>('/tenant/members/invitations', signal),
+      api.get<{ branches: BranchDto[] }>('/tenant/branches?status=active', signal),
+    ]);
+    return { members: m.members, invitations: i.invitations, branches: b.branches };
+  });
+  const [inviting, setInviting] = useState(false);
+  const [editing, setEditing] = useState<MemberDto | null>(null);
+  const [acceptUrl, setAcceptUrl] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!me || !active) return null;
+  const self = data.data?.members.find((m) => m.userId === me.user.id);
+  const actor: RoleScope = {
+    role: active.role,
+    allBranches: active.allBranches,
+    branchIds: self?.branchIds ?? [],
+  };
+  const branchName = new Map(data.data?.branches.map((b) => [b.id, b.name]));
+  const scopeText = (s: { allBranches: boolean; branchIds: string[] }) =>
+    s.allBranches
+      ? 'All outlets'
+      : s.branchIds.map((id) => branchName.get(id) ?? 'Archived outlet').join(', ');
+  const canTouch = (m: MemberDto) => canManage && m.userId !== me.user.id && canAssign(actor, m);
+
+  async function run(text: string, action: () => Promise<unknown>) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+      setMessage({ kind: 'success', text });
+      data.reload();
+    } catch (error) {
+      setMessage({ kind: 'error', text: errorMessage(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageHeader title="Staff">
+        {canManage && !inviting ? (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setInviting(true);
+              setAcceptUrl(null);
+            }}
+          >
+            Invite staff
+          </button>
+        ) : null}
+      </PageHeader>
+      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      {acceptUrl ? (
+        <div className="panel">
+          <h2>Invitation link</h2>
+          <p>
+            Send this link to the person you invited. It is shown only once and works for 7 days.
+          </p>
+          <div className="copy-row">
+            <input
+              readOnly
+              value={acceptUrl}
+              aria-label="Invitation link"
+              onFocus={(e) => e.target.select()}
+            />
+            <button type="button" onClick={() => navigator.clipboard?.writeText(acceptUrl)}>
+              Copy
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {data.loading && !data.data ? <Loading /> : null}
+      {data.error ? <Alert>{data.error}</Alert> : null}
+      {inviting && data.data ? (
+        <InviteForm
+          actor={actor}
+          branches={data.data.branches}
+          onCancel={() => setInviting(false)}
+          onInvited={(url, email) => {
+            setInviting(false);
+            setAcceptUrl(url);
+            setMessage({ kind: 'success', text: `Invitation created for ${email}.` });
+            data.reload();
+          }}
+        />
+      ) : null}
+      {editing && data.data ? (
+        <MemberForm
+          key={editing.membershipId}
+          member={editing}
+          actor={actor}
+          branches={data.data.branches}
+          onCancel={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setMessage({ kind: 'success', text: `${editing.displayName} updated.` });
+            data.reload();
+          }}
+        />
+      ) : null}
+
+      {data.data ? (
+        <>
+          <h2>Members</h2>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Outlets</th>
+                <th>Status</th>
+                {canManage ? <th aria-label="Actions" /> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {data.data.members.map((m) => (
+                <tr key={m.membershipId}>
+                  <td>
+                    {m.displayName}
+                    <div className="small muted">{m.email}</div>
+                  </td>
+                  <td>{ROLE_LABELS[m.role]}</td>
+                  <td>{scopeText(m)}</td>
+                  <td>
+                    <StatusBadge status={m.status} />
+                  </td>
+                  {canManage ? (
+                    <td className="row-actions">
+                      {canTouch(m) ? (
+                        m.status === 'active' ? (
+                          <>
+                            <button type="button" disabled={busy} onClick={() => setEditing(m)}>
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  !window.confirm(
+                                    `Disable ${m.displayName}? They are signed out of this restaurant.`,
+                                  )
+                                )
+                                  return;
+                                void run(`${m.displayName} disabled.`, () =>
+                                  api.post(`/tenant/members/${m.membershipId}/disable`),
+                                );
+                              }}
+                            >
+                              Disable
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              run(`${m.displayName} enabled.`, () =>
+                                api.post(`/tenant/members/${m.membershipId}/enable`),
+                              )
+                            }
+                          >
+                            Enable
+                          </button>
+                        )
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <h2>Invitations</h2>
+          {data.data.invitations.length === 0 ? <p className="muted">No invitations.</p> : null}
+          {data.data.invitations.length > 0 ? (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Outlets</th>
+                  <th>Status</th>
+                  <th>Expires</th>
+                  {canManage ? <th aria-label="Actions" /> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {data.data.invitations.map((inv) => (
+                  <tr key={inv.id}>
+                    <td>{inv.email}</td>
+                    <td>{ROLE_LABELS[inv.role]}</td>
+                    <td>{scopeText(inv)}</td>
+                    <td>
+                      <StatusBadge status={inv.expired ? 'expired' : inv.status} />
+                    </td>
+                    <td>{formatDate(inv.expiresAt)}</td>
+                    {canManage ? (
+                      <td className="row-actions">
+                        {inv.status === 'pending' && canAssign(actor, inv) ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              run(`Invitation for ${inv.email} revoked.`, () =>
+                                api.post(`/tenant/members/invitations/${inv.id}/revoke`),
+                              )
+                            }
+                          >
+                            Revoke
+                          </button>
+                        ) : null}
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function roleOptions(actor: RoleScope) {
+  return ASSIGNABLE_ROLES[actor.role].map((r) => [r, ROLE_LABELS[r]] as const);
+}
+
+function InviteForm({
+  actor,
+  branches,
+  onInvited,
+  onCancel,
+}: {
+  actor: RoleScope;
+  branches: BranchDto[];
+  onInvited: (acceptUrl: string, email: string) => void;
+  onCancel: () => void;
+}) {
+  const options = roleOptions(actor);
+  const [values, setValues] = useState({
+    email: '',
+    role: (options[0]?.[0] ?? 'waiter') as MembershipRole,
+    allBranches: false,
+    branchIds: [] as string[],
+  });
+  const { busy, errors, message, submit } = useSubmit();
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    await submit(inviteMemberSchema, values, async (input) => {
+      const res = await api.post<{ invitation: InvitationDto; acceptUrl: string }>(
+        '/tenant/members/invitations',
+        input,
+      );
+      onInvited(res.acceptUrl, res.invitation.email);
+    });
+  }
+
+  return (
+    <form className="panel" onSubmit={onSubmit} noValidate>
+      <h2>Invite staff</h2>
+      <Alert>{message}</Alert>
+      <TextField
+        label="Email"
+        type="email"
+        value={values.email}
+        error={errors.email}
+        onChange={(e) => setValues({ ...values, email: e.target.value })}
+      />
+      <SelectField
+        label="Role"
+        value={values.role}
+        error={errors.role}
+        options={options}
+        onChange={(e) => setValues({ ...values, role: e.target.value as MembershipRole })}
+      />
+      <ScopePicker
+        branches={branches}
+        allBranches={values.allBranches}
+        branchIds={values.branchIds}
+        allowAll={actor.allBranches}
+        error={errors.branchIds ?? errors.allBranches}
+        onChange={(scope) => setValues({ ...values, ...scope })}
+      />
+      <div className="actions">
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? 'Creating…' : 'Create invitation'}
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function MemberForm({
+  member,
+  actor,
+  branches,
+  onSaved,
+  onCancel,
+}: {
+  member: MemberDto;
+  actor: RoleScope;
+  branches: BranchDto[];
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const [values, setValues] = useState({
+    role: member.role,
+    allBranches: member.allBranches,
+    branchIds: member.branchIds,
+  });
+  const { busy, errors, message, submit } = useSubmit();
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    await submit(updateMemberSchema, values, async (input) => {
+      await api.patch(`/tenant/members/${member.membershipId}`, input);
+      onSaved();
+    });
+  }
+
+  return (
+    <form className="panel" onSubmit={onSubmit} noValidate>
+      <h2>Edit {member.displayName}</h2>
+      <Alert>{message}</Alert>
+      <SelectField
+        label="Role"
+        value={values.role}
+        error={errors.role}
+        options={roleOptions(actor)}
+        onChange={(e) => setValues({ ...values, role: e.target.value as MembershipRole })}
+      />
+      <ScopePicker
+        branches={branches}
+        allBranches={values.allBranches}
+        branchIds={values.branchIds}
+        allowAll={actor.allBranches}
+        error={errors.branchIds}
+        onChange={(scope) => setValues({ ...values, ...scope })}
+      />
+      <div className="actions">
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
