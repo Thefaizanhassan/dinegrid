@@ -1,0 +1,586 @@
+# DineGrid — Phase 0: Architecture & Development Plan
+
+> Status: **Phase 0 deliverable (planning only).** No application code exists yet.
+> Last updated: 2026-12-09
+> Companion documents: [`checklist.md`](./checklist.md) (implementation tracker), [`decisions.md`](./decisions.md) (technical decision record).
+
+This document follows the 16 Phase 0 items from the product specification. Where a requirement was ambiguous, an **Assumption** is recorded inline and repeated in `decisions.md`.
+
+---
+
+## 1. Existing project inspection
+
+The repository `thefaizanhassan/dinegrid` was empty at the time of analysis (no commits, no files). There is no existing framework, dependency or schema to preserve, so every choice below is a fresh decision.
+
+## 2. Requirements summary
+
+DineGrid is a multi-tenant, subscription-based restaurant operating system. Its users fall into three groups:
+
+| Group | Users | Primary surfaces |
+|---|---|---|
+| Platform | SaaS Super Admin | Platform admin console |
+| Restaurant staff | Owner, Restaurant Manager, Branch Manager, Counter Staff, Waiter, Kitchen Manager, Kitchen Staff, Accountant | Back-office console, POS, Counter, Waiter, Kitchen Display (KDS) |
+| Guests | Customers (anonymous or OTP-verified) | QR menu / ordering web app (mobile browser) |
+
+Constraints that drive the architecture:
+
+1. **Strict tenant isolation** in a shared D1 database, which has no row-level security of its own.
+2. **Multiple guests per table**, each with an independent cart, all attached to one dining session.
+3. **Real-time operations**: the counter, kitchen, waiter and guest screens must reflect state changes within seconds.
+4. **Financial correctness**: integer money, price snapshots, idempotency, webhook verification, sequential GST-compliant invoice numbers.
+5. **Cloudflare-first** infrastructure, with D1's limits treated as real constraints.
+6. **Incremental delivery**: the architecture must let modules be added one at a time without rewrites.
+
+## 3. Technical dependencies
+
+| Need | Dependency | Notes |
+|---|---|---|
+| Runtime | Cloudflare Workers (`workerd`) | **Workers Paid plan required**: Durable Objects, Queues and Workflows need it, and D1 is capped at 500 MB and 50 queries per invocation on Free. |
+| API framework | Hono | Small, Workers-native, typed middleware. |
+| Validation | Zod (+ `@hono/zod-validator`) | Schemas live in `packages/shared` so the API and the frontends validate with the same definitions. |
+| DB access | Drizzle ORM (`drizzle-orm/d1`) + drizzle-kit | Typed schema; supports D1 `batch()`; generates SQL migrations applied by `wrangler d1 migrations apply`. |
+| Frontend | React + TypeScript + Vite | Two apps: `console` (staff) and `guest` (QR menu). |
+| Frontend data | TanStack Query, React Router | Server state and routing. Evaluated when the first UI task starts. |
+| Styling | Tailwind CSS + CSS custom properties | CSS variables carry tenant branding at runtime. Evaluated in the first UI task. |
+| Tests | Vitest + Cloudflare's Vitest/Workers integration (runs inside `workerd` with a local D1); Playwright for end-to-end | The exact Cloudflare test package is confirmed at Phase 1 setup; its packaging has changed over time. |
+| Tooling | pnpm workspaces, TypeScript (strict), ESLint, Prettier, Wrangler | |
+
+Libraries are added only when the task that needs them begins. They are listed here only to confirm compatibility.
+
+## 4. Cloudflare architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    G[Guest phone<br/>QR menu app]
+    S[Staff browsers<br/>console / POS / KDS]
+  end
+
+  subgraph Edge[Cloudflare]
+    WAF[WAF + Rate limiting<br/>Turnstile]
+    W[API Worker<br/>Hono]
+    SA[Static Assets<br/>console + guest builds]
+    D1[(D1<br/>primary DB)]
+    R2[(R2<br/>media, receipts)]
+    KV[(KV<br/>cache)]
+    BH[[Durable Object<br/>BranchHub<br/>per branch]]
+    DS[[Durable Object<br/>DiningSessionHub<br/>per active session]]
+    Q[/Queues<br/>outbox, notifications,<br/>webhooks/]
+    WF[Workflows<br/>subscription lifecycle,<br/>reconciliation]
+    CR[Cron Triggers]
+  end
+
+  subgraph External
+    PG[Payment gateways]
+    SMS[SMS / OTP]
+    WA[WhatsApp]
+    EM[Email]
+  end
+
+  G --> WAF --> W
+  S --> WAF
+  G --> SA
+  S --> SA
+  W --> D1
+  W --> R2
+  W --> KV
+  W <--> BH
+  W <--> DS
+  G -. WebSocket .-> DS
+  S -. WebSocket .-> BH
+  W --> Q --> W
+  Q --> SMS & WA & EM
+  PG -- webhooks --> W
+  W --> PG
+  CR --> W
+  W --> WF
+```
+
+### Service responsibilities
+
+| Service | Used for | Not used for |
+|---|---|---|
+| **Workers** | All API, auth, business logic, webhooks, queue consumers, cron handlers, serving SPA assets. | — |
+| **D1** | Source of truth for all transactional data. | Large blobs, which go to R2. |
+| **R2** | Logos, menu images, banners, generated receipts/invoices (PDF), exports. Uploads go through the Worker, or through a short-lived, size- and type-limited signed URL. | — |
+| **KV** | Read-through cache of public menu payloads per branch (invalidated by version key), feature-flag/plan-limit config snapshots. | Sessions, carts, orders, counters, anything needing read-after-write consistency. |
+| **Durable Objects** | `BranchHub` (one per branch): staff WebSocket fan-out (counter, KDS, waiter, POS). `DiningSessionHub` (one per active dining session): guest WebSocket fan-out and per-table coordination (e.g. bill-request lock). Both use the WebSocket Hibernation API so idle connections cost little. | Source-of-truth storage. A DO may lose transient state; clients resync from D1. |
+| **Queues** | Draining the transactional outbox to DOs and notifications, OTP/SMS, receipt delivery, processing payment webhooks asynchronously after verification, retries with dead-letter queue. | — |
+| **Workflows** | Multi-step processes over time: subscription trial → renewal → grace → suspension; payment reconciliation runs. | Short request work. |
+| **Cron Triggers** | Expiring stale dining/guest sessions, nightly aggregates for reports, low-stock digests, outbox sweeper (safety net). | — |
+| **Turnstile** | Restaurant sign-up, staff login after repeated failures, OTP request, guest order placement when abuse signals trip. | Plain menu browsing. |
+| **Rate limiting** | Workers Rate Limiting binding for per-IP / per-token limits on auth, OTP, QR resolution, order placement; WAF rules for coarse protection. | — |
+
+### Consistency model: the transactional outbox
+
+D1 has no interactive transactions. The atomic unit is a single `batch()` of statements. Every business write that must produce side effects (real-time push, notification, inventory deduction) is done like this:
+
+1. **One D1 batch** writes the business rows **and** an `outbox_events` row.
+2. After the batch commits, the Worker tries to deliver the event immediately (DO push / queue send) via `ctx.waitUntil`, which keeps latency low.
+3. A Queue consumer, plus a cron sweeper as a safety net, delivers any event still undelivered. Consumers are idempotent (keyed by event id).
+4. Clients carry a per-entity `version` and resync from D1 after reconnect or a version gap.
+
+This meets the "events must not be silently lost" requirement without requiring D1 and Durable Objects to commit together.
+
+### D1-specific design rules
+
+Verified against current Cloudflare limits (Workers Paid): 10 GB per database; 1,000 queries per Worker invocation, with a `batch()` counting as one; 100 bound parameters per statement; 100 columns per table; statements run in auto-commit, and `batch()` is the transaction.
+
+- **Single writer per database.** Writes are serialized, so hot paths (order placement, payments) are designed as a single batch with few statements, and are benchmarked before Phase 3 sign-off.
+- **No read-modify-write across `await`.** Use conditional writes instead (`UPDATE … WHERE status = 'pending' AND version = ?`) and check `meta.changes`. Use `INSERT … SELECT` and `RETURNING` inside batches, for example to allocate invoice numbers from a sequence row in the same batch that inserts the invoice.
+- **Bulk inserts are chunked** to stay under 100 bound parameters per statement.
+- **Every tenant-owned table** has `tenant_id` as the leading column of its main indexes.
+- **Read replication**, if enabled later, requires the D1 Sessions API (bookmarks) for read-your-writes on staff screens.
+- **Growth path**: data is split logically into *control plane* tables (tenants, users, plans, subscriptions) and *tenant data* tables. All tenant data access goes through a `TenantDb` accessor. If the shared database approaches its size or write-throughput limits, large tenants can move to their own D1 database (D1 allows many databases per account) by changing that accessor, not the services. Cross-tenant platform reports would then come from an aggregate store rather than live joins; this is accepted as a later cost.
+- **Backups**: D1 Time Travel gives 30-day point-in-time recovery on the paid plan. Scheduled exports to R2 are added in Phase 8, and restores are tested there.
+
+## 5. Technology stack (final recommendation for Phase 1)
+
+| Layer | Choice |
+|---|---|
+| Language | TypeScript (strict) everywhere |
+| Monorepo | pnpm workspaces |
+| Backend | Cloudflare Workers + Hono |
+| Database | Cloudflare D1 + Drizzle ORM; SQL migrations via `wrangler d1 migrations` |
+| Validation | Zod, shared between frontend and backend |
+| Frontends | React + Vite: `apps/console` (all staff roles plus super admin), `apps/guest` (customer QR menu, kept small) |
+| Hosting | Workers Static Assets for both frontends; API on the same Worker under `/api/*` (same origin, so no CORS and cookies can use `SameSite`) |
+| Real-time | Durable Objects + WebSocket Hibernation |
+| Async | Queues (+ DLQ), Workflows, Cron Triggers |
+| Testing | Vitest (unit/integration inside `workerd`), Playwright (E2E) |
+
+**Why two frontends?** The guest app is opened on customers' phones, often on poor networks, and must load fast. Shipping it separately keeps admin, POS and KDS code out of its bundle. All staff interfaces share one console app with role-based, code-split route areas. This avoids maintaining seven separate apps.
+
+## 6. Tenant model
+
+**Assumption:** a *tenant* is one restaurant business account. It is the subscribing, billed entity and owns one brand profile and many branches. A business group with several unrelated brands can open several tenants; multi-brand tenants are deferred.
+
+```
+Platform
+ └── Tenant (restaurant business; subscription; branding)
+      ├── Branch 1 (address, GSTIN, tax config, tables, stations, stock)
+      ├── Branch 2
+      └── Memberships (user ↔ tenant, role, branch scope)
+```
+
+- **GSTIN lives on the branch**, not the tenant: GST registration is per state, so branches in different states carry different GSTINs. Invoice number series are per branch (per GSTIN) per financial year.
+- **Every tenant-owned row** carries `tenant_id`. Branch-scoped rows also carry `branch_id`. Composite foreign keys or service-level checks ensure a child row's `tenant_id` matches its parent's.
+- **Tenant resolution is always server-side:**
+  - *Staff requests*: the authenticated session holds `active_tenant_id`, which can only be set through an endpoint that checks membership. Request bodies and query strings never supply a tenant id. Branch ids do appear in routes, but are verified against the active tenant and the user's branch scope on every request.
+  - *Guest requests*: the QR token (or guest session token) resolves to tenant, branch, table and dining session on the server.
+- **Enforcement layer**: route handlers never touch the database directly. They call services, and services call repositories that take a `TenantContext` (`{ tenantId, userId, permissions, branchScope }`) and add `tenant_id = ?` to every query. A lint/test guard checks that every tenant-table query in `repo.ts` files references `tenant_id`. Automated cross-tenant tests are part of each module's definition of done.
+
+## 7. Initial ER diagram
+
+Only the **Phase 1** entities are designed in detail now. Phase 2 entities are shown so the Phase 1 keys accommodate them. They are created in Phase 2 migrations, not now.
+
+### 7.1 Phase 1 (SaaS foundation)
+
+```mermaid
+erDiagram
+  TENANTS ||--o{ BRANCHES : has
+  TENANTS ||--|| TENANT_BRANDING : "styled by"
+  TENANTS ||--o{ MEMBERSHIPS : employs
+  USERS ||--o{ MEMBERSHIPS : holds
+  MEMBERSHIPS ||--o{ MEMBERSHIP_BRANCHES : "scoped to"
+  BRANCHES ||--o{ MEMBERSHIP_BRANCHES : "assigned"
+  USERS ||--o{ AUTH_SESSIONS : "signs in via"
+  SUBSCRIPTION_PLANS ||--o{ SUBSCRIPTIONS : "priced by"
+  TENANTS ||--o{ SUBSCRIPTIONS : "billed by"
+  TENANTS ||--o{ AUDIT_LOGS : records
+
+  TENANTS {
+    text id PK
+    text slug UK
+    text name
+    text status "pending|active|suspended|closed"
+    text currency "INR"
+    text timezone "Asia/Kolkata"
+    int created_at
+    int updated_at
+  }
+  BRANCHES {
+    text id PK
+    text tenant_id FK
+    text name
+    text code "unique per tenant"
+    text address_json
+    text state_code "GST state"
+    text gstin "nullable"
+    text status
+    int created_at
+    int updated_at
+  }
+  TENANT_BRANDING {
+    text tenant_id PK
+    text logo_r2_key
+    text primary_color
+    text accent_color
+    text font_family
+    text theme_mode
+    text banner_r2_key
+    text promo_message
+    int version
+  }
+  USERS {
+    text id PK
+    text email UK "lower-cased"
+    text phone_e164
+    text password_hash "PBKDF2"
+    text display_name
+    text platform_role "null|super_admin"
+    text status
+    int created_at
+  }
+  MEMBERSHIPS {
+    text id PK
+    text tenant_id FK
+    text user_id FK
+    text role "owner|restaurant_manager|branch_manager|counter|waiter|kitchen_manager|kitchen_staff|accountant"
+    int all_branches "1 = tenant-wide"
+    text status
+  }
+  MEMBERSHIP_BRANCHES {
+    text membership_id FK
+    text branch_id FK
+    text tenant_id
+  }
+  AUTH_SESSIONS {
+    text id PK
+    text user_id FK
+    text token_hash UK "SHA-256 of opaque token"
+    text active_tenant_id
+    int expires_at
+    int last_seen_at
+    text ip
+    text user_agent
+  }
+  SUBSCRIPTION_PLANS {
+    text id PK
+    text code UK "starter|professional|enterprise"
+    text limits_json "branches, staff, tables, orders, storage, features"
+    text prices_json "monthly/quarterly/yearly minor units"
+    int trial_days
+    int active
+  }
+  SUBSCRIPTIONS {
+    text id PK
+    text tenant_id FK
+    text plan_id FK
+    text status "trialing|active|past_due|grace|suspended|cancelled"
+    text billing_cycle
+    int current_period_start
+    int current_period_end
+    int grace_until
+  }
+  AUDIT_LOGS {
+    text id PK
+    text tenant_id "null for platform"
+    text actor_user_id
+    text action
+    text entity_type
+    text entity_id
+    text diff_json
+    text ip
+    int created_at
+  }
+```
+
+Phase 1 also has supporting tables that the diagram leaves out for brevity: `idempotency_keys` (scope, key, request hash, response, expiry), `outbox_events`, `document_sequences` (per branch, per document type, per financial year) and `login_attempts` (or a rate-limit counter).
+
+### 7.2 Phase 2 preview (menu, tables, QR, ordering)
+
+```mermaid
+erDiagram
+  BRANCHES ||--o{ FLOORS : has
+  FLOORS ||--o{ DINING_TABLES : contains
+  DINING_TABLES ||--o{ QR_CODES : "identified by"
+  DINING_TABLES ||--o{ DINING_SESSIONS : hosts
+  DINING_SESSIONS ||--o{ GUEST_SESSIONS : "joined by"
+  DINING_SESSIONS ||--o{ ORDERS : groups
+  GUEST_SESSIONS ||--o{ ORDERS : places
+  CUSTOMERS ||--o{ GUEST_SESSIONS : "verified as"
+  MENU_CATEGORIES ||--o{ MENU_ITEMS : lists
+  MENU_ITEMS ||--o{ ITEM_VARIANTS : "sized as"
+  MENU_ITEMS }o--o{ ADDON_GROUPS : offers
+  ADDON_GROUPS ||--o{ ADDONS : contains
+  ORDERS ||--o{ ORDER_ITEMS : contains
+  ORDER_ITEMS ||--o{ ORDER_ITEM_ADDONS : "customized by"
+  MENU_ITEMS ||--o{ ORDER_ITEMS : "snapshotted into"
+```
+
+Key Phase 2 rules, recorded now so Phase 1 doesn't block them:
+
+- **One open dining session per table**, enforced by a partial unique index: `UNIQUE(table_id) WHERE status = 'open'`.
+- **Each phone gets its own guest session** (an opaque token) linked to the dining session. That makes carts independent while orders roll up to the shared session.
+- **Carts are client-side** (on the device), and the server **re-prices every order** at placement from the current menu. `order_items` store snapshots of name, variant, add-ons, unit price and tax rate, so later menu edits never change historical orders.
+- **QR codes hold a random, unguessable token** (≥128 bits) in the URL path. Regenerating creates a new token and deactivates the old one. QR lookups are rate-limited.
+
+Later phases add, without changing the keys above: kitchen stations and tickets, bills, invoices, payments, refunds, inventory, recipes, stock transactions, suppliers, purchase orders, customers and loyalty, reviews, notifications, reservations and deliveries.
+
+### 7.3 Conventions
+
+| Concern | Convention |
+|---|---|
+| Primary keys | `TEXT` UUIDv7 (time-ordered, generated in-house; no extra dependency) |
+| Timestamps | `INTEGER` Unix epoch **milliseconds, UTC**; displayed in the tenant/branch timezone |
+| Money | `INTEGER` minor units (paise); currency stored on the tenant; no floats anywhere in money paths |
+| Percentages / tax rates | `INTEGER` basis points (5% = 500) |
+| Enums | `TEXT` + `CHECK` constraint, mirrored by a Zod enum in `packages/shared` |
+| JSON | `TEXT` holding JSON only for non-queried, schema-validated payloads |
+| Soft delete | `archived_at` on catalogue entities (menu items, tables); financial rows are never deleted |
+| Concurrency | `version INTEGER` on mutable aggregates (orders, bills, sessions) for optimistic checks and client resync |
+| Foreign keys | Declared, with `PRAGMA foreign_keys` behaviour verified in tests |
+
+## 8. Authentication & authorization
+
+### 8.1 Staff and super admin
+
+- **Credentials**: email + password. Hashed with **PBKDF2-SHA256 via WebCrypto**, with a per-user salt, at the highest iteration count the Workers runtime allows (the runtime caps this; the value is confirmed during implementation). The algorithm and parameters are stored with the hash so it can be upgraded later.
+- **Sessions**: an opaque 256-bit random token in an `HttpOnly; Secure; SameSite=Lax` cookie. Only its SHA-256 hash is stored, in `auth_sessions`. Sliding expiry, plus an absolute lifetime. Logout and password change revoke sessions. Sessions are stored in D1, not KV, because revocation has to take effect immediately.
+- **CSRF**: the app is same-origin. Every state-changing request must pass an `Origin` check and carry a JSON content-type, and cookies are `SameSite=Lax`.
+- **Abuse controls**: per-IP and per-account rate limits, progressive delay, Turnstile after repeated failures, audit log entries for logins.
+- **Super admin**: `users.platform_role = 'super_admin'`, served from separate `/api/v1/platform/*` routes. TOTP MFA for super admins is planned for Phase 8 hardening, or earlier if you prefer.
+- **Shared devices (later)**: POS and KDS terminals get *device sessions* with quick staff PIN switching (Phase 3/4).
+
+### 8.2 Guests
+
+- Menu browsing is public: a QR token resolves to branch and table, and no login is required.
+- The first meaningful action (add to cart / order) creates a **guest session**: an opaque token stored on the device and bound to the dining session.
+- **Optional mobile OTP** (Phase 2) links the guest session to a per-tenant `customers` record for history and loyalty. OTP challenges are platform-level; customer profiles are per tenant, so one restaurant cannot see another's customers.
+
+### 8.3 Authorization (RBAC)
+
+- **Permissions** are string codes defined in `packages/shared` (`branch.manage`, `menu.write`, `order.confirm`, `order.cancel.approve`, `bill.discount.apply`, `payment.refund`, `report.view.financial`, …).
+- **System roles** map to permission sets in code. Configurable per-tenant role overrides are deferred. The model allows it later (`role_permissions` table) without changing call sites.
+- **Branch scope**: a membership is either tenant-wide (`all_branches = 1`) or limited to listed branches.
+- **One check function**, used everywhere: `authorize(ctx, permission, { branchId? })`. Middleware loads memberships once per request.
+- **Subscription gating** (plan limits and feature flags) is a separate check, `entitlements.assert(ctx, 'tables.max', currentCount + 1)`, so RBAC and billing don't get mixed together.
+
+Default role matrix (abbreviated; the full matrix is written during the RBAC task):
+
+| Capability | Owner | Rest. Mgr | Branch Mgr | Counter | Waiter | Kitchen Mgr | Kitchen | Accountant |
+|---|---|---|---|---|---|---|---|---|
+| Billing/subscription | ✔ | | | | | | | |
+| Branding, branches | ✔ | ✔ | | | | | | |
+| Staff management | ✔ | ✔ | own branch | | | | | |
+| Menu & tables | ✔ | ✔ | own branch | | | | | |
+| Verify/confirm orders | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
+| Kitchen statuses | ✔ | ✔ | ✔ | | | ✔ | ✔ | |
+| Payments (cash) | ✔ | ✔ | ✔ | ✔ | | | | |
+| Refunds/discount approval | ✔ | ✔ | ✔ | | | | | |
+| Financial reports | ✔ | ✔ | own branch | | | | | ✔ |
+
+## 9. API structure
+
+- **Base**: `/api/v1`, JSON only, served by the same Worker as the static apps.
+- **Route groups**:
+
+| Prefix | Audience | Examples |
+|---|---|---|
+| `/api/v1/auth` | Staff | `POST /login`, `POST /logout`, `GET /me`, `POST /switch-tenant` |
+| `/api/v1/platform` | Super admin | tenants, plans, subscriptions, audit |
+| `/api/v1/tenant` | Owner/managers (active tenant from session) | `GET/PATCH /profile`, `/branding`, `/branches`, `/members` |
+| `/api/v1/branches/:branchId/...` | Branch operations | `/tables`, `/menu`, `/orders`, `/kitchen`, `/bills` |
+| `/api/v1/guest` | Customers (QR/guest token) | `GET /qr/:token`, `GET /menu`, `POST /orders`, `POST /assistance` |
+| `/api/v1/webhooks/:provider` | Payment/SMS providers | signature-verified, idempotent |
+| `/api/v1/realtime/...` | WebSocket upgrade to the right Durable Object after auth | |
+
+- **Response envelope**:
+  ```json
+  { "ok": true, "data": { … }, "meta": { "nextCursor": "…" } }
+  { "ok": false, "error": { "code": "TENANT_ACCESS_DENIED", "message": "…", "details": { … } } }
+  ```
+  Stable machine-readable error codes, the correct HTTP status, and no internal error text leaked to clients. Each response carries a request id for log correlation.
+- **Validation**: a Zod schema for every params/query/body. Unknown fields are rejected on write endpoints.
+- **Pagination**: cursor-based (by UUIDv7 / `created_at`), default 50, max 200.
+- **Idempotency**: `Idempotency-Key` header required on order placement, payment initiation, refunds and other financial POSTs. Stored as (scope, key, request hash) with the response cached for 24 h. The same key with a different body gets `409`.
+- **Versioning**: breaking changes go under `/api/v2`. Additive changes stay in v1.
+
+## 10. Folder structure
+
+```
+dinegrid/
+├─ apps/
+│  ├─ api/                         # Cloudflare Worker (Hono)
+│  │  ├─ src/
+│  │  │  ├─ index.ts               # entry: fetch / queue / scheduled; exports DOs & Workflows
+│  │  │  ├─ app.ts                 # Hono app composition & route mounting
+│  │  │  ├─ env.ts                 # typed bindings
+│  │  │  ├─ middleware/            # request-id, error, auth, tenant-context, rbac, rate-limit, idempotency
+│  │  │  ├─ lib/                   # ids, money, time, crypto, http responses, errors
+│  │  │  ├─ db/
+│  │  │  │  ├─ schema/             # Drizzle table definitions, one file per domain
+│  │  │  │  └─ client.ts           # TenantDb / PlatformDb accessors
+│  │  │  ├─ modules/               # one folder per domain module
+│  │  │  │  └─ <module>/
+│  │  │  │     ├─ routes.ts        # HTTP layer only
+│  │  │  │     ├─ service.ts       # business logic, no SQL
+│  │  │  │     ├─ repo.ts          # queries only, always tenant-scoped
+│  │  │  │     └─ *.test.ts
+│  │  │  ├─ realtime/              # BranchHub, DiningSessionHub Durable Objects
+│  │  │  ├─ jobs/                  # queue consumers, cron handlers, workflows
+│  │  │  └─ integrations/          # provider-independent interfaces + adapters
+│  │  │     ├─ payments/  ├─ sms/  ├─ email/  └─ whatsapp/
+│  │  ├─ migrations/               # 0001_*.sql … (applied by wrangler)
+│  │  ├─ test/                     # integration helpers, fixtures, tenant-isolation suites
+│  │  └─ wrangler.jsonc
+│  ├─ console/                     # React+Vite: super admin, owner, manager, counter, waiter, KDS, POS
+│  │  └─ src/{routes,features,components,lib}
+│  └─ guest/                       # React+Vite: customer QR menu (mobile-first, minimal bundle)
+│     └─ src/{routes,features,components,lib}
+├─ packages/
+│  └─ shared/                      # Zod schemas, enums, permission codes, money utils, API types
+├─ e2e/                            # Playwright end-to-end tests
+├─ docs/                           # architecture, checklist, decisions
+├─ package.json / pnpm-workspace.yaml / tsconfig.base.json
+└─ README.md
+```
+
+A `packages/ui` design-system package is created only when both frontends actually need the same components.
+
+## 11. Module breakdown
+
+| # | Module | Phase | Depends on |
+|---|---|---|---|
+| M1 | Platform core (project, config, errors, ids, money, response, logging) | 1 | — |
+| M2 | Database layer (D1 connection, migrations, TenantDb) | 1 | M1 |
+| M3 | Identity & auth (users, sessions, password) | 1 | M2 |
+| M4 | Tenancy (tenants, registration, tenant context, isolation) | 1 | M3 |
+| M5 | Branches | 1 | M4 |
+| M6 | Memberships & RBAC (staff invites, roles, branch scope) | 1 | M4, M5 |
+| M7 | Platform admin foundation | 1 | M4 |
+| M8 | Subscriptions & entitlements foundation | 1 | M7 |
+| M9 | Branding & media (R2 uploads) | 1 | M4 |
+| M10 | Audit log, idempotency, outbox | 1 (introduced as soon as first needed) | M2 |
+| M11 | Floors, tables, QR codes | 2 | M5 |
+| M12 | Menu catalogue (categories, items, variants, add-ons, availability) | 2 | M5, M9 |
+| M13 | Guest app, dining & guest sessions, multi-guest tables | 2 | M11, M12 |
+| M14 | Customer OTP auth | 2 | M13 |
+| M15 | Order placement & pricing engine | 2 | M12, M13 |
+| M16 | Real-time hubs (Durable Objects) | 3 | M10, M15 |
+| M17 | Counter dashboard & order verification | 3 | M15, M16 |
+| M18 | Kitchen stations & KDS | 3 | M16 |
+| M19 | Waiter dashboard & assistance requests | 3 | M16 |
+| M20 | Table status engine | 3 | M11, M15 |
+| M21–M26 | POS, billing & tax, payments, split/partial, refunds, receipts | 4 | |
+| M27–M30 | Inventory, recipes, procurement, food cost | 5 | |
+| M31–M34 | Customers/CRM, loyalty, coupons, reviews | 6 | |
+| M35–M38 | Takeaway/delivery, reservations, analytics, staff performance | 7 | |
+| M39 | Production readiness | 8 | all |
+
+## 12. Development roadmap
+
+Phase definitions follow the spec. **Phase 1** is broken into the task sequence I propose to follow. Later phases are refined into tasks when we reach them.
+
+### Phase 1 — SaaS Foundation (task sequence)
+
+| Task | Scope | Acceptance |
+|---|---|---|
+| 1.1 | Monorepo scaffold: pnpm workspaces, TS strict, lint/format, `apps/api` Hono hello + `/api/v1/health`, Vitest-in-workerd harness | `pnpm test` and `pnpm typecheck` pass in CI; health endpoint test |
+| 1.2 | Core libs: error types, response envelope, request id, UUIDv7, money/basis-point helpers, time | Unit tests incl. money rounding edge cases |
+| 1.3 | D1 binding, Drizzle setup, migration workflow, first migration (`tenants`, `users`) | Migration applies on a clean local D1 in tests; rollback strategy documented |
+| 1.4 | Password hashing + `auth_sessions` + login/logout/me | Auth tests: wrong password, revoked session, expiry, rate limit |
+| 1.5 | Restaurant registration (tenant + owner user + trial subscription in one batch) with Turnstile | Duplicate-email and duplicate-slug tests; atomicity test |
+| 1.6 | Tenant context middleware + TenantDb + isolation test suite | Cross-tenant read/write attempts return 404/403 |
+| 1.7 | Branches CRUD | Scoped tests; plan-limit hook stubbed to *pending* (clearly marked) until 1.10 |
+| 1.8 | Memberships, staff invitation, roles, branch scope, `authorize()` | Role-matrix tests for each role |
+| 1.9 | Platform admin foundation: list/approve/suspend tenants, audit log | Non-admin access denied; suspended tenant blocked |
+| 1.10 | Subscription plans, subscriptions, entitlements checks, trial/grace states (lifecycle automation via Workflows comes later) | Limit enforcement tests; expired-subscription tests |
+| 1.11 | Restaurant profile & branding (R2 uploads, validation) | File type/size validation; tenant-scoped keys |
+| 1.12 | Console app scaffold + login + registration + branches + staff + branding screens wired to the real API | Playwright: register → login → create branch → invite staff |
+
+### Later phases (summary)
+
+- **Phase 2**: tables/floors/QR → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.
+- **Phase 3**: Durable Object hubs and outbox delivery → counter verification → stations and KDS routing → waiter dashboard and assistance → table status engine.
+- **Phase 4**: POS orders → bill engine (tax, discounts, service charge, rounding) → invoices with GST numbering → payment abstraction → cash → gateway/UPI → split/partial → refunds → receipts (PDF/WhatsApp/email).
+- **Phase 5**: inventory items/units → stock ledger → recipes → idempotent deductions → suppliers/POs → transfers → wastage → food cost.
+- **Phase 6**: CRM → loyalty ledger → tiers/rewards → coupons → segmentation → reviews and feedback.
+- **Phase 7**: takeaway/delivery → reservations → analytics aggregates → profitability → staff performance.
+- **Phase 8**: security audit, isolation and payment test campaigns, load tests, backup/restore drills, monitoring, documentation.
+
+Every phase ends with its acceptance tests passing and the checklist updated. The next phase starts only on your instruction.
+
+## 13. Third-party integrations
+
+All integrations sit behind interfaces in `apps/api/src/integrations/*`, with a `fake` adapter used **only in tests**. No integration is assumed live until its credentials are configured and verified.
+
+| Area | Candidates (to evaluate at the time) | Lead-time / compliance notes |
+|---|---|---|
+| Payments / UPI | Razorpay, Cashfree (both offer UPI, signed webhooks, refunds) | Merchant KYC takes time. **Open decision (Phase 4):** I recommend that each restaurant connects **its own** gateway account, so DineGrid never holds restaurant funds and stays out of RBI payment-aggregator obligations. DineGrid's own subscription billing uses DineGrid's own account. |
+| SMS / OTP | MSG91, Gupshup, Twilio Verify, others | Indian commercial SMS requires **TRAI DLT registration** of the sender entity, header and templates. Start this early; it can take days to weeks. |
+| WhatsApp | Meta WhatsApp Cloud API directly, or a BSP | Business verification and template approval required. |
+| Email | A transactional provider (e.g. Postmark, Resend, Amazon SES), or Cloudflare's own email sending if it fits at the time | Domain SPF/DKIM/DMARC setup. |
+| PDF | `pdf-lib` in the Worker, or Cloudflare Browser Rendering for HTML→PDF | Measure Worker CPU time. Generate in a queue consumer, not inline. |
+| Card terminals | Gateway-provided POS terminals (Phase 4+) | Initially, card payments are recorded manually with a terminal reference. |
+| Bot protection | Cloudflare Turnstile | Site key (public) + secret key (Worker secret). |
+
+## 14. Cloudflare resources & configuration
+
+| Resource | Binding | Environments |
+|---|---|---|
+| Worker | `dinegrid-api` (serves API + static assets) | local, staging, production |
+| D1 | `DB` | `dinegrid-staging`, `dinegrid-prod` (local = Miniflare) |
+| R2 | `MEDIA` | `dinegrid-media-staging`, `dinegrid-media-prod` |
+| KV | `CACHE` | per environment |
+| Durable Objects | `BRANCH_HUB`, `DINING_SESSION_HUB` | per environment (introduced Phase 3) |
+| Queues | `OUTBOX_QUEUE`, `NOTIFY_QUEUE` (+ DLQs) | introduced when first needed |
+| Workflows | `SUBSCRIPTION_LIFECYCLE` | introduced with subscription automation |
+| Rate limiting | `RL_AUTH`, `RL_PUBLIC` | per environment |
+| Secrets | `TURNSTILE_SECRET`, provider keys (later) | via `wrangler secret put`; never in code or frontend |
+| Vars | `APP_ENV`, `APP_BASE_URL`, `TURNSTILE_SITE_KEY` (public) | per environment |
+
+**What you need to provide (before deployment, not before local development):**
+
+1. A Cloudflare account on the **Workers Paid** plan.
+2. A domain on Cloudflare (e.g. `app.<domain>` for the console, `menu.<domain>` for QR links, which must stay stable because they are printed).
+3. A scoped API token for CI deploys.
+4. A Turnstile site/secret pair (needed for Task 1.5; tests use Cloudflare's documented test keys).
+
+Everything in Phase 1 can be built and tested **locally** without these.
+
+## 15. Testing strategy
+
+| Level | Tooling | Scope |
+|---|---|---|
+| Unit | Vitest | Pure functions: money, tax, pricing, permissions, validators |
+| Integration / API | Vitest inside `workerd` with local D1, migrations applied per test file | Route → service → repo → D1. Auth, RBAC, validation errors |
+| Tenant isolation | Dedicated suite, extended by every module | Two seeded tenants; every endpoint exercised cross-tenant and cross-branch, expecting denial |
+| Concurrency / idempotency | Integration tests issuing parallel/duplicate requests | Duplicate orders, duplicate webhooks, version conflicts |
+| Migrations | Apply all migrations to an empty DB in CI; schema snapshot test | Catches drift between Drizzle schema and SQL |
+| Frontend | Vitest + Testing Library | Components with logic (cart, forms) |
+| End-to-end | Playwright against `wrangler dev` | Critical journeys per phase (register, QR order, two guests one table, pay) |
+| Performance | Scripted load tests (Phase 3+, formal in Phase 8) | Order placement & payment throughput on D1 — no capacity claims before this |
+
+**CI** (GitHub Actions): install, typecheck, lint, unit + integration, migration check, and E2E on main. A feature is "done" only when backend, DB, frontend (where applicable) and tests are all in place.
+
+## 16. Technical risks & limitations
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| **D1 single-writer throughput** | Busy multi-branch tenants on one shared DB could contend on writes at peak | Minimal-statement batches on hot paths, no chatty writes (client-side carts), benchmarks in Phase 3, TenantDb seam for moving large tenants to their own DB |
+| **D1 10 GB cap** | Shared DB fills over time (orders, audit logs) | Lean rows, archive old audit/outbox rows to R2, monitor size, sharding path above |
+| **No interactive transactions** | Complex multi-step logic can't hold locks | Single-batch writes, conditional updates with `version`, sequences via `INSERT … SELECT` |
+| **Tenant isolation bug** | Severe data leak | Session-derived tenant, repo-layer scoping, lint guard, mandatory isolation tests per module |
+| **DO ↔ D1 consistency** | Screens show stale state | D1 is truth; outbox; versioned events; resync on reconnect |
+| **Restaurant internet outages** | POS/KDS unusable during outage | Online-first in early phases; **offline POS mode is a separate decision** for Phase 4 (needs local queueing and conflict rules) |
+| **Thermal printing from the browser** | Raw ESC/POS printing isn't possible from a plain web page | Phase 4: browser print with receipt CSS first; evaluate a local print-bridge or printer-cloud option later |
+| **Worker CPU limits** | Password hashing, PDF generation are CPU-heavy | Native WebCrypto; PDFs in queue consumers; measure |
+| **KDS audio autoplay** | Browsers block sound until user interaction | KDS "start shift" interaction unlocks audio |
+| **SMS DLT / WhatsApp approval / gateway KYC lead times** | Integrations blocked on paperwork | Start registrations before Phase 2/4; provider-independent interfaces with test adapters |
+| **Payment funds-flow regulation** | Holding merchants' money can trigger RBI PA obligations | Tenant-owned gateway accounts (decision needed in Phase 4) |
+| **GST rules vary and change** | Wrong tax on invoices | Tax rates are tenant/branch configuration, not hardcoded; invoices snapshot rates; DineGrid does not give tax advice |
+| **Scope size** | The roadmap is large | Strict phase gates, task-level acceptance criteria, checklist |
+
+---
+
+### Assumptions made in Phase 0 (all listed in `decisions.md`)
+
+1. Tenant = one restaurant business. Multi-brand groups use multiple tenants for now.
+2. GSTIN and invoice series are per branch.
+3. Guest carts live on the device. Orders are re-priced on the server.
+4. One console app for all staff roles plus a separate lightweight guest app.
+5. Online-first POS. Offline mode is a Phase 4 decision.
+6. Restaurants use their own payment gateway accounts (to be confirmed in Phase 4).
+7. Default currency INR and timezone Asia/Kolkata, stored per tenant so other values are possible.
