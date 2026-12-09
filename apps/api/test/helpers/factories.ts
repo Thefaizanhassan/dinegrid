@@ -6,7 +6,8 @@ import { newId } from '../../src/lib/id';
  * file (which share one D1) never collide. Pass overrides for the fields a test cares about.
  */
 
-const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
+// Safely in the past, so rows the app later updates (with the real or a test clock) stay valid.
+const NOW = Date.UTC(2026, 0, 1);
 let counter = 0;
 const unique = () => `${Date.now().toString(36)}${(counter++).toString(36)}`;
 

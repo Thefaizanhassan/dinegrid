@@ -34,6 +34,12 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-027 | 2026-12-09 | D1 binding has no `database_id` until the first deployment task; local dev and tests need no Cloudflare account | Accepted |
 | D-028 | 2026-12-09 | Use the stable Drizzle line (drizzle-orm 0.45, drizzle-kit 0.31); revisit when 1.0 is released as stable | Accepted |
 | D-029 | 2026-12-09 | Migrations are forward-only; schema changes follow expand → contract; D1 Time Travel is the disaster fallback (`docs/database.md`) | Accepted |
+| D-030 | 2026-12-09 | PBKDF2-SHA256, 100,000 iterations, 16-byte salt, stored as `pbkdf2_sha256$iter$salt$hash`; hashes with fewer iterations are upgraded at the next successful login | Accepted (deployed limit to verify) |
+| D-031 | 2026-12-09 | Sessions: 256-bit random token in `__Host-dg_session` (HttpOnly, Secure, SameSite=Lax); only its SHA-256 is stored; 24 h idle (sliding, refreshed at most every 10 min) and 30 d absolute lifetime; password change revokes all other sessions | Accepted |
+| D-032 | 2026-12-09 | CSRF: SameSite=Lax cookie + Origin / Sec-Fetch-Site check on unsafe methods + JSON-only bodies; no CSRF token | Accepted |
+| D-033 | 2026-12-09 | Rate limiting uses fixed-window counters in D1 (one atomic upsert per hit) instead of KV (not atomic) or Durable Objects (more moving parts for now) | Accepted |
+| D-034 | 2026-12-09 | Login throttling: 30 attempts per IP per 15 min, and 5 failed attempts per account per 15 min; one uniform 401 message; a disabled account is revealed only after the correct password | Accepted |
+| D-035 | 2026-12-09 | Passwords: 10–128 characters, no composition rules (NIST SP 800-63B style) | Accepted |
 
 ## Rationale notes
 
@@ -48,3 +54,9 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 **D-016 — funds flow.** If DineGrid collected payments on behalf of restaurants, it could fall under RBI payment-aggregator rules. Tenant-owned gateway accounts avoid that. The owner must confirm.
 
 **D-022 — rounding.** Half away from zero (commercial rounding) is what customers and accountants expect on Indian bills, and it keeps a refund the exact mirror of its charge. If a tax rule ever needs a different mode (e.g. always round tax up), it is added as an explicit option, not by changing the default.
+
+**D-030 — iteration count.** OWASP currently recommends 600,000 PBKDF2-SHA256 iterations. 100,000 is the highest value known to work in the deployed Workers runtime, which caps WebCrypto PBKDF2 iterations; the local `workerd` does not enforce that cap, so it is not tested here. The count is stored in every hash, so it can be raised later without a migration: users are rehashed at their next login. Must be verified on the first real deployment.
+
+**D-033 — rate limits in D1.** Each throttled request costs one D1 write. That is acceptable for login, registration and invitations (low volume). High-volume paths (guest ordering in Phase 3) will use Cloudflare's rate-limiting binding or a Durable Object instead.
+
+**D-034 — account lockout trade-off.** A per-account failure limit stops password guessing across many IPs, but lets an attacker lock a known user out for 15 minutes. The window is short and releases itself; a successful login resets the counter. The account key is a hash of the email, so the table never holds raw emails.

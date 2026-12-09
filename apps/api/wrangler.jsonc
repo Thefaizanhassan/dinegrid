@@ -7,6 +7,9 @@
   "observability": { "enabled": true },
   "vars": {
     "APP_ENV": "local",
+    // Extra origins allowed to make state-changing requests (comma-separated), e.g. the
+    // Vite dev server. The Worker's own origin is always allowed.
+    "ALLOWED_ORIGINS": "http://localhost:5173",
   },
   "d1_databases": [
     {

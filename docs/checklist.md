@@ -28,7 +28,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.1 Monorepo scaffold, Hono health endpoint, test harness
 - [x] 1.2 Core libs (errors, envelope, request id, UUIDv7, money, time)
 - [x] 1.3 D1 + Drizzle + migration workflow; first migration
-- [ ] 1.4 Password hashing, sessions, login/logout/me
+- [x] 1.4 Password hashing, sessions, login/logout/me, change password, rate limiting, CSRF
 - [ ] 1.5 Restaurant registration (+ Turnstile)
 - [ ] 1.6 Tenant context middleware, TenantDb, isolation suite
 - [ ] 1.7 Branches CRUD
@@ -55,6 +55,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | File | Creates | Task |
 |---|---|---|
 | `apps/api/migrations/0000_init.sql` | `tenants` (unique slug, CHECKs on slug/status/currency/name/timestamps), `users` (unique lower-case email, CHECKs on email/phone/name/role/status/timestamps) | 1.3 |
+| `apps/api/migrations/0001_auth_sessions.sql` | `auth_sessions` (unique token hash, FK user cascade / active tenant set null, idle ≤ absolute CHECK), `rate_limits` (fixed-window counters) | 1.4 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -63,7 +64,13 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 |---|---|---|---|
 | GET | `/api/v1/health` | Public | 1.1 |
 | GET | `/api/v1/health/ready` (D1 reachable → 200, else 503) | Public | 1.3 |
+| POST | `/api/v1/auth/login` (sets `__Host-dg_session` cookie) | Public, rate-limited | 1.4 |
+| POST | `/api/v1/auth/logout` (revokes the session, clears the cookie) | Session | 1.4 |
+| GET | `/api/v1/auth/me` (user + session expiry, `no-store`) | Session | 1.4 |
+| POST | `/api/v1/auth/change-password` (revokes the user's other sessions) | Session | 1.4 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
+
+State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
 
 Every response carries a server-generated `X-Request-Id`; error bodies repeat it as `error.requestId` (1.2).
 
@@ -93,6 +100,16 @@ _None yet._
 | `constraintViolation()`, `isUniqueViolation()` | `apps/api/src/db/errors.ts` | 1.3 |
 | Test factories `tenantRow`, `userRow`; migration setup `test/apply-migrations.ts` | `apps/api/test/` | 1.3 |
 | Schema drift check | `apps/api/scripts/check-migrations.mjs` (`pnpm db:check`) | 1.3 |
+| Zod schemas `emailSchema`, `newPasswordSchema`, `loginSchema`, `changePasswordSchema`, `displayNameSchema`, `phoneE164Schema`; `SessionUser` | `packages/shared/src/auth.ts` | 1.4 |
+| `randomToken`, `sha256Hex`, `timingSafeEqual`, base64url | `apps/api/src/lib/crypto.ts` | 1.4 |
+| `readJson()` / `parseWith()` (JSON-only, size limit, 422 field issues) | `apps/api/src/lib/validation.ts` | 1.4 |
+| Rate limiter `hit` / `peek` / `reset` / `enforce` (atomic D1 upsert) | `apps/api/src/lib/rate-limit.ts` | 1.4 |
+| `csrfMiddleware` (Origin / Sec-Fetch-Site check) | `apps/api/src/middleware/csrf.ts` | 1.4 |
+| `sessionMiddleware`, `requireAuth`, `authRequired`, `superAdminRequired` | `apps/api/src/middleware/auth.ts` | 1.4 |
+| `hashPassword`, `verifyPassword` (rehash flag), `verifyAgainstDummy` | `apps/api/src/modules/auth/password.ts` | 1.4 |
+| `createSession`, `resolveSession` (idle sliding + absolute expiry) | `apps/api/src/modules/auth/sessions.ts` | 1.4 |
+| `login`, `logout`, `changePassword` services; auth repository; cookie helpers; routes | `apps/api/src/modules/auth/` | 1.4 |
+| Test helpers `testClient` (cookie jar, per-test IP), `createUser` | `apps/api/test/helpers/` | 1.4 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -109,13 +126,21 @@ _None yet._
 | `apps/api/src/db/schema/platform.test.ts` | 36 (round-trips, unique, every CHECK, slug parity with `isValidSlug`, batch atomicity) | workerd | 1.3 |
 | `apps/api/src/db/errors.test.ts` | 9 | workerd | 1.3 |
 | `health.test.ts` readiness | +2 (ready 200, D1 failure 503 without leaking) | workerd | 1.3 |
-| **Total** | **129** (43 shared, 86 api) | | |
+| `packages/shared/src/auth.test.ts` | 15 (email normalisation, password length bounds, login/change-password schemas, E.164) | Node | 1.4 |
+| `apps/api/src/lib/crypto.test.ts` | 5 | workerd | 1.4 |
+| `apps/api/src/lib/validation.test.ts` | 5 (content type, size limit, nested 422 field paths, non-object body) | workerd | 1.4 |
+| `apps/api/src/lib/rate-limit.test.ts` | 5 (window counting, reset, window rollover, concurrency) | workerd | 1.4 |
+| `apps/api/src/middleware/csrf.test.ts` | 6 | workerd | 1.4 |
+| `apps/api/src/modules/auth/password.test.ts` | 12 (format, wrong passwords, rehash on old iterations, malformed hashes, dummy) | workerd | 1.4 |
+| `apps/api/src/modules/auth/auth.test.ts` | 18 (login, uniform 401, disabled user, lockout and release, per-IP limit, rehash, cookie flags, forged token, logout, idle and absolute expiry, change password) | workerd | 1.4 |
+| **Total** | **195** (58 shared, 137 api) | | |
 
 ### External integrations
 | Integration | Status |
 |---|---|
 | Cloudflare account (Workers Paid) | Not configured |
 | Turnstile | Not configured |
+| Workers PBKDF2 iteration cap | Not verified on a deployed Worker (see D-030) |
 | Payment gateway | Not selected |
 | SMS / OTP (DLT registration) | Not selected |
 | WhatsApp | Not selected |

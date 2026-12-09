@@ -20,7 +20,8 @@ describe('migrations', () => {
     const { results } = await env.DB.prepare('SELECT name FROM d1_migrations ORDER BY id').all<{
       name: string;
     }>();
-    expect(results.map((r) => r.name)).toEqual(['0000_init.sql']);
+    expect(results.map((r) => r.name)).toEqual(env.TEST_MIGRATIONS.map((m) => m.name));
+    expect(results[0]?.name).toBe('0000_init.sql');
   });
 
   it('create the tenants table', async () => {
@@ -54,7 +55,9 @@ describe('migrations', () => {
     const { results } = await env.DB.prepare(
       `SELECT name FROM sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
     ).all<{ name: string }>();
-    expect(results.map((r) => r.name)).toEqual(['tenants_slug_unique', 'users_email_unique']);
+    expect(results.map((r) => r.name)).toEqual(
+      expect.arrayContaining(['tenants_slug_unique', 'users_email_unique']),
+    );
   });
 
   it('run with foreign key enforcement on', async () => {

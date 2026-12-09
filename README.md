@@ -39,6 +39,8 @@ pnpm --filter @dinegrid/api db:migrate:local
 
 The API then answers at <http://localhost:8787/api/v1/health> (and `/api/v1/health/ready` checks the database). No Cloudflare account is needed for local development.
 
+API endpoints are listed in the [checklist](docs/checklist.md#api-endpoints).
+
 ## Checks
 
 ```bash

@@ -1,19 +1,43 @@
 import { Hono } from 'hono';
+import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from './env';
+import { systemClock, type Clock } from './lib/time';
+import { sessionMiddleware } from './middleware/auth';
+import { csrfMiddleware } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestIdMiddleware } from './middleware/request-id';
+import { authRoutes } from './modules/auth/routes';
 import { healthRoutes } from './modules/health/routes';
+
+export type AppOptions = {
+  /** Source of "now". Tests pass a manual clock to exercise expiry. */
+  clock?: Clock;
+};
 
 /**
  * Builds the HTTP application: global middleware, then route modules under /api/v1,
  * then the shared 404 and error handlers (all responses use the API envelope).
+ *
+ * Middleware order matters: request id first (so every log and error carries it), then
+ * the clock, the CSRF guard (before any state is read or changed) and the session.
  */
-export function createApp() {
+export function createApp(options: AppOptions = {}) {
+  const clock = options.clock ?? systemClock;
   const app = new Hono<AppEnv>();
 
   app.use('*', requestIdMiddleware);
+  app.use(
+    '*',
+    createMiddleware<AppEnv>(async (c, next) => {
+      c.set('clock', clock);
+      await next();
+    }),
+  );
+  app.use('/api/*', csrfMiddleware);
+  app.use('/api/*', sessionMiddleware);
 
   app.route('/api/v1/health', healthRoutes);
+  app.route('/api/v1/auth', authRoutes);
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);

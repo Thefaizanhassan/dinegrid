@@ -1,0 +1,61 @@
+import { env } from 'cloudflare:workers';
+import { createApp } from '../../src/app';
+import type { Clock } from '../../src/lib/time';
+
+/**
+ * A small client for route tests: JSON bodies, a cookie jar for the session cookie, and a
+ * fixed client IP (each test can use its own IP so rate limits do not leak between tests).
+ */
+export function testClient(options: { clock?: Clock; ip?: string } = {}) {
+  const app = createApp(options.clock ? { clock: options.clock } : {});
+  let cookie: string | undefined;
+  const ip =
+    options.ip ?? `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+
+  async function request(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) {
+    const init: RequestInit = {
+      method,
+      headers: {
+        'cf-connecting-ip': ip,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(cookie ? { cookie } : {}),
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    };
+    const res = await app.request(`http://dinegrid.test${path}`, init, env);
+    const setCookie = res.headers.get('set-cookie');
+    if (setCookie) {
+      const [pair] = setCookie.split(';');
+      const value = pair?.split('=').slice(1).join('=');
+      cookie = value ? pair : undefined;
+    }
+    const text = await res.text();
+    const json = text ? (JSON.parse(text) as Record<string, any>) : undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+    return { res, status: res.status, body: json, setCookie };
+  }
+
+  return {
+    request,
+    get: (path: string, headers?: Record<string, string>) =>
+      request('GET', path, undefined, headers),
+    post: (path: string, body?: unknown, headers?: Record<string, string>) =>
+      request('POST', path, body, headers),
+    patch: (path: string, body?: unknown) => request('PATCH', path, body),
+    put: (path: string, body?: unknown) => request('PUT', path, body),
+    delete: (path: string) => request('DELETE', path),
+    get cookie() {
+      return cookie;
+    },
+    set cookie(value: string | undefined) {
+      cookie = value;
+    },
+  };
+}
+
+export type TestClient = ReturnType<typeof testClient>;
