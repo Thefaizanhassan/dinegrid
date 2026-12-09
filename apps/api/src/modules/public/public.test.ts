@@ -142,3 +142,129 @@ describe('public table look-up', () => {
     expect((await testClient({ ip: '10.9.8.8' }).get(`${P}/${token}`)).status).toBe(200);
   });
 });
+
+describe('public menu of a table', () => {
+  const M = `${T}/menu`;
+
+  /** Two items in one category, one with an add-on group; returns their ids. */
+  async function addMenu(client: TestClient) {
+    const category = await client.post(`${M}/categories`, { name: 'Starters' });
+    const categoryId = category.body?.data.category.id as string;
+    const group = await client.post(`${M}/addon-groups`, {
+      name: 'Dips',
+      minSelect: 0,
+      maxSelect: 1,
+      options: [{ name: 'Mint chutney', priceMinor: 0, foodType: 'veg' }],
+    });
+    const groupId = group.body?.data.addonGroup.id as string;
+    const paneer = await client.post(`${M}/items`, {
+      categoryId,
+      name: 'Paneer Tikka',
+      foodType: 'veg',
+      variants: [
+        { name: 'Half', priceMinor: 18000 },
+        { name: 'Full', priceMinor: 32000 },
+      ],
+      addonGroupIds: [groupId],
+    });
+    const wings = await client.post(`${M}/items`, {
+      categoryId,
+      name: 'Chicken Wings',
+      foodType: 'non_veg',
+      variants: [{ name: 'Regular', priceMinor: 26000 }],
+    });
+    expect(paneer.status).toBe(201);
+    expect(wings.status).toBe(201);
+    return {
+      categoryId,
+      groupId,
+      paneerId: paneer.body?.data.item.id as string,
+      wingsId: wings.body?.data.item.id as string,
+    };
+  }
+
+  it("returns the outlet's menu for a working QR code, without sign-in", async () => {
+    const { client, tenant, branchId, token } = await restaurantWithTable();
+    const { categoryId, groupId, paneerId, wingsId } = await addMenu(client);
+    const res = await testClient().get(`${P}/${token}/menu`);
+    expect(res.status).toBe(200);
+    expect(res.res.headers.get('cache-control')).toBe('no-store');
+    const menu = res.body?.data.menu;
+    expect(menu.branchId).toBe(branchId);
+    expect(menu.categories).toHaveLength(1);
+    expect(menu.categories[0]).toMatchObject({ id: categoryId, name: 'Starters' });
+    const [paneer, wings] = menu.categories[0].items;
+    expect(paneer).toMatchObject({
+      id: paneerId,
+      name: 'Paneer Tikka',
+      foodType: 'veg',
+      taxRateBps: 500,
+      imageUrl: null,
+      availability: 'available',
+      variants: [
+        { name: 'Half', priceMinor: 18000 },
+        { name: 'Full', priceMinor: 32000 },
+      ],
+      addonGroups: [{ id: groupId, name: 'Dips', minSelect: 0, maxSelect: 1 }],
+    });
+    expect(wings).toMatchObject({ id: wingsId, foodType: 'non_veg' });
+    expect(JSON.stringify(res.body)).not.toContain(tenant.id);
+  });
+
+  it('shows sold-out items as sold out and leaves out items the outlet does not sell', async () => {
+    const { client, branchId, token } = await restaurantWithTable();
+    const { paneerId, wingsId } = await addMenu(client);
+    const at = (itemId: string) => `${T}/branches/${branchId}/menu/items/${itemId}/availability`;
+    expect((await client.put(at(paneerId), { availability: 'sold_out' })).status).toBe(200);
+    expect((await client.put(at(wingsId), { availability: 'hidden' })).status).toBe(200);
+    const res = await testClient().get(`${P}/${token}/menu`);
+    const items = res.body?.data.menu.categories[0].items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: paneerId, availability: 'sold_out' });
+
+    // Archived entries disappear at once.
+    await client.post(`${M}/items/${paneerId}/archive`);
+    const after = await testClient().get(`${P}/${token}/menu`);
+    expect(after.body?.data.menu.categories).toEqual([]);
+  });
+
+  it("never shows another restaurant's menu", async () => {
+    const mine = await restaurantWithTable();
+    const other = await restaurantWithTable();
+    await addMenu(other.client);
+    const res = await testClient().get(`${P}/${mine.token}/menu`);
+    expect(res.status).toBe(200);
+    expect(res.body?.data.menu.categories).toEqual([]);
+  });
+
+  it('is 404 for a regenerated code, an archived table or a suspended restaurant', async () => {
+    const { client, tenant, tableId, token } = await restaurantWithTable();
+    await addMenu(client);
+    const guest = testClient();
+    await client.post(`${T}/tables/${tableId}/archive`);
+    expect((await guest.get(`${P}/${token}/menu`)).status).toBe(404);
+    await client.post(`${T}/tables/${tableId}/restore`);
+    expect((await guest.get(`${P}/${token}/menu`)).status).toBe(200);
+
+    await db.update(tenants).set({ status: 'suspended' }).where(eq(tenants.id, tenant.id));
+    expect((await guest.get(`${P}/${token}/menu`)).status).toBe(404);
+    await db.update(tenants).set({ status: 'active' }).where(eq(tenants.id, tenant.id));
+
+    const res = await client.post(`${T}/tables/${tableId}/qr/regenerate`);
+    expect((await guest.get(`${P}/${token}/menu`)).status).toBe(404);
+    const fresh = res.body?.data.table.qr.token as string;
+    expect((await guest.get(`${P}/${fresh}/menu`)).status).toBe(200);
+    expect((await guest.get(`${P}/${'A'.repeat(32)}/menu`)).status).toBe(404);
+  });
+
+  it('counts toward the same per-IP allowance as the table look-up', async () => {
+    const { token } = await restaurantWithTable();
+    const ip = '10.9.8.9';
+    await db.insert(rateLimits).values({
+      key: `qr-lookup:ip:${ip}`,
+      count: QR_LOOKUP_IP_RULE.limit,
+      windowStart: Math.floor(Date.now() / QR_LOOKUP_IP_RULE.windowMs) * QR_LOOKUP_IP_RULE.windowMs,
+    });
+    expect((await testClient({ ip }).get(`${P}/${token}/menu`)).status).toBe(429);
+  });
+});

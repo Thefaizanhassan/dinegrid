@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestIdMiddleware } from './middleware/request-id';
 import { authRoutes } from './modules/auth/routes';
 import { branchRoutes } from './modules/branches/routes';
+import { guestAppRoutes } from './modules/guest/routes';
 import { healthRoutes } from './modules/health/routes';
 import { invitationRoutes } from './modules/invitations/routes';
 import { memberRoutes } from './modules/members/routes';
@@ -64,6 +65,8 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/plans', planRoutes);
   app.route('/api/v1/media', mediaRoutes);
   app.route('/api/v1/public', publicRoutes);
+  // A table's QR address: the guest app's page (wrangler.jsonc runs the Worker first for /t/*).
+  app.route('/t', guestAppRoutes);
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);

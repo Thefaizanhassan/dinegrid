@@ -1,11 +1,12 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { devices, expect, test, type Browser, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 /**
  * One restaurant's first day, through the real UI and API:
  * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
- * → branding with a logo → the menu, add-ons and outlet availability → sign out and in → suspension and reactivation.
+ * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
+ * menu on a phone → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -228,6 +229,7 @@ test('a guest scanning the QR code sees the restaurant and the table', async ({ 
   await expect(guest.getByText('Indiranagar')).toBeVisible();
   await expect(guest.getByText('Table T1')).toBeVisible();
   await expect(guest.getByText('Ground floor')).toBeVisible();
+  await expect(guest.getByText('The menu is not available yet.')).toBeVisible();
   await guest.goto(`/t/${'A'.repeat(32)}`);
   await expect(guest.getByRole('heading', { name: 'This QR code is not active' })).toBeVisible();
   await guest.context().close();
@@ -338,6 +340,13 @@ test('the owner builds the menu with add-ons, a photo and outlet availability', 
   await expect(row.getByRole('cell', { name: 'Half ₹190.00 · Full ₹320.00' })).toBeVisible();
   await expect(row.getByRole('cell', { name: 'Dips' })).toBeVisible();
 
+  await owner.getByRole('link', { name: 'Add item' }).click();
+  await owner.getByLabel('Item name').fill('Chicken Wings');
+  await owner.getByLabel('Food type').selectOption('non_veg');
+  await owner.getByLabel('Variant 1 price (₹)').fill('260');
+  await owner.getByRole('button', { name: 'Add item' }).click();
+  await expect(owner.getByText('Chicken Wings added. You can add a photo now.')).toBeVisible();
+
   await nav.getByRole('link', { name: 'Menu availability' }).click();
   await owner.getByLabel('Availability of Paneer Tikka').selectOption('sold_out');
   await expect(owner.getByText('Paneer Tikka: sold out at Indiranagar.')).toBeVisible();
@@ -352,6 +361,52 @@ test('the owner builds the menu with add-ons, a photo and outlet availability', 
   await expect(waiter.getByRole('link', { name: 'Add item' })).toHaveCount(0);
   await expect(waiter.getByRole('link', { name: 'Edit Paneer Tikka' })).toHaveCount(0);
   await expect(waiterNav.getByRole('link', { name: 'Menu availability' })).toHaveCount(0);
+});
+
+test('a guest browses the outlet menu on a phone', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const guest = await context.newPage();
+  await guest.goto(qrPath);
+  await expect(guest.getByRole('heading', { name: RESTAURANT })).toBeVisible();
+  await expect(guest.getByText('Table T1')).toBeVisible();
+  const starters = guest.getByRole('region', { name: 'Starters' });
+  const paneer = starters.getByRole('button', { name: /Paneer Tikka/ });
+  const wings = starters.getByRole('button', { name: /Chicken Wings/ });
+  await expect(paneer).toContainText('Half ₹190 · Full ₹320');
+  await expect(paneer).toContainText('Sold out');
+  await expect(wings).toContainText('₹260');
+
+  await guest.getByLabel('Veg only').check();
+  await expect(wings).toHaveCount(0);
+  await guest.getByLabel('Veg only').uncheck();
+  await guest.getByLabel('Search the menu').fill('wings');
+  await expect(paneer).toHaveCount(0);
+  await expect(wings).toBeVisible();
+  await guest.getByLabel('Search the menu').fill('biryani');
+  await guest.getByRole('button', { name: 'Show the whole menu' }).click();
+  await expect(paneer).toBeVisible();
+
+  await paneer.click();
+  const sheet = guest.getByRole('dialog', { name: /Paneer Tikka/ });
+  await expect(sheet.getByText('Sold out right now')).toBeVisible();
+  await expect(sheet.getByText('Optional, up to 2')).toBeVisible();
+  await expect(sheet.getByRole('listitem').filter({ hasText: 'Cheese dip' })).toContainText('+₹30');
+  const photo = sheet.getByRole('img', { name: 'Photo of Paneer Tikka' });
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(240);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Back in stock: the guest sees it on the next visit, with no sign-in anywhere.
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Menu availability' })
+    .click();
+  await owner.getByLabel('Availability of Paneer Tikka').selectOption('available');
+  await expect(owner.getByText('Paneer Tikka: available at Indiranagar.')).toBeVisible();
+  await guest.reload();
+  await expect(paneer).toBeVisible();
+  await expect(paneer).not.toContainText('Sold out');
+  await context.close();
 });
 
 test('the activity log records what happened', async () => {
@@ -376,7 +431,7 @@ test('the activity log records what happened', async () => {
     'menu.item_updated',
     'menu.item_availability_set',
   ]) {
-    await expect(owner.getByRole('cell', { name: action, exact: true })).toBeVisible();
+    await expect(owner.getByRole('cell', { name: action, exact: true }).first()).toBeVisible();
   }
 });
 

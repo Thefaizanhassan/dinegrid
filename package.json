@@ -16,10 +16,12 @@
     "db:check": "pnpm --filter @dinegrid/api db:check",
     "dev": "pnpm --filter @dinegrid/api dev",
     "dev:console": "pnpm --filter @dinegrid/console dev",
+    "dev:guest": "pnpm --filter @dinegrid/guest dev",
+    "build": "pnpm --filter @dinegrid/console build && pnpm --filter @dinegrid/guest build",
     "db:migrate:local": "pnpm --filter @dinegrid/api db:migrate:local",
     "e2e": "pnpm --filter @dinegrid/console e2e",
-    "deploy:staging": "pnpm --filter @dinegrid/console build:staging && pnpm --filter @dinegrid/api exec wrangler deploy --env staging",
-    "deploy:production": "pnpm --filter @dinegrid/console build:production && pnpm --filter @dinegrid/api exec wrangler deploy --env production"
+    "deploy:staging": "pnpm --filter @dinegrid/console build:staging && pnpm --filter @dinegrid/guest build && pnpm --filter @dinegrid/api exec wrangler deploy --env staging",
+    "deploy:production": "pnpm --filter @dinegrid/console build:production && pnpm --filter @dinegrid/guest build && pnpm --filter @dinegrid/api exec wrangler deploy --env production"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

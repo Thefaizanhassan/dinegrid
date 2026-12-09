@@ -26,7 +26,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 **Tables, QR codes and waiters (Phase 2)**
 - Floors and tables per outlet, each table with its own QR code; regenerate a code if a sticker is copied or damaged
 - A printable sheet of QR cards (all tables or one), printed from the browser
-- Scanning a code opens a page with the restaurant's branding, the outlet and the table (the menu and phone ordering come later in Phase 2)
+- Scanning a code opens the guest app on the phone (see Menu below)
 - Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
 **Menu (Phase 2)**
@@ -34,7 +34,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Item photos, stored in R2 and counted toward the plan's storage
 - Console screens to manage it all: the Menu page (categories and items), an item editor with prices per size, add-ons and photo, an Add-on groups page, and a Menu availability page per outlet
 - Each outlet can mark an item sold out, or not sold there; branch managers do this for their own outlets
-- Guests do not see the menu yet: the guest menu and ordering come in Tasks 2.6–2.9
+- **Guest app:** scanning a table's QR code opens a small, phone-first page in the restaurant's colours with its logo and banner, the table, and the outlet's menu as it is right now: sections, search, a "veg only" switch, sold-out dishes greyed out, and each dish's photo, prices and add-ons on tap. No sign-in or app install. Ordering from the phone comes in Tasks 2.7–2.9; until then the page says a member of staff takes the order
 - Nothing is deleted: items, variants and options are archived, so past orders keep their meaning
 
 **Built in from the start**
@@ -62,20 +62,22 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 ## How it fits together
 
 ```
- Browser (console, later guest menu)
-        │  same address: /  → console files      /api/* → API
+ Browser (console)  /  Guest's phone (guest app)
+        │  same address: /  → console files   /t/<token> → guest app   /api/* → API
         ▼
  Cloudflare Worker "dinegrid-api" (Hono)
    ├─ middleware: request id, errors, CSRF, session, tenant context, permissions
    ├─ modules: auth, registration, tenancy, branches, members, invitations,
    │           platform, plans, subscriptions, profile, media, audit, …
    ├─ D1 (DB)     – all data, accessed through a tenant-scoped layer
-   └─ R2 (MEDIA)  – logos and banners
+   ├─ R2 (MEDIA)  – logos, banners and menu photos
+   └─ ASSETS      – built console and guest app files
 ```
 
 - **API:** Hono on Cloudflare Workers, TypeScript, Drizzle ORM, zod validation.
 - **Console:** React, React Router and Vite; plain CSS. Served by the same Worker.
-- **Shared package:** validation schemas, permissions, error codes and money helpers used by both the API and the console, so the rules are written once.
+- **Guest app:** React and Vite, no router, kept small for phones on slow networks (about 70 KB compressed). Served by the same Worker at `/t/<token>`.
+- **Shared package:** validation schemas, permissions, error codes and money helpers used by the API, the console and the guest app, so the rules are written once.
 
 ## Repository layout
 
@@ -87,8 +89,9 @@ apps/api            The Cloudflare Worker: API, database schema and migrations, 
   scripts/          create-super-admin, migration drift check, tenant-isolation guard
   wrangler.jsonc    Worker configuration: bindings, vars, staging/production environments
 apps/console        Web console for restaurants and the Super Admin (React + Vite)
-  e2e/              Playwright browser tests against the real Worker
-packages/shared     Schemas, permissions, error codes, money helpers shared by API and console
+  e2e/              Playwright browser tests against the real Worker (console and guest app)
+apps/guest          Guest app opened by table QR codes (React + Vite), built into the console's dist/g
+packages/shared     Schemas, permissions, error codes, money helpers shared by the API and both apps
 docs/               Architecture, setup and deployment, database, checklist, decisions
 ```
 
@@ -122,6 +125,12 @@ pnpm dev:console
 
 Open <http://localhost:5173>, register a restaurant, or sign in as the Super Admin.
 
+To try what a guest sees, start the guest app in a third terminal and open a table's QR link from **Tables & QR**:
+
+```bash
+pnpm dev:guest
+```
+
 **The full guide** — every setup step, every database table and the migration that creates it, which SQL runs where, the first deployment to Cloudflare, later deployments and troubleshooting — is in **[docs/setup-and-deployment.md](docs/setup-and-deployment.md)**.
 
 ## Common commands
@@ -130,10 +139,12 @@ Open <http://localhost:5173>, register a restaurant, or sign in as the Super Adm
 |---|---|
 | `pnpm dev` | API on <http://localhost:8787> (local database, no Turnstile) |
 | `pnpm dev:console` | Console on <http://localhost:5173> with hot reload |
+| `pnpm dev:guest` | Guest app on `http://localhost:5174/t/<token>` with hot reload |
+| `pnpm build` | Build the console and then the guest app (served by the API at <http://localhost:8787>) |
 | `pnpm db:migrate:local` | Create or update the local database |
 | `pnpm check` | Typecheck, lint, format, migration and isolation checks, all tests (same as CI) |
 | `pnpm e2e` | Browser tests (Playwright) against a fresh local stack |
-| `pnpm deploy:staging` / `pnpm deploy:production` | Build the console and deploy (after the setup in the guide) |
+| `pnpm deploy:staging` / `pnpm deploy:production` | Build the console and the guest app and deploy (after the setup in the guide) |
 
 ## Testing
 

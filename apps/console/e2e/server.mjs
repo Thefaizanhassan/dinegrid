@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Starts the real stack for the end-to-end tests: a fresh local D1 (migrations applied),
 // one Super Admin, and `wrangler dev` serving the Worker plus the built console on one
-// origin. Run by Playwright's webServer; the console must be built first (`pnpm e2e` does).
+// origin. Run by Playwright's webServer; the console and then the guest app must be built
+// first (`pnpm e2e` does).
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -15,6 +16,12 @@ const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
 
 if (!existsSync(resolve(here, '../dist/index.html'))) {
   console.error('error: build the console first (pnpm --filter @dinegrid/console build)');
+  process.exit(1);
+}
+if (!existsSync(resolve(here, '../dist/g/index.html'))) {
+  console.error(
+    'error: build the guest app after the console (pnpm --filter @dinegrid/guest build)',
+  );
   process.exit(1);
 }
 

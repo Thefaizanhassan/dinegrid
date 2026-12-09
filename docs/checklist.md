@@ -46,6 +46,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 2.3 Console screens for tables, QR and waiters: outlet picker kept in the URL; floors (add, rename, archive, restore); tables (add, edit, move floor, archive, restore, show QR, new QR code); printable QR sheet (all tables or one); waiter assignments (assign, hand over, unassign, history, bulk handover); "My tables" for waiters (hand over one table or all at shift end); public guest page `/t/<token>` with the restaurant's branding (menu and ordering come in 2.6); table usage on the Subscription page
 - [x] 2.4 Menu catalogue API: one catalogue per restaurant shared by its outlets; categories (create, rename, order, archive when empty, restore); items with veg/non-veg/egg mark, GST rate, 1–10 priced variants and up to 10 add-on groups, saved as a whole with a version check; add-on groups with 1–30 priced options and min/max choices; archive/restore everywhere (nothing deleted); item photos in R2 counted toward the storage limit; per-outlet availability (sold out / not sold here) settable by branch managers for their outlets; the menu one outlet offers (`GET /branches/:id/menu`) for the guest app and order pricing; size caps; audit entries for every change
 - [x] 2.5 Console menu screens: Menu page (categories add, rename, order, archive, restore; items by category with photo thumbnail, veg/non-veg/egg mark, prices, GST, add-ons, outlet states; archive with confirmation, restore; active/archived/all filter); item editor (category, name, description, food type, GST %, 1–10 prices with reorder, add-on groups in the order ticked, photo upload/replace/remove after the first save, stale-version notice with reload, archived item restore); add-on groups page (add, edit options with price and food type, min/max choices, archive, restore, items using each group); Menu availability page per outlet (available / sold out / not sold here, saved at once); read-only for staff without menu rights; branch-limited managers see availability only
+- [x] 2.6 Guest app and public menu: separate lightweight app `apps/guest` (React + Vite, ~71 KB gzipped, no validation code bundled) served by the Worker at `/t/<token>`; restaurant branding (colours, font, light/dark/system, logo, banner, promotion), outlet and table; the outlet's current menu from the new public endpoint (sections, search ignoring case and accents, veg only, sold-out dishes greyed, hidden dishes absent); dish details sheet (photo, every price, add-on groups with choice rule and prices); refreshed when the guest returns to the page; "not active" page for unknown or revoked codes; ordering not offered yet (said plainly). The console's stopgap guest page (D-091) is removed
 
 ## Owner requirements captured for later phases
 
@@ -123,7 +124,8 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET, PATCH | `/api/v1/tenant/tables/:tableId` (PATCH may move it to another floor of the same outlet) | `branch.view` / `table.manage` | 2.1 |
 | POST | `/api/v1/tenant/tables/:tableId/archive`, `/restore` (restore needs an active floor and plan room) | `table.manage` | 2.1 |
 | POST | `/api/v1/tenant/tables/:tableId/qr/regenerate` (old code stops working at once) | `table.manage` | 2.1 |
-| GET | `/api/v1/public/tables/:token` (restaurant name, branding, outlet and table; 404 if the code is revoked or anything is archived, pending or suspended; `no-store`; 1200/h per IP) | Public | 2.1 |
+| GET | `/api/v1/public/tables/:token` (restaurant name, branding, outlet and table; 404 if the code is revoked or anything is archived, pending or suspended; `no-store`; per-IP allowance, 3000/h since 2.6) | Public | 2.1 |
+| GET | `/api/v1/public/tables/:token/menu` (the outlet's menu as offered now, the same function as staff and order pricing use; 404 like the table look-up; `no-store`; shares the per-IP allowance) | Public | 2.6 |
 | GET | `/api/v1/tenant/branches/:branchId/assignments` (who serves which table now; `no-store`) | `branch.view` | 2.2 |
 | GET | `/api/v1/tenant/branches/:branchId/waiters` (members who can serve in the outlet, with active table counts) | `table.assign` or `table.handover.own` | 2.2 |
 | GET | `/api/v1/tenant/assignments/mine?branchId=` (the caller's tables) | Any member | 2.2 |
@@ -146,6 +148,7 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/tenant/menu/addon-groups/:id/archive` · `/restore` | `menu.manage` + all outlets | 2.4 |
 | GET | `/api/v1/tenant/branches/:branchId/menu` (what the outlet offers now; hidden items left out, sold-out marked) | `branch.view` in that outlet | 2.4 |
 | PUT | `/api/v1/tenant/branches/:branchId/menu/items/:itemId/availability` `{ availability: available\|sold_out\|hidden }` (idempotent) | `menu.manage` in that outlet | 2.4 |
+| GET | `/t/<token>` (not an API route: answers every QR address with the guest app's page from the static assets, `no-cache`, `Referrer-Policy: no-referrer`; 503 with a plain message if the guest app was not deployed) | Public | 2.6 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
 State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
@@ -155,7 +158,7 @@ Every response carries a server-generated `X-Request-Id`; error bodies repeat it
 Error code → HTTP status: `BAD_REQUEST` 400, `VALIDATION_FAILED` 422, `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `SUBSCRIPTION_INACTIVE` 402 (`details.status`), `PLAN_LIMIT_REACHED` 403 (`details.limit`, `max`, `used`), `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429 (+ `Retry-After`), `INTERNAL_ERROR` 500, `SERVICE_UNAVAILABLE` 503.
 
 ### Frontend components / screens
-All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permission matrix; the API re-checks everything.
+Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps/guest/src` (Task 2.6). Links and buttons follow the shared permission matrix; the API re-checks everything.
 
 | Route / component | What it does | Who |
 |---|---|---|
@@ -172,6 +175,9 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `/menu/addon-groups` (`pages/AddonGroups.tsx`) | Groups with choice rule, options and prices, items using them; add/edit (options with price and food type, reorder, min/max choices), archive (confirmed), restore | Member (edit: `menu.manage` + all outlets) |
 | `/menu-availability?outlet=` (`pages/MenuAvailability.tsx`) | Per outlet: each active item available / sold out / not sold here, saved as soon as it is chosen; counts per state | `menu.manage` in that outlet |
 | `components/FoodMark.tsx` | Veg (green), non-veg (brown), egg (yellow) square mark with a text label for screen readers | — |
+| Guest app `/t/<token>` (`apps/guest/src/App.tsx`) | Loads the table and the menu together; branding as CSS variables; "This QR code is not active" (404), "Something went wrong" with Try again; quiet refresh when the page becomes visible again | Public (guest) |
+| Guest menu (`apps/guest/src/MenuView.tsx`) | Sticky search and "Veg only"; section links when there is more than one section; dishes with food mark, prices, description, photo, "Sold out" tag; "No dishes match" with "Show the whole menu" | Public (guest) |
+| Dish sheet (`apps/guest/src/ItemDialog.tsx`) | Native `<dialog>`: photo, sold-out note, every price, add-on groups with choice rule and option prices; closes with Close, Escape or a tap outside | Public (guest) |
 | `/subscription` (`pages/Subscription.tsx`) | Plan, status, dates, usage against limits, features | `subscription.view` |
 | `/audit` (`pages/Audit.tsx`, `components/AuditTable.tsx`) | Activity log with action filter and "Load more" | `audit.view` + all outlets |
 | `/account` (`pages/Account.tsx`) | Name/email, change password | Signed in |
@@ -179,7 +185,6 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `/tables/print?outlet=&table=` (`pages/PrintQr.tsx`) | Printable sheet of QR cards (restaurant, table, floor, address); browser print hides everything else | `branch.view` |
 | `/assignments?outlet=` (`pages/Assignments.tsx`) | Who serves each table; assign, hand over (sends the assignment seen, so a conflict reloads), unassign, history; hand over all tables of one waiter | `table.assign` |
 | `/my-tables?outlet=` (`pages/MyTables.tsx`) | The signed-in waiter's tables; hand one to a colleague, or all at shift end with a note | `table.handover.own` |
-| `/t/:token` (`pages/GuestTable.tsx`) | Public page a QR code opens: restaurant branding, outlet and table; "not active" for revoked or unknown codes. Says plainly that phone ordering is not available yet | Public |
 | `components/QrCode.tsx` | QR code drawn as an SVG path from `lib/qr.ts` (no `innerHTML`) | — |
 | `/admin/tenants`, `/admin/tenants/:id` | Search/filter restaurants; approve, suspend (with reason), reactivate; set subscription (trial or paid, plan, period, end date, note); restaurant's activity | Super Admin |
 | `/admin/plans` (`pages/admin/AdminPlans.tsx`) | Edit name, description, prices (₹ typed, stored as paise), limits, features, sign-up visibility, placeholder flag | Super Admin |
@@ -281,6 +286,10 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | Menu repo (whole-catalogue loads, one row per insert for D1's 100-parameter limit; in-batch guards `categoryActiveSql`, `categoryEmptySql`, `itemVersionIsSql`, `groupVersionIsSql`, count SQL for size caps) and service (`getCatalogue`, `getItem`, `getGroup`, `buildOutletMenu`, `outletMenu`, category/item/group create, save, archive/restore, `setAvailability`, `setItemImage`, `removeItemImage`) | `apps/api/src/modules/menu/` | 2.4 |
 | `checkImage()` (messages by purpose) and `purgeDeleted()` shared with menu photos | `apps/api/src/modules/profile/service.ts` | 2.4 |
 | Console menu helpers `percentToBps`, `bpsToPercent`, `priceSummary`, `outletSummary`, `selectionRule`, `move`, `FOOD_TYPE_LABELS`, `AVAILABILITY_LABELS`; `useMenuEditor()`, `loadCatalogue()` | `apps/console/src/lib/menu.ts`, `apps/console/src/pages/Menu.tsx` | 2.5 |
+| `tableMenu()` (outlet menu for a QR token via `buildOutletMenu`, tenant taken from the token) | `apps/api/src/modules/public/service.ts` | 2.6 |
+| `guestAppRoutes` (`/t/*` → guest app page from `ASSETS`) | `apps/api/src/modules/guest/routes.ts` | 2.6 |
+| Guest helpers `tokenFromPath`, `formatInr`, `priceLabel`, `addonPrice`, `choiceRule`, `filterMenu`; `getJson`, `GuestApiError` | `apps/guest/src/menu.ts`, `apps/guest/src/api.ts` | 2.6 |
+| Branding constants (`FONT_FAMILIES`, `FONT_STACKS`, `THEME_MODES`, `DEFAULT_BRANDING`) moved to a module without zod, re-exported by `profile.ts`; `@dinegrid/shared` marked `sideEffects: false` | `packages/shared/src/branding.ts` | 2.6 |
 | `tenantContext()` resolves the membership once per request when several route groups share a prefix (status rule still checked per group) | `apps/api/src/middleware/tenant.ts` | 2.2 |
 
 ### Tests
@@ -341,7 +350,11 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | `apps/console/e2e/journey.spec.ts` | +3 (floor and tables with duplicate-code and seats errors, QR shown, new QR code, print sheet; guest opens the QR address and sees restaurant, outlet, table and floor, unknown code "not active"; owner assigns T1 to the waiter, waiter sees it in "My tables" and hands it to the owner, waiter cannot edit tables, owner sees the change and the history) + activity-log check for floor, QR, assignment and handover entries | Real Worker | 2.3 |
 | `apps/console/src/lib/menu.test.ts` | 13 (GST % ↔ basis points as text, rejects, price summary for one or many sizes, list moves, outlet summary, choice rule wording) | Node | 2.5 |
 | `apps/console/e2e/journey.spec.ts` | +1 (owner adds a category, an add-on group with two options and an item with Half/Full prices; a missing price is caught in the browser; photo served from R2; price edit after the photo raised the version; item marked sold out in the outlet and shown on the menu; waiter sees the menu without edit links or availability; six `menu.*` activity entries) | Real Worker, local D1/R2 | 2.5 |
-| **Total** | **579** unit/integration (180 shared, 374 api, 25 console) + **14** end-to-end | | |
+| `apps/api/src/modules/public/public.test.ts` | +5 (menu for a working code without sign-in and without the tenant id; sold-out marked, hidden and archived left out; never another restaurant's menu; 404 for archived table, suspended restaurant, regenerated or unknown code; shares the per-IP allowance) | workerd | 2.6 |
+| `apps/api/src/modules/guest/guest.test.ts` | 3 (`/t/<token>` answers with the guest page and `no-cache`/`no-referrer`/`nosniff`; 503 when the guest app is missing; only GET) | workerd | 2.6 |
+| `apps/guest/src/menu.test.ts` | 7 (token from the address, ₹ formatting, price and add-on labels, choice rules, search by words ignoring case and accents, veg only) | Node | 2.6 |
+| `apps/console/e2e/journey.spec.ts` | +1, and the 2.3 guest step now runs against the guest app (a second item; a guest on a Pixel 7 sees branding, table, sold-out dish, prices; veg only, search and "Show the whole menu"; dish sheet with add-on prices and the photo from R2; dish back in stock after a reload) | Real Worker, local D1/R2 | 2.6 |
+| **Total** | **594** unit/integration (180 shared, 382 api, 25 console, 7 guest) + **15** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
@@ -367,10 +380,10 @@ All in `apps/console/src` (Task 1.12). Links and buttons follow the shared permi
 | Vitest + `@cloudflare/vitest-plugin` | 5.x / 1.x | |
 | ESLint + typescript-eslint, Prettier | 10.x / 8.x, 3.x | |
 | Drizzle ORM / drizzle-kit | 0.45.x / 0.31.x | stable line; 1.0 is still RC (D-028) |
-| React / React Router / Vite | 19.x / 8.x / 8.x | console; no UI or state libraries (D-073) |
+| React / React Router / Vite | 19.x / 8.x / 8.x | console; no UI or state libraries (D-073). The guest app uses React and Vite only (no router) |
 | Playwright | 1.63.0 (pinned) | console end-to-end tests |
 | qrcode-generator | 2.0.x | console only: QR codes drawn as SVG (D-089) |
-| CI | GitHub Actions `.github/workflows/ci.yml` | job `check`: typecheck, lint, format, schema drift + tenant-scope guard, unit tests; job `e2e`: Playwright against `wrangler dev` |
+| CI | GitHub Actions `.github/workflows/ci.yml` | job `check`: typecheck, lint, format, schema drift + tenant-scope guard, unit tests; job `e2e`: Playwright against `wrangler dev` (builds the console, then the guest app) |
 
 ### Inputs needed from the owner
 - An email provider (e.g. for invitation emails and password resets). Until then the console shows the invitation link to the inviter, who sends it to the person.

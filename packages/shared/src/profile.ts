@@ -1,32 +1,14 @@
 import { z } from 'zod';
 import { emailSchema, phoneE164Schema } from './auth';
 import { restaurantNameSchema } from './registration';
+import { FONT_FAMILIES, THEME_MODES, type FontFamily, type ThemeMode } from './branding';
+
+export * from './branding';
 
 /**
  * Restaurant profile and branding (Task 1.11). One row per restaurant; `version` guards
  * against two people overwriting each other's edits.
  */
-
-export const FONT_FAMILIES = ['system', 'serif', 'rounded', 'mono'] as const;
-export type FontFamily = (typeof FONT_FAMILIES)[number];
-
-/** CSS font stacks for each choice: system fonts only, nothing downloaded. */
-export const FONT_STACKS: Record<FontFamily, string> = {
-  system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  serif: 'Georgia, "Times New Roman", serif',
-  rounded: 'ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif',
-  mono: 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
-};
-
-export const THEME_MODES = ['light', 'dark', 'system'] as const;
-export type ThemeMode = (typeof THEME_MODES)[number];
-
-export const DEFAULT_BRANDING = {
-  primaryColor: '#B4471F',
-  accentColor: '#1F6F5C',
-  fontFamily: 'system' as FontFamily,
-  themeMode: 'system' as ThemeMode,
-};
 
 export const HEX_COLOR = /^#[0-9A-F]{6}$/;
 const colorSchema = z.string().trim().toUpperCase().regex(HEX_COLOR, 'Use a colour like #B4471F');

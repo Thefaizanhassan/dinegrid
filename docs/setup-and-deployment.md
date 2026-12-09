@@ -89,17 +89,28 @@ pnpm dev:console
 
 Open <http://localhost:5173>. Vite forwards `/api` requests to the API on port 8787.
 
-To see the production layout instead (console and API on one address), build the console once; the API then serves it at <http://localhost:8787>:
+**The guest app** (what a table's QR code opens on a phone) runs separately, in a third terminal:
 
 ```bash
-pnpm --filter @dinegrid/console build
+pnpm dev:guest
 ```
+
+It serves `http://localhost:5174/t/<token>` and also forwards `/api` to port 8787. Locally, `pnpm dev` sets `GUEST_BASE_URL=http://localhost:5174`, so the QR codes and links the console shows under **Tables & QR** open this guest app.
+
+To see the production layout instead (console, guest app and API on one address), build both once; the API then serves them at <http://localhost:8787>, the guest app at `/t/<token>`:
+
+```bash
+pnpm build
+```
+
+`pnpm build` builds the console first and then the guest app into `apps/console/dist/g/`. The order matters: building the console empties `apps/console/dist`.
 
 ### 2.6 Try it
 
 1. Open `/register`, create a restaurant (it starts as **active** locally, because local `REGISTRATION_REQUIRES_APPROVAL` is `false`).
 2. Add an outlet, invite a staff member, open the invitation link in a private window.
 3. Sign in as the Super Admin (another browser or private window) to see `/admin/tenants` and `/admin/plans`.
+4. Under **Tables & QR** add a floor and a table; under **Menu** add a category, an item and maybe an add-on group. Open the table's QR address (the link under **Show QR**): the guest app shows the menu. Mark the item sold out under **Menu availability** and reload the guest page.
 
 ### 2.7 Run the checks
 
@@ -123,7 +134,7 @@ Then:
 pnpm e2e
 ```
 
-This builds the console, starts the API on port 8788 with a **separate, fresh** database in `apps/console/.e2e-state/`, creates a test Super Admin, and runs the journey in Chromium.
+This builds the console and the guest app, starts the API on port 8788 with a **separate, fresh** database in `apps/console/.e2e-state/`, creates a test Super Admin, and runs the journey in Chromium.
 
 ### 2.9 Reset the local database
 
@@ -290,7 +301,7 @@ It should say there are no migrations left to apply.
 pnpm deploy:staging
 ```
 
-This builds the console with `apps/console/.env.staging` and deploys the Worker `dinegrid-api-staging` with the console files. Wrangler prints the address, e.g. `https://dinegrid-api-staging.<your-subdomain>.workers.dev`.
+This builds the console with `apps/console/.env.staging`, then the guest app, and deploys the Worker `dinegrid-api-staging` with both sets of files. Wrangler prints the address, e.g. `https://dinegrid-api-staging.<your-subdomain>.workers.dev`.
 
 ### 5.9 Create the Super Admin on the deployed database
 
@@ -310,7 +321,7 @@ curl -s https://dinegrid-api-staging.<your-subdomain>.workers.dev/api/v1/health
 curl -s https://dinegrid-api-staging.<your-subdomain>.workers.dev/api/v1/health/ready
 ```
 
-Both should answer `"ok": true` (`ready` checks the database). Then, in a browser: register a test restaurant, approve it as Super Admin, add an outlet, invite a staff member, upload a logo.
+Both should answer `"ok": true` (`ready` checks the database). Then, in a browser: register a test restaurant, approve it as Super Admin, add an outlet, invite a staff member, upload a logo, add a table and a menu item, and open the table's QR address on a phone: the guest app must show the menu.
 
 ### 5.11 Set real plan prices
 
@@ -379,7 +390,7 @@ Details: `docs/database.md`, "Rollback strategy".
 | `APP_ENV` | `local`, `test`, `staging`, `production` | Only `local` and `test` may skip Turnstile |
 | `ALLOWED_ORIGINS` | Comma-separated origins, usually empty | Extra sites allowed to send changes (the Worker's own address is always allowed) |
 | `REGISTRATION_REQUIRES_APPROVAL` | `true` / `false` | New restaurants start `pending` until a Super Admin approves them |
-| `GUEST_BASE_URL` | An `https://` address without a trailing path, or empty | Start of the address printed in table QR codes (`<GUEST_BASE_URL>/t/<token>`). Empty: the address of the request that created or showed the table |
+| `GUEST_BASE_URL` | An `https://` address without a trailing path, or empty | Start of the address printed in table QR codes (`<GUEST_BASE_URL>/t/<token>`). Empty: the address of the request that created or showed the table. The address must reach this same Worker (for example a second custom domain on it), which answers `/t/*` with the guest app. Locally `pnpm dev` sets it to `http://localhost:5174` (the guest dev server) |
 
 ### Worker secrets (`wrangler secret put <NAME> --env <env>`)
 
@@ -395,7 +406,7 @@ Later phases add provider keys (email, SMS, payments) the same way. Secrets neve
 |---|---|---|---|
 | `DB` (D1) | `apps/api/.wrangler/state` | `dinegrid-staging` | `dinegrid-production` |
 | `MEDIA` (R2) | local folder | `dinegrid-media-staging` | `dinegrid-media-production` |
-| Static assets | `apps/console/dist` | same, built with `--mode staging` | same, built with `--mode production` |
+| `ASSETS` (static assets) | `apps/console/dist` (console) and `apps/console/dist/g` (guest app) | same, console built with `--mode staging` | same, console built with `--mode production` |
 
 ### Console build settings (`apps/console/.env.<mode>`)
 
@@ -407,7 +418,8 @@ Later phases add provider keys (email, SMS, payments) the same way. Secrets neve
 
 | Command (from the root) | Does |
 |---|---|
-| `pnpm dev` / `pnpm dev:console` | API on :8787 / console on :5173 |
+| `pnpm dev` / `pnpm dev:console` / `pnpm dev:guest` | API on :8787 / console on :5173 / guest app on :5174 |
+| `pnpm build` | Build the console, then the guest app into the console's `dist/g` (the API serves both) |
 | `pnpm db:migrate:local` | Apply migrations to the local database |
 | `pnpm --filter @dinegrid/api db:migrate:staging` / `:production` | Apply migrations to a deployed database |
 | `pnpm --filter @dinegrid/api db:migrations:<local\|staging\|production>` | List applied / pending migrations |
@@ -415,7 +427,7 @@ Later phases add provider keys (email, SMS, payments) the same way. Secrets neve
 | `pnpm --filter @dinegrid/api db:generate --name=<name>` | Generate a migration after a schema change |
 | `pnpm check` | All checks and tests |
 | `pnpm e2e` | Browser tests |
-| `pnpm deploy:staging` / `pnpm deploy:production` | Build the console and deploy the Worker |
+| `pnpm deploy:staging` / `pnpm deploy:production` | Build the console and the guest app and deploy the Worker |
 
 ---
 
@@ -467,6 +479,8 @@ Make changes through the console or the API, not with SQL: they write the audit 
 | Changes are refused with 403 from a different address | The console is on another origin; add it to `ALLOWED_ORIGINS` |
 | `wrangler deploy` complains about the database id | `REPLACE-WITH-…` still in `wrangler.jsonc` (5.2) |
 | Console shows a blank page after deploy | The console was not built; use `pnpm deploy:<env>`, which builds it first |
+| A QR code says "The menu cannot be shown right now" | The guest app was not built, or the console was built after it (which empties `dist`); deploy with `pnpm deploy:<env>`, which builds both in the right order |
+| Locally, a QR link from the console opens a "Page not found" | The API was started without `pnpm dev` (which sets `GUEST_BASE_URL` to the guest dev server), or `pnpm dev:guest` is not running |
 | `migrations apply` fails with "table already exists" | Migrations were pasted into the dashboard. Insert the missing rows into `d1_migrations` (`id`, `name`, `applied_at`) for the files that were run by hand, then apply again |
 | Images do not upload (deployed) | The R2 bucket for that environment does not exist (5.3) |
 | A restaurant cannot make changes (402) | Its subscription ended; the Super Admin sets it on the restaurant's page |

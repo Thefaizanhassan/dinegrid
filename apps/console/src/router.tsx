@@ -10,7 +10,6 @@ import { BranchesPage } from './pages/Branches';
 import { BrandingPage } from './pages/Branding';
 import { ChooseRestaurantPage } from './pages/ChooseRestaurant';
 import { DashboardPage } from './pages/Dashboard';
-import { GuestTablePage } from './pages/GuestTable';
 import { LoginPage } from './pages/Login';
 import { MenuPage } from './pages/Menu';
 import { MenuAvailabilityPage } from './pages/MenuAvailability';
@@ -41,8 +40,6 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/accept-invite', element: <AcceptInvitePage /> },
-  // What a table's QR code opens: public, no sign-in.
-  { path: '/t/:token', element: <GuestTablePage /> },
   {
     element: <RequireAuth />,
     children: [

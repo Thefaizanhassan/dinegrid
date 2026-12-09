@@ -317,6 +317,7 @@ Key Phase 2 rules, recorded now so Phase 1 doesn't block them:
 - **QR codes hold a random, unguessable token** (≥128 bits) in the URL path. Regenerating creates a new token and deactivates the old one. QR lookups are rate-limited.
 - **Waiter table assignments** (owner requirement, 2026-12-09): see §7.4.
 - **Menu catalogue** (Task 2.4): one catalogue per restaurant shared by its outlets (`menu_categories`, `menu_items`, `menu_item_variants`, `addon_groups`, `addon_options`, `menu_item_addon_groups`); per-outlet state in `menu_item_outlets` (no row = available, `sold_out`, `hidden`). Items always have at least one variant; prices live on variants and options. Decisions D-093 to D-100.
+- **Guest app** (Task 2.6): `apps/guest`, built into the console's `dist/g/` and served by the same Worker, which answers every QR address `/t/<token>` with its page. It reads the table (`GET /public/tables/:token`) and the outlet's menu (`GET /public/tables/:token/menu`, built by the same `buildOutletMenu` as order pricing); the tenant and outlet come only from the token. Decisions D-105 to D-108.
 
 ### 7.4 Waiter assignments and table handover
 
