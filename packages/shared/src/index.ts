@@ -6,6 +6,7 @@ export * from './money';
 export * from './permissions';
 export * from './platform';
 export * from './platform-admin';
+export * from './profile';
 export * from './registration';
 export * from './subscriptions';
 export * from './tenancy';

@@ -5,3 +5,4 @@ export * from './branches';
 export * from './audit';
 export * from './subscriptions';
 export * from './system';
+export * from './profile';

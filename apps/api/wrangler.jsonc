@@ -29,6 +29,9 @@
       "migrations_dir": "migrations",
     },
   ],
-  // Other bindings (R2, KV, Durable Objects, Queues) are added by the tasks that need them.
+  // Logos and banners (Task 1.11). Keys: tenants/<tenantId>/branding/<mediaId>.<ext>.
+  // The bucket is created in the first deployment task (`wrangler r2 bucket create`).
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media" }],
+  // Other bindings (KV, Durable Objects, Queues) are added by the tasks that need them.
   // Staging/production environments are added with the first deployment task.
 }

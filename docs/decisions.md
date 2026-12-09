@@ -72,23 +72,7 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-065 | 2026-12-09 | Limits are checked before the change (for a precise error) and again inside the same D1 batch through `batch_assertions`, so concurrent requests cannot together exceed a limit. Phase 1 enforces outlets (non-archived) and staff seats (active members + open invitations); tables, orders and storage limits are enforced by their modules | Accepted |
 | D-066 | 2026-12-09 | Until online payments (Phase 4) a subscription becomes active only when the Super Admin sets it (e.g. after a bank transfer); nothing the browser sends can mark a subscription paid | Accepted |
 | D-067 | 2026-12-09 | A trial starts at sign-up even when the restaurant awaits approval; the Super Admin can extend it when approving | Accepted (assumption) |
-
-## Rationale notes
-
-**D-003 — shared D1 vs. database-per-tenant.** One database keeps migrations, platform reporting and onboarding simple at launch. The costs: one writer queue and a 10 GB cap shared by all tenants. All tenant data access goes through a `TenantDb` accessor, so a large tenant can later move to its own D1 database without changing services. Revisit when the database passes ~50% of its size limit or write latency on order placement degrades in benchmarks.
-
-**D-004 — Drizzle vs. raw SQL.** Drizzle supports D1 and D1 `batch()`, gives typed rows, and emits plain SQL migrations that Wrangler can apply. It does **not** enforce tenant scoping by itself; that is the repository layer's job (D-003, D-007).
-
-**D-006 — PBKDF2.** Argon2/bcrypt in JavaScript are CPU-heavy under Workers limits. WebCrypto PBKDF2 is native. Hash parameters are stored with each hash so the algorithm can be upgraded on next login.
-
-**D-008 — client-side carts.** This avoids a D1 write per cart change, which matters on a single-writer database. The trade-off: no abandoned-cart analytics. Server-side carts can be added later if needed.
-
-**D-016 — funds flow.** If DineGrid collected payments on behalf of restaurants, it could fall under RBI payment-aggregator rules. Tenant-owned gateway accounts avoid that. The owner must confirm.
-
-**D-022 — rounding.** Half away from zero (commercial rounding) is what customers and accountants expect on Indian bills, and it keeps a refund the exact mirror of its charge. If a tax rule ever needs a different mode (e.g. always round tax up), it is added as an explicit option, not by changing the default.
-
-**D-030 — iteration count.** OWASP currently recommends 600,000 PBKDF2-SHA256 iterations. 100,000 is the highest value known to work in the deployed Workers runtime, which caps WebCrypto PBKDF2 iterations; the local `workerd` does not enforce that cap, so it is not tested here. The count is stored in every hash, so it can be raised later without a migration: users are rehashed at their next login. Must be verified on the first real deployment.
-
-**D-033 — rate limits in D1.** Each throttled request costs one D1 write. That is acceptable for login, registration and invitations (low volume). High-volume paths (guest ordering in Phase 3) will use Cloudflare's rate-limiting binding or a Durable Object instead.
-
-**D-034 — account lockout trade-off.** A per-account failure limit stops password guessing across many IPs, but lets an attacker lock a known user out for 15 minutes. The window is short and releases itself; a successful login resets the counter. The account key is a hash of the email, so the table never holds raw emails.
+| D-068 | 2026-12-09 | Profile and branding share one `tenant_profiles` row (instead of the separate `tenant_branding` table sketched in architecture.md), with a `version` checked inside the save batch so concurrent editors cannot overwrite each other. The display name stays in `tenants.name` | Accepted |
+| D-069 | 2026-12-09 | Images go through the Worker (not signed URLs): the bytes are checked before storage. Only PNG, JPEG and WebP, identified from their header bytes and required to match the declared type; SVG is refused because it can carry scripts. Images are not re-encoded (no image library in Workers); delivery uses the stored type, `nosniff` and a sandboxing CSP | Accepted |
+| D-070 | 2026-12-09 | R2 keys are `tenants/<tenantId>/branding/<mediaId>.<ext>`, built by the server and enforced by a CHECK. The object is written before the database row; if the database write fails the object is deleted. Replaced/removed images are marked deleted in the same batch and their objects purged afterwards (retried on the next change if that fails) | Accepted |
+| D-071 | 2026-12-09 | Branding images are public at `/api/v1/media/<id>` and cached for a year; a new upload gets a new id. Fonts are system font stacks only, so no web fonts are downloaded | Accepted |

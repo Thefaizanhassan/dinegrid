@@ -35,7 +35,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.8 Staff invitations (link with one-time token), accept as new or existing user, member list/role/branch changes, disable/enable, branch scope in `authorize()`
 - [x] 1.9 Platform admin foundation + audit log: Super Admin tenant list/detail/approve/suspend/reactivate, audit entries for every change so far (same batch as the change), tenant and platform audit-log views, `create-super-admin` script
 - [x] 1.10 The three plans (Starter, Professional, Enterprise; placeholder prices/limits), 14-day trial at sign-up, effective status (trialing/active/grace/expired/suspended), outlet and staff limits enforced atomically, Super Admin plan editing and manual subscription setting
-- [ ] 1.11 Restaurant profile & branding (R2)
+- [x] 1.11 Restaurant profile & branding: profile fields, colours/font/theme/promo with version check, logo and banner uploads to R2 (PNG/JPEG/WebP verified from bytes, size and pixel limits, no SVG), plan storage limit, public image delivery
 - [ ] 1.12 Console app screens for Phase 1 + E2E
 
 ## Owner requirements captured for later phases
@@ -61,6 +61,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0004_staff_invitations.sql` | `membership_branches` (composite FKs pin member and branch to one tenant), `invitations` (hashed token, one open invitation per email per tenant, CHECKs on role/scope/status), unique `(id, tenant_id)` on `memberships` and `branches` | 1.8 |
 | `apps/api/migrations/0005_audit_logs.sql` | `audit_logs` (append-only; FK tenant/actor; indexes on tenant, entity, actor by id; format-only CHECKs on action/entity type; `data` must be a JSON object) | 1.9 |
 | `apps/api/migrations/0006_subscriptions.sql` | `subscription_plans` (unique code, CHECKs on prices ≥ 0, limits NULL or ≥ 1, features JSON array, INR) seeded with Starter/Professional/Enterprise **placeholders**; `subscriptions` (one per tenant, CHECKs on status/period/dates); `batch_assertions` (always empty; aborts a batch when a guard fails) | 1.10 |
+| `apps/api/migrations/0007_profile_branding.sql` | `media_assets` (tenant-owned; R2 key CHECKed against tenant/id/type, size/dimension/sha256 CHECKs, `deleted_at`/`purged_at`), `tenant_profiles` (one per tenant; composite FKs pin logo/banner to the same tenant; colour, font, theme, URL, contact and version CHECKs) | 1.11 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
 
@@ -96,6 +97,11 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/platform/tenants/:tenantId/approve` `{ note? }`, `/suspend` `{ reason }`, `/reactivate` `{ note? }` (wrong state or lost race → 409) | Super Admin | 1.9 |
 | GET | `/api/v1/plans` (public price list; cached 5 min) | Public | 1.10 |
 | GET | `/api/v1/tenant/subscription` (plan, effective status, grace end, usage; also while pending/suspended) | `subscription.view` | 1.10 |
+| GET | `/api/v1/tenant/profile` (profile + branding + image URLs + `version`) | Any member | 1.11 |
+| PATCH | `/api/v1/tenant/profile` `{ version, …fields }` (stale version → 409) | `tenant.profile.manage` | 1.11 |
+| PUT | `/api/v1/tenant/profile/logo`, `/banner` (raw image body; logo ≤ 1 MB, 64–4096 px; banner ≤ 3 MB, 600×150–6000 px) | `tenant.profile.manage` | 1.11 |
+| DELETE | `/api/v1/tenant/profile/logo`, `/banner` | `tenant.profile.manage` | 1.11 |
+| GET | `/api/v1/media/:mediaId` (public; immutable cache, `nosniff`, CSP sandbox, ETag/304) | Public | 1.11 |
 | GET | `/api/v1/platform/plans`; PATCH `/api/v1/platform/plans/:planId` (prices, limits, features, public/placeholder flags) | Super Admin | 1.10 |
 | GET, PUT | `/api/v1/platform/tenants/:tenantId/subscription` (PUT: trial with end date, or active with period and end date) | Super Admin | 1.10 |
 | GET | `/api/v1/platform/audit-logs?tenantId=&action=&entityId=&cursor=&limit=` | Super Admin | 1.9 |
@@ -178,6 +184,10 @@ _None yet._
 | Plans: `listPlans`, `updatePlan`, `toPlanDto` | `apps/api/src/modules/plans/` | 1.10 |
 | Subscriptions: `entitlements`, `requireUsable`, `branchCapacity`, `staffSeatCapacity`, `joinCapacity`, `usage`, `subscriptionView` | `apps/api/src/modules/subscriptions/` | 1.10 |
 | Platform: `getTenantSubscription`, `setTenantSubscription` | `apps/api/src/modules/platform/service.ts` | 1.10 |
+| `updateProfileSchema`, `FONT_FAMILIES`/`FONT_STACKS`, `THEME_MODES`, `MEDIA_RULES`, `IMAGE_TYPES`, `ProfileDto`, `MediaDto` | `packages/shared/src/profile.ts` | 1.11 |
+| `imageInfo()` (PNG/JPEG/WebP type + size from bytes), `readLimited()` | `apps/api/src/lib/images.ts` | 1.11 |
+| Profile: `getProfile`, `updateProfile`, `checkImage`, `setImage`, `removeImage` (R2 object first, DB batch, cleanup on failure, purge of replaced objects) | `apps/api/src/modules/profile/` | 1.11 |
+| Media delivery route | `apps/api/src/modules/media/` | 1.11 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -217,7 +227,10 @@ _None yet._
 | `packages/shared/src/subscriptions.test.ts` | 6 (status boundaries, suspended/none, usable set, plan/subscription schemas, sign-up plan code) | Node | 1.10 |
 | `packages/shared/src/permissions.test.ts` | +1 (`subscription.view`) | Node | 1.10 |
 | `apps/api/src/modules/subscriptions/subscriptions.test.ts` | 17 (seeded placeholders + public list, plan CHECKs, sign-up trial + audit + hidden plan refused atomically, trial → grace → expired → renewed with 402s and reads allowed, no subscription, who sees it, outlet limit incl. archive/restore, concurrent creates → one 201, upgrade, staff seats incl. replace/revoke/disable/enable, accept blocked at limit, concurrent invites, expired blocks join/update but not disable, Super Admin plan edit validation + audit, set subscription validation + audit, batch assertion rollback) | workerd | 1.10 |
-| **Total** | **407** (136 shared, 271 api) | | |
+| `packages/shared/src/profile.test.ts` | 3 | Node | 1.11 |
+| `apps/api/src/lib/images.test.ts` | 8 (real PNG, baseline/progressive JPEG, lossy/lossless/extended WebP; SVG/GIF/HTML/empty/truncated rejected; stream limit) | workerd | 1.11 |
+| `apps/api/src/modules/profile/profile.test.ts` | 14 (defaults, save + version + audit, stale save changes nothing, concurrent saves → one 409, field validation, DB CHECKs, role rules, isolation, expired subscription, upload → R2 + public delivery headers + 304 + audit, JPEG/WebP, replace/remove purge R2 objects, SVG/HTML/mismatch/size/dimension refusals leave nothing behind, storage limit, cross-tenant image FK and key CHECK, unknown ids) | workerd | 1.11 |
+| **Total** | **432** (139 shared, 293 api) | | |
 
 ### External integrations
 | Integration | Status |
@@ -225,6 +238,7 @@ _None yet._
 | Cloudflare account (Workers Paid) | Not configured |
 | Turnstile | Code ready (sign-up). Site key + secret not configured; sign-up answers 503 outside local/test until `TURNSTILE_SECRET_KEY` is set |
 | Workers PBKDF2 iteration cap | Not verified on a deployed Worker (see D-030) |
+| R2 bucket `dinegrid-media` | Binding `MEDIA` configured; local/test use Miniflare. The real bucket is created in the first deployment task |
 | Super Admin account | Created with `pnpm --filter @dinegrid/api create-super-admin` (local tested; `--remote` needs `wrangler login` and a deployed database) |
 | Payment gateway | Not selected |
 | SMS / OTP (DLT registration) | Not selected |

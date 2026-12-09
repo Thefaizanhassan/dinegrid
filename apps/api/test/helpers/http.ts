@@ -29,15 +29,16 @@ export function testClient(
     body?: unknown,
     headers: Record<string, string> = {},
   ) {
+    const raw = body instanceof Uint8Array;
     const init: RequestInit = {
       method,
       headers: {
         'cf-connecting-ip': ip,
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }),
         ...(cookie ? { cookie } : {}),
         ...headers,
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
     };
     const res = await app.request(`http://dinegrid.test${path}`, init, bindings);
     const setCookie = res.headers.get('set-cookie');
@@ -46,9 +47,11 @@ export function testClient(
       const value = pair?.split('=').slice(1).join('=');
       cookie = value ? pair : undefined;
     }
-    const text = await res.text();
+    const data = new Uint8Array(await res.arrayBuffer());
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
+    const text = isJson ? new TextDecoder().decode(data) : '';
     const json = text ? (JSON.parse(text) as Record<string, any>) : undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
-    return { res, status: res.status, body: json, setCookie };
+    return { res, status: res.status, body: json, bytes: data, setCookie };
   }
 
   return {
@@ -60,6 +63,9 @@ export function testClient(
     patch: (path: string, body?: unknown) => request('PATCH', path, body),
     put: (path: string, body?: unknown) => request('PUT', path, body),
     delete: (path: string) => request('DELETE', path),
+    /** Sends raw bytes (e.g. an image upload) with the given Content-Type. */
+    upload: (path: string, bytes: Uint8Array, contentType: string, method = 'PUT') =>
+      request(method, path, bytes, { 'content-type': contentType }),
     get cookie() {
       return cookie;
     },

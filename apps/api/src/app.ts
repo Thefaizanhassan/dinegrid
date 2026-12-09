@@ -12,7 +12,9 @@ import { healthRoutes } from './modules/health/routes';
 import { invitationRoutes } from './modules/invitations/routes';
 import { memberRoutes } from './modules/members/routes';
 import { registrationRoutes } from './modules/registration/routes';
+import { mediaRoutes } from './modules/media/routes';
 import { planRoutes } from './modules/plans/routes';
+import { profileRoutes } from './modules/profile/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { tenantRoutes } from './modules/tenant/routes';
 
@@ -49,9 +51,11 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant/branches', branchRoutes);
   app.route('/api/v1/tenant/members', memberRoutes);
   app.route('/api/v1/invitations', invitationRoutes);
+  app.route('/api/v1/tenant/profile', profileRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);
+  app.route('/api/v1/media', mediaRoutes);
 
   app.notFound(notFoundHandler);
   app.onError(errorHandler);
