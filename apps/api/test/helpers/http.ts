@@ -12,9 +12,12 @@ export function testClient(
     ip?: string;
     /** Binding overrides, e.g. `{ APP_ENV: 'production', TURNSTILE_SECRET_KEY: '…' }`. */
     env?: Partial<Env>;
+    /** Adds test-only routes to the app (e.g. to exercise a middleware in isolation). */
+    configure?: (app: ReturnType<typeof createApp>) => void;
   } = {},
 ) {
   const app = createApp(options.clock ? { clock: options.clock } : {});
+  options.configure?.(app);
   const bindings: Env = { ...env, ...options.env };
   let cookie: string | undefined;
   const ip =

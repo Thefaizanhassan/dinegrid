@@ -1,0 +1,38 @@
+// tenant-scope: user — looks memberships up by the signed-in user across their tenants.
+import { and, eq } from 'drizzle-orm';
+import type { Database } from '../../db/client';
+import { memberships, tenants } from '../../db/schema';
+
+const membershipWithTenant = {
+  membershipId: memberships.id,
+  membershipStatus: memberships.status,
+  role: memberships.role,
+  allBranches: memberships.allBranches,
+  tenantId: tenants.id,
+  tenantSlug: tenants.slug,
+  tenantName: tenants.name,
+  tenantStatus: tenants.status,
+};
+
+/** Every membership of a user (any status), with its tenant, oldest first. */
+export function listUserMemberships(db: Database, userId: string) {
+  return db
+    .select(membershipWithTenant)
+    .from(memberships)
+    .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+    .where(eq(memberships.userId, userId))
+    .orderBy(memberships.createdAt, memberships.id)
+    .all();
+}
+
+/** The user's membership in one tenant, with the tenant, or undefined. */
+export function findUserMembership(db: Database, userId: string, tenantId: string) {
+  return db
+    .select(membershipWithTenant)
+    .from(memberships)
+    .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
+    .where(and(eq(memberships.userId, userId), eq(memberships.tenantId, tenantId)))
+    .get();
+}
+
+export type MembershipWithTenant = Awaited<ReturnType<typeof findUserMembership>> & {};

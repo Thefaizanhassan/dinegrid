@@ -46,6 +46,10 @@ To change a decision, add a new entry that supersedes it instead of editing the 
 | D-039 | 2026-12-09 | A sign-up with an email that already has an account gets 409 (this reveals that the account exists; Turnstile and a 10/hour IP limit make it costly to probe). Adding a second restaurant to an existing account is a later, signed-in flow | Accepted |
 | D-040 | 2026-12-09 | Reserved slugs (`admin`, `api`, `www`, …) are an application rule only, not a DB CHECK: it is policy, not data validity, and the Super Admin may need to use them | Accepted |
 | D-041 | 2026-12-09 | Tenants and users are never hard-deleted; foreign keys to them have no cascade, and memberships are disabled rather than deleted | Accepted |
+| D-042 | 2026-12-09 | At sign-in the session's active tenant is the user's only usable membership; with several, none is chosen until `POST /auth/switch-tenant`. The membership is re-checked on every tenant-scoped request (one indexed join), so removal or closure applies immediately | Accepted |
+| D-043 | 2026-12-09 | Tenant-scoped routes refuse with 403 and a machine-readable `details.reason`; pending and suspended tenants may only reach routes that opt in (e.g. the tenant summary) | Accepted |
+| D-044 | 2026-12-09 | Super Admins have no implicit access to tenant routes (no impersonation); they act through `/platform` routes | Accepted |
+| D-045 | 2026-12-09 | Repositories of tenant-owned tables take `TenantDb` as their first parameter; a CI script enforces it, and isolation tests prove it per module | Accepted |
 
 ## Rationale notes
 

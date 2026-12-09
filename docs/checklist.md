@@ -30,7 +30,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 - [x] 1.3 D1 + Drizzle + migration workflow; first migration
 - [x] 1.4 Password hashing, sessions, login/logout/me, change password, rate limiting, CSRF
 - [x] 1.5 Restaurant registration (tenant + owner + owner membership + session in one batch), Turnstile, slug availability
-- [ ] 1.6 Tenant context middleware, TenantDb, isolation suite
+- [x] 1.6 Tenant context middleware, TenantDb, switch tenant, isolation tests, CI tenant-scope guard
 - [ ] 1.7 Branches CRUD
 - [ ] 1.8 Memberships, staff invites, roles, `authorize()`
 - [ ] 1.9 Platform admin foundation + audit log
@@ -67,13 +67,15 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/health/ready` (D1 reachable → 200, else 503) | Public | 1.3 |
 | POST | `/api/v1/auth/login` (sets `__Host-dg_session` cookie) | Public, rate-limited | 1.4 |
 | POST | `/api/v1/auth/logout` (revokes the session, clears the cookie) | Session | 1.4 |
-| GET | `/api/v1/auth/me` (user + session expiry, `no-store`) | Session | 1.4 |
+| GET | `/api/v1/auth/me` (user, session expiry, `activeTenantId`, usable memberships; `no-store`) | Session | 1.4, 1.6 |
 | POST | `/api/v1/auth/change-password` (revokes the user's other sessions) | Session | 1.4 |
 | POST | `/api/v1/registration` (creates restaurant + owner, signs the owner in; 409 on taken slug/email) | Public, Turnstile, 10/h per IP | 1.5 |
 | GET | `/api/v1/registration/slug-availability?slug=` | Public, 120/15 min per IP | 1.5 |
+| POST | `/api/v1/auth/switch-tenant` (only to a tenant with a usable membership; else 404) | Session | 1.6 |
+| GET | `/api/v1/tenant` (active restaurant + caller's role; also while pending/suspended) | Session + tenant | 1.6 |
 | * | any unknown route → JSON `404 NOT_FOUND` | — | 1.1 |
 
-State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
+State-changing `/api/*` requests with a foreign `Origin` (or `Sec-Fetch-Site: cross-site`) are refused with 403 (1.4). Tenant-scoped routes refuse with 403 and `details.reason` = `no_active_tenant`, `tenant_pending` or `tenant_suspended` (1.6). Request bodies must be JSON (`Content-Type: application/json`, max 16 KB by default).
 
 Every response carries a server-generated `X-Request-Id`; error bodies repeat it as `error.requestId` (1.2).
 
@@ -121,6 +123,13 @@ _None yet._
 | `buildSession()` (session row for a batch) | `apps/api/src/modules/auth/sessions.ts` | 1.5 |
 | `registerRestaurant()`, `checkSlug()`; registration routes | `apps/api/src/modules/registration/` | 1.5 |
 | `testClient({ env })` binding overrides | `apps/api/test/helpers/http.ts` | 1.5 |
+| `TenantDb` (`scope()`, `row()`) | `apps/api/src/db/tenant.ts` | 1.6 |
+| `tenantContext({ allow })`, `requireTenant`, `tenantDb(c)` | `apps/api/src/middleware/tenant.ts` | 1.6 |
+| Tenancy: `usableMemberships`, `defaultTenantId`, `switchTenant`; membership repo | `apps/api/src/modules/tenancy/` | 1.6 |
+| `tenantRoutes` (`GET /tenant`) | `apps/api/src/modules/tenant/routes.ts` | 1.6 |
+| `MembershipSummary`, `switchTenantSchema`, `TENANT_ACCESS_REASONS` | `packages/shared/src/tenancy.ts` | 1.6 |
+| Tenant-scope guard (repositories take `TenantDb` or carry a `// tenant-scope:` marker) | `apps/api/scripts/check-tenant-scope.mjs` (part of `pnpm db:check`) | 1.6 |
+| Test helpers `createTenant`, `addMember`, `signIn`, `tenantWithMember`; `testClient({ configure })` | `apps/api/test/helpers/` | 1.6 |
 
 ### Tests
 | Suite | Tests | Runs in | Task |
@@ -146,7 +155,9 @@ _None yet._
 | `apps/api/src/modules/auth/auth.test.ts` | 18 (login, uniform 401, disabled user, lockout and release, per-IP limit, rehash, cookie flags, forged token, logout, idle and absolute expiry, change password) | workerd | 1.4 |
 | `packages/shared/src/registration.test.ts` | 21 (slugify, reserved slugs, normalisation, unknown fields, each invalid field) | Node | 1.5 |
 | `apps/api/src/modules/registration/registration.test.ts` | 20 (rows + session created, owner login, approval → pending, taken slug/email/both → 409 with nothing written, 422s, reserved slug, smuggled fields, IP limit, batch atomicity, concurrent sign-ups, Turnstile: missing secret 503 / missing token / success / rejected 403 / unreachable 503, slug availability) | workerd | 1.5 |
-| **Total** | **236** (79 shared, 157 api) | | |
+| `apps/api/src/modules/tenancy/tenancy.test.ts` | 12 (default tenant at sign-in, choose among several, Super Admin, disabled/closed ignored, switch 404s identical, validation, browser-supplied ids ignored, pending/suspended gating, revocation takes effect at once, two-tenant isolation) | workerd | 1.6 |
+| `apps/api/src/db/tenant.test.ts` | 2 | workerd | 1.6 |
+| **Total** | **250** (79 shared, 171 api) | | |
 
 ### External integrations
 | Integration | Status |
@@ -170,7 +181,7 @@ _None yet._
 | Vitest + `@cloudflare/vitest-plugin` | 5.x / 1.x | |
 | ESLint + typescript-eslint, Prettier | 10.x / 8.x, 3.x | |
 | Drizzle ORM / drizzle-kit | 0.45.x / 0.31.x | stable line; 1.0 is still RC (D-028) |
-| CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, schema drift, test |
+| CI | GitHub Actions `.github/workflows/ci.yml` | typecheck, lint, format, schema drift + tenant-scope guard, test |
 
 ### Inputs needed from the owner
 - Turnstile widget (site key + secret) for the production hostname, before deployment.

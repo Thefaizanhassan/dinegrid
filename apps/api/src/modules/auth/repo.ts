@@ -1,3 +1,4 @@
+// tenant-scope: platform — users and sessions are not owned by a tenant.
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import { authSessions, users, type AuthSession } from '../../db/schema';

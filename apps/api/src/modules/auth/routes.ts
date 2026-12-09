@@ -1,4 +1,9 @@
-import { changePasswordSchema, loginSchema, type SessionUser } from '@dinegrid/shared';
+import {
+  changePasswordSchema,
+  loginSchema,
+  switchTenantSchema,
+  type SessionUser,
+} from '@dinegrid/shared';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { createDb } from '../../db/client';
@@ -7,6 +12,7 @@ import { ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
 import { requireAuth } from '../../middleware/auth';
 import { clearSessionCookie, setSessionCookie } from './cookie';
+import * as tenancy from '../tenancy/service';
 import * as service from './service';
 import type { SessionMeta } from './sessions';
 
@@ -47,13 +53,28 @@ export const authRoutes = new Hono<AppEnv>()
     return ok(c, { signedOut: true });
   })
 
-  .get('/me', (c) => {
+  .get('/me', async (c) => {
     const auth = requireAuth(c);
+    const memberships = await tenancy.usableMemberships(createDb(c.env.DB), auth.user.id);
+    // A session pointing at a tenant the user can no longer use reports no active tenant.
+    const activeTenantId = memberships.some((m) => m.tenantId === auth.session.activeTenantId)
+      ? auth.session.activeTenantId
+      : null;
     c.header('Cache-Control', 'no-store');
     return ok(c, {
       user: toSessionUser(auth.user),
       session: { expiresAt: Math.min(auth.session.idleExpiresAt, auth.session.absoluteExpiresAt) },
+      activeTenantId,
+      memberships: memberships.map(tenancy.toSummary),
     });
+  })
+
+  /** Chooses the restaurant this session works in (must be one of the user's memberships). */
+  .post('/switch-tenant', async (c) => {
+    const auth = requireAuth(c);
+    const { tenantId } = await readJson(c, switchTenantSchema);
+    const membership = await tenancy.switchTenant(createDb(c.env.DB), auth, tenantId);
+    return ok(c, { activeTenantId: tenantId, membership });
   })
 
   .post('/change-password', async (c) => {

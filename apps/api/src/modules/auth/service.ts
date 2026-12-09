@@ -6,6 +6,7 @@ import { AppError, errors } from '../../lib/errors';
 import * as rateLimit from '../../lib/rate-limit';
 import { MINUTE_MS } from '../../lib/time';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './password';
+import { defaultTenantId } from '../tenancy/service';
 import * as repo from './repo';
 import { createSession, type SessionMeta } from './sessions';
 
@@ -67,7 +68,7 @@ export async function login(
 
   const { token, session } = await createSession(
     db,
-    { userId: user.id, activeTenantId: null, ...meta },
+    { userId: user.id, activeTenantId: await defaultTenantId(db, user.id), ...meta },
     now,
   );
   return { token, session, user };

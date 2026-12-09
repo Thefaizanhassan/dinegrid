@@ -1,3 +1,4 @@
+// tenant-scope: platform — creates a new tenant; no tenant context exists yet.
 import { eq } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import {

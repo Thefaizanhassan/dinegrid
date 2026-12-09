@@ -1,3 +1,4 @@
+import type { MembershipRole } from '@dinegrid/shared';
 import type { Clock } from './lib/time';
 
 /** The signed-in user and session, set by the session middleware (middleware/auth.ts). */
@@ -16,6 +17,21 @@ export type AuthContext = {
   };
 };
 
+/** The restaurant a request works in, set by the tenant middleware (middleware/tenant.ts). */
+export type TenantContext = {
+  tenant: {
+    id: string;
+    slug: string;
+    name: string;
+    status: 'pending' | 'active' | 'suspended' | 'closed';
+  };
+  membership: {
+    id: string;
+    role: MembershipRole;
+    allBranches: boolean;
+  };
+};
+
 /**
  * Hono environment for the API Worker.
  * `Env` is generated from wrangler.jsonc by `wrangler types` (see worker-configuration.d.ts).
@@ -29,6 +45,8 @@ export type AppEnv = {
     clock: Clock;
     /** Present when the request carries a valid session cookie. */
     auth: AuthContext | undefined;
+    /** Present on tenant-scoped routes, after the membership has been verified. */
+    tenant: TenantContext | undefined;
   };
 };
 

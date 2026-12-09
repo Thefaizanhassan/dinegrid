@@ -9,7 +9,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:check": "node scripts/check-migrations.mjs",
+    "db:check": "node scripts/check-migrations.mjs && node scripts/check-tenant-scope.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrations:local": "wrangler d1 migrations list DB --local"
   },
