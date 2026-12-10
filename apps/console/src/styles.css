@@ -795,3 +795,34 @@ form > fieldset[disabled] {
   background: var(--err-bg);
   color: var(--danger);
 }
+
+/* Live updates (Task 3.1). */
+.live {
+  align-self: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.live::before {
+  content: '';
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--line);
+}
+.live--live {
+  color: var(--accent);
+}
+.live--live::before {
+  background: var(--accent);
+}
+.live--reconnecting::before {
+  background: #d08a00;
+}
+.notice {
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--info-bg);
+}

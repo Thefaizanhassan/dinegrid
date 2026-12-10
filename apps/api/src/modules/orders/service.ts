@@ -28,6 +28,7 @@ import { requireActive } from '../dining/service';
 import { buildOutletMenu } from '../menu/service';
 import * as subscriptions from '../subscriptions/service';
 import { activeBranch } from '../tables/service';
+import * as realtime from '../realtime/repo';
 import * as repo from './repo';
 
 /** Orders per guest and per IP address. A table orders a few times an hour at most. */
@@ -289,6 +290,17 @@ export async function placeOrder(
       repo.insertLines(tdb, lineRows),
       ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
       diningRepo.touchSession(tdb, row.dining.id, now),
+      realtime.outboxEvent(
+        tdb,
+        {
+          branchId: row.dining.branchId,
+          diningSessionId: row.dining.id,
+          type: 'order.placed',
+          entity: { type: 'order', id: orderId },
+          data: { number: realtime.orderNumberSql(tdb, orderId), tableCode: row.tableCode },
+        },
+        now,
+      ),
     ]);
   } catch (error) {
     // The same key sent twice at once: the other request placed the order.
@@ -434,6 +446,17 @@ export async function decideOrder(
             totalMinor: row.order.totalMinor,
             ...(decision.status === 'rejected' ? { reason: decision.reason } : {}),
           },
+        },
+        now,
+      ),
+      realtime.outboxEvent(
+        tdb,
+        {
+          branchId: row.order.branchId,
+          diningSessionId: row.order.diningSessionId,
+          type: decision.status === 'confirmed' ? 'order.confirmed' : 'order.rejected',
+          entity: { type: 'order', id },
+          data: { number: row.order.number, tableCode: row.tableCode },
         },
         now,
       ),

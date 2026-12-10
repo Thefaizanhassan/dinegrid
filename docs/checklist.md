@@ -54,9 +54,19 @@ Legend: `[x]` done · `[ ]` pending · `[~]` in progress
 ## Owner requirements captured for later phases
 
 - [x] Waiter table assignments: one active waiter per table, many tables per waiter, handover history (schema + API, Task 2.2; design in `architecture.md` §7.4)
-- [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19). The console's "My tables" page (Task 2.3) already lists a waiter's tables and hands over one or all; live updates and the phone-first waiter app remain Phase 3
+- [ ] Waiter interface: my tables, live updates, hand over one or all tables (Phase 3, M19). The console's "My tables" page (Task 2.3) lists a waiter's tables and hands over one or all, and updates live since Task 3.1; the phone-first waiter app remains (Task 3.4)
 
-## Phases 3–8
+## Phase 3 — Real-time operations (in progress)
+
+Task breakdown in `architecture.md` §12 (D-135).
+
+- [x] 3.1 Real-time foundation: every order, sitting and assignment change also stores an event in the same D1 batch (`outbox_events`, migration 0014), so events exist only for stored changes; the Worker delivers them right after the request and a cron every minute delivers anything left (retries from 30 s to 30 min, given up and logged after 10 tries; old events purged); two Durable Object hubs with WebSocket hibernation, `BranchHub` per outlet for staff and `DiningSessionHub` per sitting for the phones at that table; staff connect with `branch.view` in the outlet, guests with their place at the table (from the cookie), both from the restaurant's own site only, and reconnect every 30 minutes so permissions are checked again; guests receive no data, only "something changed"; a phone is disconnected when its guest leaves or staff close the table. Live screens: console **Orders** (new order notice), **Open tables**, **Waiter assignments**, **My tables** with a Live / Reconnecting… marker; the guest app's table panel and orders list (no more polling while connected). Not yet live: outlet archive, automatic releases on staff changes, idle sittings closed on the next join (D-142). **Durable Objects need the Workers Paid plan**
+- [ ] 3.2 Counter verification (counter screen, alerts, per-outlet setting)
+- [ ] 3.3 Kitchen stations and KDS routing (item states)
+- [ ] 3.4 Waiter interface and assistance requests
+- [ ] 3.5 Table status engine
+
+## Phases 4–8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
 
@@ -80,6 +90,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | `apps/api/migrations/0011_dining_sessions.sql` | New `dining_sessions` (one sitting at a table: status `open`/`closed`, waiter snapshot, opened/last activity/closed times, close reason `closed_by_staff`/`expired`/`table_archived`, who closed; partial unique index: one open sitting per table; composite FKs to the table and the waiter's membership) and `guest_sessions` (one phone: SHA-256 of the cookie secret (unique), guest number unique per sitting, optional first name ≤ 30, last seen, cookie expiry, end time and reason `left`/`session_closed`/`moved`; composite FK to the sitting); CHECKs tying status, times and reasons together | 2.7 |
 | `apps/api/migrations/0012_customers_otp.sql` | New `customers` (per restaurant: phone `+91` and ten digits, unique per restaurant, created and last verified times) and `otp_challenges` (per restaurant and guest place: purpose `guest_phone`, phone, SHA-256 of challenge id and code, tries 0–5, provider name, created/expires/used times; composite FK to `guest_sessions`); **rebuilds `guest_sessions`** with `customer_id` (composite FK to `customers`) and a `(id, tenant_id)` unique index, data copied, existing guests unverified | 2.8 |
 | `apps/api/migrations/0013_orders.sql` | Unique index `dining_sessions (id, table_id, branch_id, tenant_id)` (so an order's table, outlet and sitting must agree); new `orders` (per outlet: number unique per outlet, status `placed`/`confirmed`/`rejected`, guest number and name at the time, optional note ≤ 200, subtotal/GST/total in paise with `total = subtotal + GST` unless prices include GST, `tax_inclusive`, placed/decided times, who decided, reason ≤ 200 when turned down, version; composite FKs to the sitting and the guest's place), `order_items` (line number, menu item and size ids, snapshot of names, food type, quantity 1–20, unit price, GST rate, subtotal = unit × quantity, GST, total, note ≤ 100; composite FKs to the order, item and size), `order_item_addons` (snapshot of group and option names, price, food type; unique per line and option), `idempotency_keys` (PK scope + key, SHA-256 of the request, the order it produced, 24-hour expiry) | 2.9 |
+| `apps/api/migrations/0014_outbox.sql` | `outbox_events` (per restaurant and outlet, optional sitting; event type and entity type from fixed lists, entity id, `data` must be a JSON object; created, delivered, tries ≥ 0, next try, failed, last error ≤ 500; never both delivered and failed; partial index on the next try of undelivered events, index on created time) | 3.1 |
 | `apps/api/migrations/0009_table_assignments.sql` | `table_assignments` (append-only; partial unique `table_id WHERE released_at IS NULL`; composite FKs pin table+outlet, waiter membership and previous assignment to the same tenant; CHECKs: release time/reason/by-user set together and not before assignment, reason list, note length) | 2.2 |
 
 Workflow, rules and rollback strategy: [`database.md`](./database.md).
@@ -147,6 +158,8 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/tenant/branches/:branchId/orders?status=placed\|confirmed\|rejected\|all` (default `placed`, oldest first; others newest first; at most 100; `no-store`) | `branch.view` in the outlet | 2.9 |
 | GET | `/api/v1/tenant/orders/:id` (404 outside the caller's outlets) | `branch.view` in its outlet | 2.9 |
 | POST | `/api/v1/tenant/orders/:id/confirm`, `/reject` `{ reason }` (only a `placed` order; already decided → 409; audited `order.confirmed` / `order.rejected`) | `order.confirm` | 2.9 |
+| GET (WebSocket) | `/api/v1/realtime/branches/:branchId` — live events for an outlet's staff screens (`hello`, then `event` messages with a short `data` for notices); not a WebSocket → 400; foreign `Origin` → 403; outlet out of scope → 404; 1,200 connects per IP per hour → 429; hub full → 429; closed with 4001 after 30 minutes | `branch.view` in that outlet | 3.1 |
+| GET (WebSocket) | `/api/v1/realtime/guest` — live events for the phones at the guest's table (no `data`); no active place → 401; closed with 4003 when the guest leaves or moves, 4004 when the table is closed, 4001 after 30 minutes or when the place expires | Public (guest cookie) | 3.1 |
 | GET | `/api/v1/tenant/branches/:branchId/assignments` (who serves which table now; `no-store`) | `branch.view` | 2.2 |
 | GET | `/api/v1/tenant/branches/:branchId/waiters` (members who can serve in the outlet, with active table counts) | `table.assign` or `table.handover.own` | 2.2 |
 | GET | `/api/v1/tenant/assignments/mine?branchId=` (the caller's tables) | Any member | 2.2 |
@@ -211,6 +224,8 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `/orders?outlet=` (`pages/Orders.tsx`) | Orders from guests' phones: New / Confirmed / Turned down / All; each card shows number, table, guest, time, lines with size, add-ons and notes, the order note, total and GST; Confirm, or Turn down with a reason the guest sees (confirm step); who decided and when; Refresh; an order decided by someone else meanwhile reloads the list | `branch.view` (decide: `order.confirm`) |
 | Guest ordering (`apps/guest/src/ItemDialog.tsx`, `CartSheet.tsx`, `OrdersPanel.tsx`, `cart.ts`) | Shown once the phone has joined the table: the dish sheet offers size, add-ons (radio or checkboxes by the group's rule), a kitchen note, quantity and "Add to order · ₹X"; a "View order" bar opens the basket (change quantities, remove, lines the menu no longer allows are named, note for the staff, items / GST / total, "Place order · ₹X"); the basket is kept on the phone per table code; a "menu changed" refusal reloads the menu; "Orders at this table" lists every order with its state (sent, confirmed, not accepted with the reason), refreshed every 20 s while one is waiting. The footer says whether prices include GST | Public (guest) |
 | `/my-tables?outlet=` (`pages/MyTables.tsx`) | The signed-in waiter's tables; hand one to a colleague, or all at shift end with a note | `table.handover.own` |
+| Live updates (`lib/realtime.tsx`: `useBranchEvents`, `LiveStatus`) | Orders, Open tables, Waiter assignments and My tables refresh by themselves on the events they care about (events close together cause one refresh; everything on connect); "Live" / "Connecting…" / "Reconnecting…" next to the title; Orders shows "New order #n from table T." with Dismiss | Same as each page |
+| Guest live updates (`apps/guest/src/live.ts`: `useTableLive`) | Once the phone has joined the table: other guests joining or leaving, names, phone verification and the staff's decisions show without reloading; "table closed" and "you left" end the connection and show at once; the orders list stops polling while connected | Public (guest) |
 | `components/QrCode.tsx` | QR code drawn as an SVG path from `lib/qr.ts` (no `innerHTML`) | — |
 | `/admin/tenants`, `/admin/tenants/:id` | Search/filter restaurants; approve, suspend (with reason), reactivate; set subscription (trial or paid, plan, period, end date, note); restaurant's activity | Super Admin |
 | `/admin/plans` (`pages/admin/AdminPlans.tsx`) | Edit name, description, prices (₹ typed, stored as paise), limits, features, sign-up visibility, placeholder flag | Super Admin |
@@ -333,6 +348,13 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `PRICES_INCLUDE_TAX` (D-125) | `apps/api/src/lib/config.ts` | 2.9 |
 | Orders repo (`menuVersions` + `menuUnchangedSql` in-batch guard, idempotency keys, `insertOrder` with the next number, lines and add-ons inserted from JSON with `json_each` (D1's 100-value limit), reads, conditional `decide`) and service (`placeOrder`, `guestOrders`, `listBranchOrders`, `getOrder`, `decideOrder`; limit rules); `orderCapacity()` and `orderCountSinceSql()` in subscriptions | `apps/api/src/modules/orders/`, `modules/subscriptions/` | 2.9 |
 | Guest basket (`loadCart`/`saveCart` per QR token, `addLine` merging equal choices, `setQuantity`, `itemCount`, `priceCart`, `orderStatusText`); `sendJson` headers | `apps/guest/src/cart.ts`, `api.ts` | 2.9 |
+| Drizzle schema `outboxEvents` | `apps/api/src/db/schema/outbox.ts` | 3.1 |
+| Events written inside business batches: `outboxEvent(tdb, …)` (INSERT … SELECT, `data` built with `json_object`), `openSessionIdSql`, `orderNumberSql`; `guestEvent` (dining), `assignmentEvent` (assignments); hooked into place/confirm/reject order, join/rename/leave/move, phone verify/remove, close sitting, assign/unassign/handover/bulk handover, table archive | `apps/api/src/modules/realtime/repo.ts`, `dining`, `customers`, `orders`, `assignments`, `tables` services | 3.1 |
+| `BranchHub`, `DiningSessionHub` (Durable Objects, WebSocket hibernation, ping/pong auto-response, connection caps, age-based close, close on leave/close) | `apps/api/src/modules/realtime/hubs.ts`, exported from `src/index.ts` | 3.1 |
+| Delivery: `deliverDue`, `sweep`, `retryDelay`, platform repo (`dueEvents`, `markDelivered` with `json_each`, `recordFailure`, `purge`); `scheduled()` handler; `deliverEvents()` middleware | `apps/api/src/modules/realtime/delivery.ts`, `delivery/repo.ts`, `src/index.ts`, `src/middleware/deliver-events.ts` | 3.1 |
+| Realtime routes (upgrade check, origin check via `isAllowedOrigin`, scope, rate limit, connection header to the hub) | `apps/api/src/modules/realtime/routes.ts`, `src/middleware/csrf.ts` | 3.1 |
+| Realtime types and client (`REALTIME_EVENT_TYPES`, `RealtimeEventDto`, close codes, `realtimeReconnectDelay`, `realtimeSocketUrl`, `parseRealtimeMessage`, `createRealtimeClient`; zod-free, no DOM types) | `packages/shared/src/realtime.ts` | 3.1 |
+| `useLoad().refresh()` (fetch again without the loading state) | `apps/console/src/lib/hooks.ts` | 3.1 |
 | `tenantContext()` resolves the membership once per request when several route groups share a prefix (status rule still checked per group) | `apps/api/src/middleware/tenant.ts` | 2.2 |
 
 ### Tests
@@ -415,7 +437,13 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `packages/shared/src/orders.test.ts` | 8 (pricing with add-ons and GST on top or included, choice rules, sold-out and missing dishes, quantity bounds, duplicate add-ons, schemas, idempotency key pattern) | Node | 2.9 |
 | `apps/guest/src/cart.test.ts` | 8 (merging equal choices, separate lines for other choices, caps 20 and 30, quantities and removal, basket pricing with GST, lines the menu no longer allows, status text) | Node | 2.9 |
 | `apps/console/e2e/journey.spec.ts` | updated (Meera orders two half Paneer Tikka with cheese dip, ₹440 + ₹22 GST; the waiter's Orders page shows it and confirms it; Meera's phone shows "Confirmed by the staff") + `order.confirmed` in the activity log | Real Worker, local D1 | 2.9 |
-| **Total** | **684** unit/integration (194 shared, 445 api, 26 console, 19 guest) + **16** end-to-end | | |
+| `apps/api/src/modules/realtime/realtime.test.ts` | 11 (an order reaches the outlet's staff and the phones at that table only, guests get no data, events marked delivered; a refused order writes no event; join, rename, leave (4003) and staff close (4004); table archive closes phones and tells staff; assignment events; who may connect: not a WebSocket 400, no guest place 401, foreign origin 403, own origin 101, another outlet's waiter 404, kitchen staff 101, stranger 404; guest connect before/after joining and after leaving; 30-minute close (4001); retries with backoff and give-up after 10; cron sweep delivers and purges; database CHECKs) | workerd | 3.1 |
+| `apps/api/src/modules/customers/customers.test.ts` | updated (one delivered `dining.guest_updated` event after verifying, without the number) | workerd | 3.1 |
+| `apps/api/src/db/migrations.test.ts` | +1 (0014 columns and the partial index) | workerd | 3.1 |
+| `packages/shared/src/realtime.test.ts` | 8 (reconnect delays and jitter, socket address, message parsing, live on hello, pings, growing reconnect delays reset once live, stop on leave/close codes, `stop()` cancels everything and ignores late messages) | Node | 3.1 |
+| `apps/guest/src/live.test.ts` | 1 (which part of the page each event refreshes) | Node | 3.1 |
+| `apps/console/e2e/journey.spec.ts` | updated (Meera's phone shows the second guest without reloading; the waiter's Orders page shows "New order #1 from table T1." and the order without Refresh; Meera's phone shows "Confirmed by the staff" without Refresh; Open tables and Meera's phone show the second guest leaving; Meera's phone shows the table closed without reloading) | Real Worker, local D1 | 3.1 |
+| **Total** | **705** unit/integration (202 shared, 457 api, 26 console, 20 guest) + **16** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

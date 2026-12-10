@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { OTP_MAX_ATTEMPTS, OTP_RESEND_AFTER_MS, OTP_TTL_MS } from '@dinegrid/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
-import { customers, guestSessions, otpChallenges, rateLimits } from '../../db/schema';
+import { customers, guestSessions, otpChallenges, outboxEvents, rateLimits } from '../../db/schema';
 import { newId } from '../../lib/id';
 import type { OtpMessage, OtpSender } from '../../lib/otp';
 import { manualClock } from '../../../test/helpers/clock';
@@ -148,6 +148,20 @@ describe('phone verification', () => {
       .get();
     expect(customer).toMatchObject({ phone: E164 });
     expect((await guestRow(phone))?.customerId).toBe(customer!.id);
+    // Staff screens and the table hear about it (Task 3.1), without the number.
+    const announced = await db
+      .select()
+      .from(outboxEvents)
+      .where(
+        and(
+          eq(outboxEvents.entityId, (await guestRow(phone))!.id),
+          eq(outboxEvents.type, 'dining.guest_updated'),
+        ),
+      )
+      .all();
+    expect(announced).toHaveLength(1);
+    expect(announced[0]?.deliveredAt).not.toBeNull();
+    expect(JSON.stringify(announced)).not.toContain(E164.slice(3));
 
     // Used up.
     expect((await verify(phone, challenge.challengeId, code)).status).toBe(409);

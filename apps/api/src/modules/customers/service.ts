@@ -17,7 +17,7 @@ import { log } from '../../lib/log';
 import { otpHash, otpMatches, randomOtpCode, type OtpSender } from '../../lib/otp';
 import * as rateLimit from '../../lib/rate-limit';
 import { HOUR_MS } from '../../lib/time';
-import { guestState, requireActive, type GuestResult } from '../dining/service';
+import { guestEvent, guestState, requireActive, type GuestResult } from '../dining/service';
 import * as repo from './repo';
 
 /**
@@ -148,6 +148,7 @@ export async function verifyPhoneCode(
       repo.consumeChallenge(tdb, challenge.id, now),
       repo.upsertCustomer(tdb, newId(), challenge.phone, now),
       repo.linkGuest(tdb, row.guest.id, challenge.phone),
+      guestEvent(tdb, row, 'dining.guest_updated', now),
     ]);
   } catch (error) {
     if (isBatchAssertionFailure(error)) throw errors.conflict('This code was already used');
@@ -160,6 +161,9 @@ export async function verifyPhoneCode(
 export async function removePhone(deps: OtpDeps, token: string | undefined) {
   const row = await requireActive(deps.db, token, deps.now);
   const tdb = new TenantDb(deps.db, row.guest.tenantId);
-  await runBatch(deps.db, [repo.linkGuest(tdb, row.guest.id, null)]);
+  await runBatch(deps.db, [
+    repo.linkGuest(tdb, row.guest.id, null),
+    guestEvent(tdb, row, 'dining.guest_updated', deps.now),
+  ]);
   return guestState(deps.db, token, deps.now);
 }

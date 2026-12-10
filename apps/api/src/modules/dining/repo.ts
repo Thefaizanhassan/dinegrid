@@ -180,6 +180,15 @@ export function endGuest(tdb: TenantDb, guestId: string, reason: GuestEndReason,
     );
 }
 
+/** The guest is still at the table, as a batch guard. */
+export function isGuestActiveSql(tdb: TenantDb, guestId: string): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${guestSessions} WHERE ${tdb.scope(
+    guestSessions.tenantId,
+    eq(guestSessions.id, guestId),
+    isNull(guestSessions.endedAt),
+  )})`;
+}
+
 export function renameGuest(tdb: TenantDb, guestId: string, displayName: string | null) {
   return tdb.db
     .update(guestSessions)
@@ -190,9 +199,7 @@ export function renameGuest(tdb: TenantDb, guestId: string, displayName: string 
         eq(guestSessions.id, guestId),
         isNull(guestSessions.endedAt),
       ),
-    )
-    .returning({ id: guestSessions.id })
-    .get();
+    );
 }
 
 /** Guests still at the session, in the order they joined. */

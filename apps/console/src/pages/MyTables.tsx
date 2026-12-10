@@ -5,10 +5,13 @@ import { Alert, Loading, PageHeader, SelectField, TextField } from '../component
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { waiterOptions } from './Assignments';
 
 type Message = { kind: 'error' | 'success'; text: string } | null;
+
+const LIVE_EVENTS = ['assignment.changed'] as const;
 
 /** A waiter's own tables, with handover to a colleague (`table.handover.own`). */
 export function MyTablesPage() {
@@ -32,6 +35,7 @@ export function MyTablesPage() {
     },
     [branch?.id],
   );
+  const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
   const colleagues = (data.data?.waiters ?? []).filter(
     (w) => w.membershipId !== active?.membershipId,
   );
@@ -48,6 +52,7 @@ export function MyTablesPage() {
   return (
     <>
       <PageHeader title="My tables">
+        {branch ? <LiveStatus status={live} /> : null}
         {branch ? (
           <button type="button" onClick={() => data.reload()}>
             Refresh

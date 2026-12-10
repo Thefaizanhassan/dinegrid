@@ -18,6 +18,7 @@ import { can } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
 import { requireUsable } from '../subscriptions/service';
 import { activeBranch, getTable } from '../tables/service';
+import * as realtime from '../realtime/repo';
 import * as repo from './repo';
 
 const CHANGED_MEANWHILE =
@@ -132,6 +133,21 @@ export async function tableHistory(
  * One batch: guards (waiter still eligible, table still active, current assignment still
  * active), release of the current assignment, the new assignment and the audit entry.
  */
+/** The outbox event for a change of waiter at one table (staff screens of the outlet). */
+function assignmentEvent(
+  tdb: TenantDb,
+  branchId: string,
+  tableId: string,
+  data: { tableCode?: string; waiterMembershipId: string | null; fromMembershipId: string | null },
+  now: number,
+) {
+  return realtime.outboxEvent(
+    tdb,
+    { branchId, type: 'assignment.changed', entity: { type: 'table', id: tableId }, data },
+    now,
+  );
+}
+
 export async function assignTable(
   tdb: TenantDb,
   ctx: TenantContext,
@@ -207,6 +223,17 @@ export async function assignTable(
       },
       now,
     ),
+    assignmentEvent(
+      tdb,
+      branchId,
+      tableId,
+      {
+        tableCode: table.code,
+        waiterMembershipId: input.waiterMembershipId,
+        fromMembershipId: current?.waiterMembershipId ?? null,
+      },
+      now,
+    ),
   ]).catch(rethrowRace);
   return loadDto(tdb, id);
 }
@@ -239,6 +266,17 @@ export async function unassignTable(
         entityType: 'table',
         entityId: table.id,
         data: { assignmentId: current.id, waiterMembershipId: current.waiterMembershipId },
+      },
+      now,
+    ),
+    assignmentEvent(
+      tdb,
+      table.branchId,
+      table.id,
+      {
+        tableCode: table.code,
+        waiterMembershipId: null,
+        fromMembershipId: current.waiterMembershipId,
       },
       now,
     ),
@@ -344,6 +382,13 @@ export async function bulkHandover(
             ...(note ? { note } : {}),
           },
         },
+        now,
+      ),
+      assignmentEvent(
+        tdb,
+        branchId,
+        m.from.tableId,
+        { waiterMembershipId: input.toMembershipId, fromMembershipId: from },
         now,
       ),
     ]),

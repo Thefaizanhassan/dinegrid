@@ -12,6 +12,7 @@ export * from './permissions';
 export * from './platform';
 export * from './platform-admin';
 export * from './profile';
+export * from './realtime';
 export * from './registration';
 export * from './subscriptions';
 export * from './tables';

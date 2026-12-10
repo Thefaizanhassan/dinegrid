@@ -12,3 +12,4 @@ export * from './menu';
 export * from './customers';
 export * from './dining';
 export * from './orders';
+export * from './outbox';

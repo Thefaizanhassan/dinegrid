@@ -1,3 +1,4 @@
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from '../env';
 import { errors } from '../lib/errors';
@@ -19,17 +20,22 @@ export const csrfMiddleware = createMiddleware<AppEnv>(async (c, next) => {
     const origin = c.req.header('origin');
     const crossSite = c.req.header('sec-fetch-site') === 'cross-site';
     if (origin !== undefined || crossSite) {
-      const allowed = new Set(
-        (c.env.ALLOWED_ORIGINS ?? '')
-          .split(',')
-          .map((o) => o.trim())
-          .filter(Boolean),
-      );
-      allowed.add(new URL(c.req.url).origin);
-      if (origin === undefined || !allowed.has(origin)) {
+      if (origin === undefined || !isAllowedOrigin(c, origin)) {
         throw errors.forbidden('Cross-site request blocked');
       }
     }
   }
   await next();
 });
+
+/** This site's own origin, or one listed in ALLOWED_ORIGINS (e.g. the Vite dev server). */
+export function isAllowedOrigin(c: Context<AppEnv>, origin: string): boolean {
+  const allowed = new Set(
+    (c.env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+  );
+  allowed.add(new URL(c.req.url).origin);
+  return allowed.has(origin);
+}

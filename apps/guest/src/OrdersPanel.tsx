@@ -4,14 +4,15 @@ import { getJson } from './api';
 import { orderStatusText } from './cart';
 import { formatInr } from './menu';
 
-/** While an order waits for the staff, look again this often (live updates come later). */
+/** While an order waits for the staff and the phone is not live, look again this often. */
 const WAITING_REFRESH_MS = 20_000;
 
 /**
  * Every order placed at this table in this visit, newest first, with its state. `version`
- * changes when this phone places an order, so the list is read again.
+ * changes when the list should be read again: this phone placed an order, or a live update
+ * says an order at the table changed. `live`: updates arrive by themselves, so no polling.
  */
-export function OrdersPanel({ version }: { version: number }) {
+export function OrdersPanel({ version, live = false }: { version: number; live?: boolean }) {
   const [orders, setOrders] = useState<GuestOrderDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,12 +34,12 @@ export function OrdersPanel({ version }: { version: number }) {
 
   const waiting = orders?.some((o) => o.status === 'placed') ?? false;
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || live) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void load();
     }, WAITING_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [waiting, load]);
+  }, [waiting, live, load]);
 
   if (orders === null || orders.length === 0) {
     return error ? <p role="alert">{error}</p> : null;

@@ -1,5 +1,6 @@
 import {
   guestLabel,
+  ORDER_EVENTS,
   ORDER_LIST_FILTERS,
   ORDER_REJECT_REASON_MAX_LENGTH,
   type OrderDto,
@@ -10,6 +11,7 @@ import { Alert, Loading, PageHeader, TextField } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatInr, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 
 type Filter = (typeof ORDER_LIST_FILTERS)[number];
@@ -31,7 +33,7 @@ const STATUS_TEXT: Record<OrderDto['status'], string> = {
 /**
  * Orders guests sent from their phones (Task 2.9). New orders wait here, oldest first,
  * until a member of staff confirms or turns them down; the guest's phone shows which.
- * The list refreshes on request; live updates come with the kitchen screens.
+ * The list updates by itself as orders arrive and are decided (Task 3.1).
  */
 export function OrdersPage() {
   const { branch, picker } = useOutlet();
@@ -50,6 +52,17 @@ export function OrdersPage() {
     },
     [branch?.id, filter],
   );
+  const [notice, setNotice] = useState<string | null>(null);
+  const live = useBranchEvents(branch?.id, ORDER_EVENTS, (events) => {
+    data.refresh();
+    const placed = events.filter((e) => e.type === 'order.placed');
+    const last = placed.at(-1)?.data;
+    if (placed.length === 1 && last) {
+      setNotice(`New order #${String(last.number)} from table ${String(last.tableCode)}.`);
+    } else if (placed.length > 1) {
+      setNotice(`${placed.length} new orders.`);
+    }
+  });
 
   function done(text: string) {
     setMessage({ kind: 'success', text });
@@ -64,6 +77,7 @@ export function OrdersPage() {
   return (
     <>
       <PageHeader title="Orders">
+        {branch ? <LiveStatus status={live} /> : null}
         {branch ? (
           <button type="button" onClick={() => data.reload()} disabled={data.loading}>
             Refresh
@@ -89,6 +103,14 @@ export function OrdersPage() {
         </div>
       ) : null}
       {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      {notice ? (
+        <p className="notice" role="status">
+          {notice}{' '}
+          <button type="button" className="link" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </p>
+      ) : null}
       {data.loading ? <Loading /> : null}
       {data.error ? <Alert>{data.error}</Alert> : null}
       {branch && data.data ? (

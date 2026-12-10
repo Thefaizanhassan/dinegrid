@@ -5,6 +5,7 @@ import type { OtpSender } from './lib/otp';
 import { systemClock, type Clock } from './lib/time';
 import { sessionMiddleware } from './middleware/auth';
 import { csrfMiddleware } from './middleware/csrf';
+import { deliverEventsMiddleware } from './middleware/deliver-events';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestIdMiddleware } from './middleware/request-id';
 import { authRoutes } from './modules/auth/routes';
@@ -23,6 +24,7 @@ import { profileRoutes } from './modules/profile/routes';
 import { assignmentRoutes } from './modules/assignments/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { publicRoutes } from './modules/public/routes';
+import { realtimeRoutes } from './modules/realtime/routes';
 import { tableRoutes } from './modules/tables/routes';
 import { tenantRoutes } from './modules/tenant/routes';
 
@@ -55,6 +57,8 @@ export function createApp(options: AppOptions = {}) {
   );
   app.use('/api/*', csrfMiddleware);
   app.use('/api/*', sessionMiddleware);
+  // After a successful change: push its outbox events to the live hubs (Task 3.1).
+  app.use('/api/*', deliverEventsMiddleware);
 
   app.route('/api/v1/health', healthRoutes);
   app.route('/api/v1/auth', authRoutes);
@@ -75,6 +79,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/public', publicRoutes);
   app.route('/api/v1/guest', guestSessionRoutes);
   app.route('/api/v1/guest', guestOrderRoutes);
+  app.route('/api/v1/realtime', realtimeRoutes);
   // A table's QR address: the guest app's page (wrangler.jsonc runs the Worker first for /t/*).
   app.route('/t', guestAppRoutes);
 

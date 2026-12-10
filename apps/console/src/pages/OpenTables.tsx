@@ -1,18 +1,27 @@
-import { guestLabel, type DiningSessionDto } from '@dinegrid/shared';
+import {
+  DINING_EVENTS,
+  guestLabel,
+  type DiningSessionDto,
+  type RealtimeEventType,
+} from '@dinegrid/shared';
 import { useState } from 'react';
 import { useOutlet } from '../components/OutletPicker';
 import { Alert, Loading, PageHeader } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 
 type Message = { kind: 'error' | 'success'; text: string } | null;
 
+/** Guests come and go, tables close, and the waiter column changes with assignments. */
+const LIVE_EVENTS: readonly RealtimeEventType[] = [...DINING_EVENTS, 'assignment.changed'];
+
 /**
  * The outlet's occupied tables (Task 2.7): a table is open from the first guest who joins
  * it from its QR code until staff close it. Closing frees the table: the guests' phones are
- * told, and the next scan starts a new sitting.
+ * told, and the next scan starts a new sitting. The list updates by itself (Task 3.1).
  */
 export function OpenTablesPage() {
   const { branch, picker } = useOutlet();
@@ -30,6 +39,7 @@ export function OpenTablesPage() {
     },
     [branch?.id],
   );
+  const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
 
   function done(text: string) {
     setMessage({ kind: 'success', text });
@@ -44,6 +54,7 @@ export function OpenTablesPage() {
   return (
     <>
       <PageHeader title="Open tables">
+        {branch ? <LiveStatus status={live} /> : null}
         {branch ? (
           <button type="button" onClick={() => data.reload()} disabled={data.loading}>
             Refresh

@@ -27,6 +27,7 @@ import { activeTableSql } from '../assignments/repo';
 import { auditEntry, type AuditActor } from '../audit/service';
 import * as guestRepo from '../guest/repo';
 import * as publicRepo from '../public/repo';
+import * as realtime from '../realtime/repo';
 import { activeBranch } from '../tables/service';
 import * as repo from './repo';
 
@@ -169,7 +170,10 @@ export async function joinTable(
   const current = await lookup(db, token, now);
   if (current.kind === 'active' && current.row.dining.tableId === table.tableId) {
     if (input.displayName !== undefined && input.displayName !== current.row.guest.displayName) {
-      await repo.renameGuest(tdb, current.row.guest.id, input.displayName);
+      await runBatch(db, [
+        repo.renameGuest(tdb, current.row.guest.id, input.displayName),
+        guestEvent(tdb, current.row, 'dining.guest_updated', now),
+      ]);
     }
     return guestState(db, token, now);
   }
@@ -186,8 +190,15 @@ export async function joinTable(
             'moved',
             now,
           ),
+          guestEvent(
+            new TenantDb(db, current.row.guest.tenantId),
+            current.row,
+            'dining.guest_left',
+            now,
+          ),
         ]
       : [];
+  const guestId = newId();
   try {
     await runBatch(db, [
       ...moved,
@@ -207,7 +218,7 @@ export async function joinTable(
       }),
       batchAssertion(db, 'dining_table_has_room', repo.hasRoomSql(tdb, table.tableId)),
       repo.insertGuest(tdb, {
-        id: newId(),
+        id: guestId,
         tableId: table.tableId,
         tokenHash,
         displayName: input.displayName ?? null,
@@ -221,6 +232,17 @@ export async function joinTable(
         expiresAt,
       }),
       repo.touchTable(tdb, table.tableId, now),
+      realtime.outboxEvent(
+        tdb,
+        {
+          branchId: table.branchId,
+          diningSessionId: realtime.openSessionIdSql(tdb, table.tableId),
+          type: 'dining.guest_joined',
+          entity: { type: 'guest_session', id: guestId },
+          data: { tableCode: table.tableCode },
+        },
+        now,
+      ),
     ]);
   } catch (error) {
     if (!isBatchAssertionFailure(error)) throw error;
@@ -235,6 +257,30 @@ export async function joinTable(
     state: { session: await toGuestDto(db, row), ended: null },
     cookie: { set: newToken, expiresAt },
   };
+}
+
+/**
+ * The outbox event for a change to one guest at a table (Task 3.1): staff screens and the
+ * phones at the table hear it. `guestSessionId` lets the table's hub close that phone's
+ * connection when it leaves.
+ */
+export function guestEvent(
+  tdb: TenantDb,
+  row: GuestRow,
+  type: 'dining.guest_left' | 'dining.guest_updated',
+  now: number,
+) {
+  return realtime.outboxEvent(
+    tdb,
+    {
+      branchId: row.dining.branchId,
+      diningSessionId: row.dining.id,
+      type,
+      entity: { type: 'guest_session', id: row.guest.id },
+      data: { tableCode: row.tableCode, guestSessionId: row.guest.id },
+    },
+    now,
+  );
 }
 
 export async function requireActive(db: Database, token: string | undefined, now: number) {
@@ -253,8 +299,15 @@ export async function updateGuest(
   const row = await requireActive(db, token, now);
   if (input.displayName !== undefined) {
     const tdb = new TenantDb(db, row.guest.tenantId);
-    if (!(await repo.renameGuest(tdb, row.guest.id, input.displayName))) {
-      throw errors.conflict('This table is not open right now');
+    try {
+      await runBatch(db, [
+        batchAssertion(db, 'guest_active', repo.isGuestActiveSql(tdb, row.guest.id)),
+        repo.renameGuest(tdb, row.guest.id, input.displayName),
+        guestEvent(tdb, row, 'dining.guest_updated', now),
+      ]);
+    } catch (error) {
+      if (isBatchAssertionFailure(error)) throw errors.conflict('This table is not open right now');
+      throw error;
     }
   }
   return guestState(db, token, now);
@@ -272,7 +325,10 @@ export async function leaveTable(
   const found = await lookup(db, token, now);
   if (found.kind === 'active') {
     const tdb = new TenantDb(db, found.row.guest.tenantId);
-    await runBatch(db, [repo.endGuest(tdb, found.row.guest.id, 'left', now)]);
+    await runBatch(db, [
+      repo.endGuest(tdb, found.row.guest.id, 'left', now),
+      guestEvent(tdb, found.row, 'dining.guest_left', now),
+    ]);
   }
   return { state: { session: null, ended: 'left' }, cookie: { clear: true } };
 }
@@ -394,6 +450,17 @@ export async function closeDiningSession(
             guests: guests.length,
             openedAt: row.s.openedAt,
           },
+        },
+        now,
+      ),
+      realtime.outboxEvent(
+        tdb,
+        {
+          branchId: row.s.branchId,
+          diningSessionId: row.s.id,
+          type: 'dining.closed',
+          entity: { type: 'dining_session', id: row.s.id },
+          data: { tableCode: row.tableCode, reason: 'closed_by_staff' },
         },
         now,
       ),

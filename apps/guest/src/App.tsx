@@ -9,6 +9,7 @@ import { getJson, GuestApiError } from './api';
 import { addLine, itemCount, loadCart, priceCart, saveCart, type CartLine } from './cart';
 import { CartSheet } from './CartSheet';
 import { formatInr, tokenFromPath } from './menu';
+import { useTableLive } from './live';
 import { MenuView } from './MenuView';
 import { OrdersPanel } from './OrdersPanel';
 import { TablePanel } from './TablePanel';
@@ -22,7 +23,7 @@ type State =
 /**
  * What a table's QR code opens (Task 2.6): the restaurant's branding, the table, the
  * guest's place at it (Task 2.7), the menu of its outlet as the server offers it now, and,
- * once the guest has joined the table, their order (Task 2.9).
+ * once the guest has joined the table, their order (Task 2.9), kept up to date live (Task 3.1).
  */
 export function App() {
   const [token] = useState(() => tokenFromPath(window.location.pathname));
@@ -32,6 +33,7 @@ export function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersVersion, setOrdersVersion] = useState(0);
   const [placed, setPlaced] = useState<number | null>(null);
+  const [tableVersion, setTableVersion] = useState(0);
 
   useEffect(() => {
     if (token) saveCart(token, cart);
@@ -42,6 +44,12 @@ export function App() {
     (guest: GuestStateDto) => setJoinedHere(guest.session?.diningSession.table.id === tableId),
     [tableId],
   );
+
+  // While at this table, the staff's decisions and other guests' changes arrive by themselves.
+  const live = useTableLive(joinedHere, (change) => {
+    if (change.table) setTableVersion((v) => v + 1);
+    if (change.orders) setOrdersVersion((v) => v + 1);
+  });
 
   /** `quietly`: a refresh in the background keeps the menu on screen if it fails. */
   const load = useCallback(
@@ -139,13 +147,15 @@ export function App() {
         </p>
       </header>
       {r.promoMessage ? <p className="guest__promo">{r.promoMessage}</p> : null}
-      {token ? <TablePanel table={table} qrToken={token} onState={onGuestState} /> : null}
+      {token ? (
+        <TablePanel table={table} qrToken={token} onState={onGuestState} version={tableVersion} />
+      ) : null}
       {placed !== null ? (
         <p className="guest__placed" role="status">
           Order #{placed} is sent. The staff will confirm it shortly.
         </p>
       ) : null}
-      {joinedHere ? <OrdersPanel version={ordersVersion} /> : null}
+      {joinedHere ? <OrdersPanel version={ordersVersion} live={live === 'live'} /> : null}
       <MenuView
         menu={state.menu}
         onAdd={

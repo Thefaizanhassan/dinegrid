@@ -21,6 +21,7 @@ import { can } from '../../middleware/permissions';
 import { releaseActive } from '../assignments/repo';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
 import { closeOpen } from '../dining/repo';
+import * as realtime from '../realtime/repo';
 import { getBranch } from '../branches/service';
 import { requireUsable, tableCapacity, type Capacity } from '../subscriptions/service';
 import * as repo from './repo';
@@ -353,6 +354,28 @@ export async function setTableArchived(
     // Archiving also ends the table's sitting: its guests' phones stop being at the table.
     ...(archived
       ? [
+          // Events first: the sitting is found while it is still open.
+          realtime.outboxEvent(
+            tdb,
+            {
+              branchId: current.branchId,
+              diningSessionId: realtime.openSessionIdSql(tdb, id),
+              type: 'dining.closed',
+              entity: { type: 'table', id },
+              data: { tableCode: current.code, reason: 'table_archived' },
+            },
+            now,
+          ),
+          realtime.outboxEvent(
+            tdb,
+            {
+              branchId: current.branchId,
+              type: 'assignment.changed',
+              entity: { type: 'table', id },
+              data: { tableCode: current.code, waiterMembershipId: null },
+            },
+            now,
+          ),
           releaseActive(tdb, { tableId: id }, 'table_archived', actor.userId, now),
           ...closeOpen(tdb, { tableId: id }, 'table_archived', null, now),
         ]

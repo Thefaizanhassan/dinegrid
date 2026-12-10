@@ -120,6 +120,8 @@ D1 has no interactive transactions. The atomic unit is a single `batch()` of sta
 3. A Queue consumer, plus a cron sweeper as a safety net, delivers any event still undelivered. Consumers are idempotent (keyed by event id).
 4. Clients carry a per-entity `version` and resync from D1 after reconnect or a version gap.
 
+**As built in Task 3.1** (D-136 – D-143): the `outbox_events` table (migration 0014) is written inside the business batch; a middleware delivers due events after every successful non-GET request (`waitUntil`), and a cron trigger every minute delivers what is left and purges old rows. Queues are not used yet. Events only say what changed; screens fetch the data again through the API, and every connection starts with `hello`, on which the screen fetches everything. Code: `apps/api/src/modules/realtime/` (`repo.ts` writes events, `delivery.ts` delivers, `hubs.ts` holds the two Durable Object classes, `routes.ts` checks who may connect), and `createRealtimeClient` in `packages/shared/src/realtime.ts` for the browsers.
+
 This meets the "events must not be silently lost" requirement without requiring D1 and Durable Objects to commit together.
 
 ### D1-specific design rules
@@ -535,6 +537,20 @@ Phase definitions follow the spec. **Phase 1** is broken into the task sequence 
 | 1.10 | The three subscription plans (Starter, Professional, Enterprise), subscriptions, entitlements checks, trial/grace states (lifecycle automation via Workflows comes later). Prices and limits are data the Super Admin edits, not code | Limit enforcement tests; expired-subscription tests |
 | 1.11 | Restaurant profile & branding (R2 uploads, validation) | File type/size validation; tenant-scoped keys |
 | 1.12 | Console app scaffold + login + registration + branches + staff + branding screens wired to the real API | Playwright: register → login → create branch → invite staff |
+
+### Phase 2 — done
+
+Tasks 2.0–2.9 as listed in `checklist.md`.
+
+### Phase 3 — Real-time operations (task sequence)
+
+| Task | Scope | Acceptance |
+|---|---|---|
+| 3.1 | Real-time foundation: `outbox_events` written in the same batch as each change; delivery after the request plus a cron sweep with retries; `BranchHub` (staff, per outlet) and `DiningSessionHub` (phones, per sitting) Durable Objects; authenticated WebSocket endpoints; live console Orders, Open tables, Assignments and My tables; live guest table panel and orders | Events only for stored changes; staff of other outlets and guests of other tables receive nothing; guests receive no data; retries and give-up; e2e: a new order and its confirmation appear without refreshing |
+| 3.2 | Counter verification: a counter screen for orders waiting for confirmation, sound/visual alerts, a per-outlet setting for whether phone orders need staff confirmation before the kitchen sees them | Setting enforced by the server; alerts tested; e2e |
+| 3.3 | Kitchen stations and KDS routing: stations per outlet, menu items routed to stations, a kitchen display per station with item states (preparing, ready, served), live | Routing and state transitions tested (no skipping, no duplicates under concurrency); e2e |
+| 3.4 | Waiter interface and assistance: a phone-first waiter view of their tables with live orders and states; guests call a waiter or ask for the bill; handover from the phone | Requests reach only the table's waiter (or the outlet when unassigned); e2e |
+| 3.5 | Table status engine: free / seated / ordered / served / bill requested / closed, derived on the server from sittings, orders and requests, shown live on a floor view | Status rules tested; live floor view e2e |
 
 ### Later phases (summary)
 

@@ -52,7 +52,21 @@
   // Logos and banners (Task 1.11). Keys: tenants/<tenantId>/branding/<mediaId>.<ext>.
   // Local development and tests use a local bucket; deployed buckets are set per environment.
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media" }],
-  // Other bindings (KV, Durable Objects, Queues) are added by the tasks that need them.
+  // Live updates (Task 3.1): one hub per outlet for staff screens, one per table sitting for
+  // the guests' phones. WebSockets use the Hibernation API, so idle connections cost little.
+  // Hubs hold no business data (D1 is the truth); they only pass events on.
+  "durable_objects": {
+    "bindings": [
+      { "name": "BRANCH_HUB", "class_name": "BranchHub" },
+      { "name": "DINING_SESSION_HUB", "class_name": "DiningSessionHub" },
+    ],
+  },
+  // Durable Object class history (inherited by every environment). Append, never edit.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BranchHub", "DiningSessionHub"] }],
+  // Every minute: deliver outbox events that failed right after their change, and delete
+  // old ones (src/index.ts → modules/realtime/delivery.ts).
+  "triggers": { "crons": ["* * * * *"] },
+  // Other bindings (KV, Queues) are added by the tasks that need them.
 
   // Deployed environments. Bindings and vars are NOT inherited from the top level, so each
   // environment repeats them. Step-by-step setup: docs/setup-and-deployment.md.
@@ -78,6 +92,13 @@
         },
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-staging" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "BRANCH_HUB", "class_name": "BranchHub" },
+          { "name": "DINING_SESSION_HUB", "class_name": "DiningSessionHub" },
+        ],
+      },
+      "triggers": { "crons": ["* * * * *"] },
     },
     "production": {
       // Serve only on your own domain once it is added (see the guide, step "Custom domain").
@@ -100,6 +121,13 @@
         },
       ],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-production" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "BRANCH_HUB", "class_name": "BranchHub" },
+          { "name": "DINING_SESSION_HUB", "class_name": "DiningSessionHub" },
+        ],
+      },
+      "triggers": { "crons": ["* * * * *"] },
     },
   },
 }

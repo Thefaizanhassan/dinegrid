@@ -5,8 +5,12 @@ import { Alert, Loading, PageHeader, SelectField, TextField } from '../component
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { LiveStatus, useBranchEvents } from '../lib/realtime';
 
 type Message = { kind: 'error' | 'success'; text: string } | null;
+
+/** Assignments change here, on a waiter's phone (handover) and when tables are archived. */
+const LIVE_EVENTS = ['assignment.changed'] as const;
 
 const REASONS: Record<string, string> = {
   handover: 'Handed over',
@@ -45,6 +49,7 @@ export function AssignmentsPage() {
     },
     [branch?.id],
   );
+  const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
 
   function done(text: string) {
     setMessage({ kind: 'success', text });
@@ -62,7 +67,9 @@ export function AssignmentsPage() {
 
   return (
     <>
-      <PageHeader title="Waiter assignments" />
+      <PageHeader title="Waiter assignments">
+        {branch ? <LiveStatus status={live} /> : null}
+      </PageHeader>
       {picker}
       {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {data.loading ? <Loading /> : null}

@@ -8,7 +8,8 @@ import { defineConfig } from 'vite';
  * Built into the console's dist under /g/ (build the console first: its build empties dist).
  * The Worker answers every QR address /t/<token> with /g/index.html (wrangler.jsonc). In
  * development, `pnpm dev` serves it on :5174 at /t/<token> and forwards /api to the Worker,
- * whose `pnpm dev` prints QR codes for this address (GUEST_BASE_URL).
+ * whose `pnpm dev` prints QR codes for this address (GUEST_BASE_URL); `ws: true` forwards the
+ * live-update WebSocket (/api/v1/realtime/guest) too.
  */
 export default defineConfig(({ command }) => ({
   plugins: [react()],
@@ -16,7 +17,7 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 5174,
     strictPort: true,
-    proxy: { '/api': 'http://localhost:8787' },
+    proxy: { '/api': { target: 'http://localhost:8787', ws: true } },
   },
   build: { outDir: '../console/dist/g', emptyOutDir: true, sourcemap: true },
 }));

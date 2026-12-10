@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from './api';
 
-/** Loads data on mount (and when `deps` change); `reload()` fetches again. */
+/**
+ * Loads data on mount (and when `deps` change); `reload()` fetches again. `refresh()` also
+ * fetches again but without the loading state (live updates: the list stays as it is until
+ * the new one arrives).
+ */
 export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const quiet = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
+    if (!quiet.current) setLoading(true);
+    quiet.current = false;
     load(controller.signal)
       .then((value) => {
         setData(value);
@@ -26,5 +32,9 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkn
   }, [...deps, version]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  return { data, setData, error, loading, reload };
+  const refresh = useCallback(() => {
+    quiet.current = true;
+    setVersion((v) => v + 1);
+  }, []);
+  return { data, setData, error, loading, reload, refresh };
 }

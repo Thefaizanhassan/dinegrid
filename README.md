@@ -2,9 +2,9 @@
 
 DineGrid is a multi-restaurant (multi-tenant) software service for restaurants in India: restaurant management, point of sale, QR-code table ordering, kitchen display, billing with GST, and a waiter interface. One DineGrid installation serves many restaurants; each restaurant's data is kept strictly separate from every other's.
 
-It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database and R2 for images. Later phases add Durable Objects (live updates), Queues (background work) and KV.
+It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database, R2 for images and Durable Objects for live updates. Later phases add Queues (background work) and KV.
 
-**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (live updates, kitchen display, waiter app) is next. See the [implementation checklist](docs/checklist.md) for exactly what works.
+**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is under way: live updates are done (Task 3.1); counter verification, the kitchen display, the waiter app and table status come next. See the [implementation checklist](docs/checklist.md) for exactly what works.
 
 ---
 
@@ -30,6 +30,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - **Several guests per table:** each guest taps "Join table" on their own phone (a first name is optional) and sees who else is at the table; the first one opens the table's sitting. Staff see every open table of an outlet on the **Open tables** page (guests, waiter, since when, idle tables) and close a table when the guests leave, which frees it for the next guests. Archiving a table or outlet closes it too
 - **Optional phone verification:** a guest at a table can verify their mobile number with a 6-digit code. The number becomes a customer of that restaurant only (for history and loyalty later); staff see a ✓ next to the guest, never the number, and the guest can remove it. **No SMS provider is connected yet**, so this is switched off in staging and production; in local development the code is shown on screen instead of being sent
 - **Ordering from the phone:** once a guest has joined the table they pick a size, add-ons, quantity and a note for the kitchen, collect dishes in a basket kept on the phone, and place the order. The server prices it again from the current menu (the phone sends no prices) and refuses it if the price changed; every order keeps a copy of what was ordered at what price, so later menu changes never alter it. Sending twice (a poor connection, a double tap) never makes two orders. Every guest at the table sees the table's orders and whether staff have confirmed them. Staff see an outlet's orders on the **Orders** page and confirm them or turn them down with a reason the guest sees. GST is currently added on top of menu prices (the owner's choice is pending; one setting changes it). Orders do not go to a kitchen screen yet (Phase 3)
+- **Live updates (Phase 3):** staff screens (Orders, Open tables, Waiter assignments, My tables) and guests' phones update by themselves: a new order appears on the Orders page with a "New order" notice, and the guest sees "Confirmed by the staff" a moment after the waiter taps Confirm, without anyone refreshing. Every change is stored together with an event, and events are delivered over WebSockets through Cloudflare Durable Objects (one per outlet for staff, one per table sitting for phones); an event that could not be delivered is retried by a job that runs every minute. Events only say *what* changed, and each screen reads the new data through the normal API, so permissions are always checked; staff of another outlet and guests at another table receive nothing. A "Live" marker shows when a page is connected; Refresh still works when it is not
 - Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
 **Menu (Phase 2)**
@@ -53,7 +54,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 |---|---|---|
 | 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
 | 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
-| 3 | Live updates, counter verification, kitchen display, waiter app, table status | Planned |
+| 3 | Live updates, counter verification, kitchen display, waiter app, table status | In progress (3.1 live updates done) |
 | 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Planned |
 | 5 | Inventory, recipes, suppliers, purchase orders | Planned |
 | 6 | Customers, loyalty, coupons, reviews | Planned |
@@ -74,6 +75,9 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
    │           platform, plans, subscriptions, profile, media, audit, …
    ├─ D1 (DB)     – all data, accessed through a tenant-scoped layer
    ├─ R2 (MEDIA)  – logos, banners and menu photos
+   ├─ Durable Objects – BranchHub (staff screens of one outlet) and
+   │                    DiningSessionHub (phones at one table): live WebSockets
+   ├─ Cron (every minute) – delivers live-update events left over, purges old ones
    └─ ASSETS      – built console and guest app files
 ```
 
@@ -152,7 +156,7 @@ pnpm dev:guest
 ## Testing
 
 - **Unit and integration tests** run inside the real Workers runtime (`workerd`) with a fresh D1 database per test file, via `@cloudflare/vitest-plugin`. They cover permissions, tenant isolation, concurrency (duplicate and simultaneous requests), database constraints and audit entries.
-- **Browser tests** (Playwright) run a restaurant's first day end to end: register, approval, outlet, invitation, a waiter joining, branding upload, suspension.
+- **Browser tests** (Playwright) run a restaurant's first day end to end: register, approval, outlet, invitation, a waiter joining, branding upload, menu, guests joining a table and ordering, the waiter confirming live, closing the table, suspension.
 - **CI** (GitHub Actions) runs both on every pull request and on `main`.
 
 ## Documentation

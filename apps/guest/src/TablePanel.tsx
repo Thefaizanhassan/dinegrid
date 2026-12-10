@@ -16,9 +16,12 @@ export function TablePanel({
   table,
   qrToken,
   onState,
+  version = 0,
 }: {
   table: Table;
   qrToken: string;
+  /** Changes when the place should be read again (a live update about this table). */
+  version?: number;
   /** Told whenever the guest's place changes (the app shows ordering only once joined). */
   onState?: (state: GuestStateDto) => void;
 }) {
@@ -54,6 +57,13 @@ export function TablePanel({
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (version === 0) return;
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [version, load]);
 
   async function act(run: () => Promise<GuestStateDto>) {
     setBusy(true);

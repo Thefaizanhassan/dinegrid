@@ -204,11 +204,12 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `order_items` | The lines of an order as priced then: menu item and size, **copies** of their names, veg / non-veg / egg, quantity (1–20), unit price, GST rate, items / GST / total, kitchen note. Later menu edits never change these | Yes |
 | | `order_item_addons` | Add-ons chosen for a line, with copies of the group and option names, price and food mark | Yes |
 | | `idempotency_keys` | The `Idempotency-Key` of each order request for 24 hours (per guest place): SHA-256 of the request and the order it produced, so a retried request returns the same order instead of placing a second one | Yes |
+| `0014_outbox.sql` | `outbox_events` | Live-update events (Task 3.1), written in the same batch as the change they announce: outlet, sitting (if any), type (`order.placed`, `dining.closed`, `assignment.changed`, …), what changed (entity type and id), a few words for staff notices (JSON), and delivery state (delivered time, tries, next try, failed time, last error). Delivered rows are deleted after 24 hours and failed ones after 7 days by the minute cron | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-Phase 2's tables end with `0013_orders.sql`. Phase 3 adds tables in new migration files (`0014_…` and later); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0014_outbox.sql` (Task 3.1). Later tasks add new files (`0015_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -293,6 +294,8 @@ In `env.staging.vars`:
 | `GUEST_BASE_URL` | The address printed in table QR codes, e.g. `https://order.example.com`. Empty means the address the console was opened on. **Set it before printing QR codes** for real tables: a code that is printed points at this address for as long as the sticker is on the table. That address must reach this Worker (for example a custom domain or route on it), because the page a code opens, `/t/<token>`, is served by the console |
 | `OTP_PROVIDER` | Leave **empty** | Who sends guest phone verification codes. Empty turns phone verification off (the guest app does not offer it). No SMS provider is supported yet; `dev` is refused outside local development |
 
+**Durable Objects and the cron trigger** need nothing created by hand. `wrangler.jsonc` declares the two classes (`BranchHub`, `DiningSessionHub`, migration tag `v1`) and a cron that runs every minute, for each environment; the first `wrangler deploy` creates them. They need the **Workers Paid** plan (SQLite-backed Durable Objects). Never rename or delete a class in `wrangler.jsonc` without adding a new Durable Object migration tag.
+
 ### 5.7 Create the tables (apply migrations)
 
 ```bash
@@ -356,6 +359,7 @@ Sign in as Super Admin → **Plans** → edit Starter, Professional and Enterpri
 - [ ] `pnpm deploy:production`
 - [ ] Super Admin created with `--remote --env production`
 - [ ] Health and ready checks, then a test sign-up
+- [ ] Live updates: open the Orders page (it shows "Live"), join a table from a phone and place an order; it appears without Refresh. Under **Workers → dinegrid-api-production → Settings → Triggers** the cron `* * * * *` is listed
 - [ ] Plan prices set
 - [ ] Custom domain (5.12)
 
@@ -420,11 +424,21 @@ Later phases add provider keys (email, SMS, payments) the same way; the SMS prov
 | `DB` (D1) | `apps/api/.wrangler/state` | `dinegrid-staging` | `dinegrid-production` |
 | `MEDIA` (R2) | local folder | `dinegrid-media-staging` | `dinegrid-media-production` |
 | `ASSETS` (static assets) | `apps/console/dist` (console) and `apps/console/dist/g` (guest app) | same, console built with `--mode staging` | same, console built with `--mode production` |
+| `BRANCH_HUB` (Durable Object, class `BranchHub`) | in-process (`wrangler dev`) | created on deploy | created on deploy |
+| `DINING_SESSION_HUB` (Durable Object, class `DiningSessionHub`) | in-process | created on deploy | created on deploy |
+
+Cron trigger: `* * * * *` (every minute) in every environment: delivers live-update events that were not delivered right after their request and purges old ones. `wrangler dev` does not run it on a schedule; to run it by hand, start the API with `pnpm --filter @dinegrid/api dev --test-scheduled` and call `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*"`.
 
 ### Settings in code
 
 | Name | Where | Value | Meaning |
 |---|---|---|---|
+| `DELIVERY_BATCH`, `SWEEP_BATCH` | `apps/api/src/modules/realtime/delivery.ts` | 50, 200 | Events delivered after one request / by one cron run |
+| `OUTBOX_MAX_ATTEMPTS`, retry delay | same | 10; 30 s doubling to 30 min | Delivery tries before an event is marked failed (logged as an error) |
+| `OUTBOX_KEEP_DELIVERED_MS`, `OUTBOX_KEEP_FAILED_MS` | same | 24 h, 7 days | When delivered and failed events are purged |
+| `STAFF_CONNECTION_MAX_AGE_MS`, `GUEST_CONNECTION_MAX_AGE_MS` | `apps/api/src/modules/realtime/routes.ts` | 30 min | Live connections are closed after this and reconnect, which checks permissions again |
+| `REALTIME_CONNECT_RULE` | same | 1,200 per IP per hour | Live connection attempts |
+| Hub connection caps | `apps/api/src/modules/realtime/hubs.ts` | 200 per outlet, 60 per table | Further connections get 429 |
 | `PRICES_INCLUDE_TAX` | `apps/api/src/lib/config.ts` | `false` | Whether menu prices already include GST. `false` (assumed until the owner decides, D-125): GST is added on top of each line from the item's GST rate, and guests see "Prices do not include GST". `true`: GST is worked out from inside the price. Changing it needs a deployment; orders already placed keep the way they were priced (`orders.tax_inclusive`) |
 
 ### Console build settings (`apps/console/.env.<mode>`)
@@ -509,4 +523,5 @@ Make changes through the console or the API, not with SQL: they write the audit 
 | `migrations apply` fails with "table already exists" | Migrations were pasted into the dashboard. Insert the missing rows into `d1_migrations` (`id`, `name`, `applied_at`) for the files that were run by hand, then apply again |
 | Images do not upload (deployed) | The R2 bucket for that environment does not exist (5.3) |
 | A restaurant cannot make changes (402) | Its subscription ended; the Super Admin sets it on the restaurant's page |
+| A page never shows "Live" (stays "Connecting…" / "Reconnecting…") | Locally: the console or guest dev server was started from an older checkout without `ws: true` in its Vite proxy, or the API is not running. Deployed: the console is opened on an address not in `ALLOWED_ORIGINS` (live connections are refused from foreign origins), or a proxy in front of the Worker blocks WebSockets. Pages still work with Refresh |
 | Locked out after failed logins | Wait 15 minutes (5 failed attempts per account per 15 minutes) |

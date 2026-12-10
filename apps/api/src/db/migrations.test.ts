@@ -288,6 +288,31 @@ describe('migrations', () => {
     expect(numbers?.sql).toMatch(/UNIQUE INDEX/);
   });
 
+  it('create the outbox (0014)', async () => {
+    expect(Object.keys(await columns('outbox_events')).sort()).toEqual(
+      [
+        'attempts',
+        'branch_id',
+        'created_at',
+        'data',
+        'delivered_at',
+        'dining_session_id',
+        'entity_id',
+        'entity_type',
+        'failed_at',
+        'id',
+        'last_error',
+        'next_attempt_at',
+        'tenant_id',
+        'type',
+      ].sort(),
+    );
+    const due = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'outbox_events_due_idx'",
+    ).first<{ sql: string }>();
+    expect(due?.sql).toMatch(/WHERE "delivered_at" IS NULL AND "failed_at" IS NULL/);
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

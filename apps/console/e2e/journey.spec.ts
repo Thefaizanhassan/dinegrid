@@ -409,7 +409,9 @@ test('a guest browses the outlet menu on a phone', async ({ browser }) => {
   await context.close();
 });
 
-test('two guests join a table; the waiter sees them and closes it', async ({ browser }) => {
+test('two guests join a table, order live with the waiter, and the waiter closes it', async ({
+  browser,
+}) => {
   const phones = await Promise.all([
     browser.newContext({ ...devices['Pixel 7'] }),
     browser.newContext({ ...devices['Pixel 7'] }),
@@ -437,11 +439,19 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
   await verifyPhone.getByRole('button', { name: 'Verify', exact: true }).click();
   await expect(meera.getByText('Phone verified: +91 ••••••3210')).toBeVisible();
 
+  // Live updates (Task 3.1): Meera's phone shows the second guest without reloading.
   await second.goto(qrPath);
   await second.getByRole('button', { name: 'Join table' }).click();
   await expect(second.getByText('2 people at this table: You and Meera')).toBeVisible();
-  await meera.reload();
   await expect(meera.getByText('2 people at this table: You (Meera) and Guest 2')).toBeVisible();
+
+  // The waiter keeps the Orders page open; new orders appear on it by themselves.
+  await waiter
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Orders' })
+    .click();
+  await expect(waiter.getByText(/No new orders/)).toBeVisible();
+  await expect(waiter.getByText('Live', { exact: true })).toBeVisible();
 
   // Meera orders from her phone: two half plates of Paneer Tikka with cheese dip. The
   // phone shows the price; the server prices the order again before taking it.
@@ -466,11 +476,9 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
   await expect(meeraOrders).toContainText('Sent, waiting for the staff');
   await expect(meera.getByRole('button', { name: /View order/ })).toHaveCount(0);
 
-  // The waiter confirms it; Meera's phone shows that when it next looks.
-  await waiter
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Orders' })
-    .click();
+  // It reaches the waiter's screen without a refresh; the confirmation reaches Meera's phone
+  // the same way.
+  await expect(waiter.getByText('New order #1 from table T1.')).toBeVisible();
   const order = waiter.getByRole('listitem', { name: 'Order #1' });
   await expect(order).toContainText('Table T1');
   await expect(order).toContainText('Meera');
@@ -484,7 +492,6 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
   await expect(waiter.getByRole('listitem', { name: 'Order #1' })).toContainText(
     `Confirmed by ${WAITER.name}`,
   );
-  await meeraOrders.getByRole('button', { name: 'Refresh' }).click();
   await expect(meeraOrders).toContainText('Confirmed by the staff');
 
   await waiter
@@ -498,20 +505,20 @@ test('two guests join a table; the waiter sees them and closes it', async ({ bro
   // The waiter handed T1 back to the owner earlier.
   await expect(row).toContainText('Asha Rao');
 
-  // The second guest leaves; the table stays open for Meera.
+  // The second guest leaves; the table stays open for Meera, and both screens show it.
+  await expect(waiter.getByText('Live', { exact: true })).toBeVisible();
   await second.getByRole('button', { name: 'Leave the table' }).click();
   await second.getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(second.getByText('You left the table.')).toBeVisible();
-  await waiter.getByRole('button', { name: 'Refresh' }).click();
   await expect(row).toContainText('1 guest');
+  await expect(meera.getByText('1 person at this table: You (Meera)')).toBeVisible();
 
   await row.getByRole('button', { name: 'Close table T1' }).click();
   await row.getByRole('button', { name: 'Close T1' }).click();
   await expect(waiter.getByText('Table T1 is closed and free for the next guests.')).toBeVisible();
   await expect(waiter.getByText(/No table is open/)).toBeVisible();
 
-  // Meera's phone learns it when she looks again, and may start a new visit.
-  await meera.reload();
+  // Meera's phone learns it at once, and may start a new visit.
   await expect(
     meera.getByText('Your table has been closed. Thank you for visiting!'),
   ).toBeVisible();
