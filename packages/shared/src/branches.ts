@@ -165,3 +165,26 @@ export type BranchDto = {
   createdAt: number;
   updatedAt: number;
 };
+
+/**
+ * How an outlet treats orders from guests' phones (Task 3.2):
+ * - `staff`: each order waits on the counter screen until staff confirm it (the default);
+ * - `auto`: orders are confirmed as soon as they are placed.
+ * Only confirmed orders go on to the kitchen (Task 3.3).
+ */
+export const ORDER_CONFIRMATION_MODES = ['staff', 'auto'] as const;
+export type OrderConfirmationMode = (typeof ORDER_CONFIRMATION_MODES)[number];
+export const DEFAULT_ORDER_CONFIRMATION: OrderConfirmationMode = 'staff';
+
+export const updateBranchSettingsSchema = z.strictObject({
+  orderConfirmation: z.enum(ORDER_CONFIRMATION_MODES),
+});
+export type UpdateBranchSettingsInput = z.infer<typeof updateBranchSettingsSchema>;
+
+/** An outlet's settings; defaults until someone changes them (`updatedAt` null). */
+export type BranchSettingsDto = {
+  branchId: string;
+  orderConfirmation: OrderConfirmationMode;
+  updatedAt: number | null;
+  updatedBy: { userId: string; displayName: string } | null;
+};

@@ -15,6 +15,7 @@ import { MenuPage } from './pages/Menu';
 import { MenuAvailabilityPage } from './pages/MenuAvailability';
 import { MenuItemPage } from './pages/MenuItem';
 import { MyTablesPage } from './pages/MyTables';
+import { CounterPage } from './pages/Counter';
 import { OrdersPage } from './pages/Orders';
 import { OpenTablesPage } from './pages/OpenTables';
 import { PrintQrPage } from './pages/PrintQr';
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
               { path: '/tables/print', element: <PrintQrPage /> },
               { path: '/assignments', element: <AssignmentsPage /> },
               { path: '/my-tables', element: <MyTablesPage /> },
+              { path: '/counter', element: <CounterPage /> },
               { path: '/orders', element: <OrdersPage /> },
               { path: '/open-tables', element: <OpenTablesPage /> },
               { path: '/menu', element: <MenuPage /> },

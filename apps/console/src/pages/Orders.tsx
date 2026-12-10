@@ -58,7 +58,11 @@ export function OrdersPage() {
     const placed = events.filter((e) => e.type === 'order.placed');
     const last = placed.at(-1)?.data;
     if (placed.length === 1 && last) {
-      setNotice(`New order #${String(last.number)} from table ${String(last.tableCode)}.`);
+      setNotice(
+        `New order #${String(last.number)} from table ${String(last.tableCode)}${
+          last.autoConfirmed ? ', confirmed automatically' : ''
+        }.`,
+      );
     } else if (placed.length > 1) {
       setNotice(`${placed.length} new orders.`);
     }
@@ -139,18 +143,25 @@ export function OrdersPage() {
   );
 }
 
-function OrderCard({
+/** One order with its lines and, while it waits, the buttons to confirm or turn it down. */
+export function OrderCard({
   order: o,
   now,
   canDecide,
   onDone,
   onError,
+  fresh = false,
+  overdue = false,
 }: {
   order: OrderDto;
   now: number;
   canDecide: boolean;
   onDone: (text: string) => void;
   onError: (error: unknown) => void;
+  /** Just arrived: highlighted for a few seconds (counter screen). */
+  fresh?: boolean;
+  /** Waited longer than the alert limit (counter screen). */
+  overdue?: boolean;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
@@ -177,12 +188,20 @@ function OrderCard({
   }
 
   return (
-    <li className={`card order order--${o.status}`} aria-label={title}>
+    <li
+      className={`card order order--${o.status}${fresh ? ' order--fresh' : ''}${overdue ? ' order--overdue' : ''}`}
+      aria-label={title}
+    >
       <div className="order__head">
         <h2>
           {title} · Table {o.table.code}
         </h2>
-        <span className={`badge badge--order-${o.status}`}>{STATUS_TEXT[o.status]}</span>
+        <span className="order__badges">
+          {overdue ? (
+            <span className="badge badge--overdue">Waiting {formatSince(o.placedAt, now)}</span>
+          ) : null}
+          <span className={`badge badge--order-${o.status}`}>{STATUS_TEXT[o.status]}</span>
+        </span>
       </div>
       <p className="small muted">
         {guestLabel(o.guest)} ·{' '}
@@ -214,7 +233,11 @@ function OrderCard({
       </p>
       {o.status !== 'placed' ? (
         <p className="small muted">
-          {o.status === 'confirmed' ? 'Confirmed' : 'Turned down'}
+          {o.status === 'confirmed'
+            ? o.confirmedAutomatically
+              ? 'Confirmed automatically (the outlet does not ask staff to confirm)'
+              : 'Confirmed'
+            : 'Turned down'}
           {o.decidedBy ? ` by ${o.decidedBy.displayName}` : ''}
           {o.decidedAt ? `, ${formatDateTime(o.decidedAt)}` : ''}
           {o.rejectReason ? `: ${o.rejectReason}` : ''}

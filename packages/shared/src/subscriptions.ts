@@ -198,6 +198,12 @@ export function monthStartIst(now: number): number {
   return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - IST_OFFSET_MS;
 }
 
+/** The instant the calendar day containing `now` began in India (epoch ms). */
+export function dayStartIst(now: number): number {
+  const local = new Date(now + IST_OFFSET_MS);
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - IST_OFFSET_MS;
+}
+
 export function graceEndsAt(sub: SubscriptionDates): number | null {
   const end = subscriptionEndsAt(sub);
   return end === null ? null : end + GRACE_DAYS * DAY_MS;

@@ -54,6 +54,11 @@ export const orders = sqliteTable(
     placedAt: integer('placed_at', { mode: 'number' }).notNull(),
     decidedAt: integer('decided_at', { mode: 'number' }),
     decidedByUserId: text('decided_by_user_id').references(() => users.id),
+    /**
+     * Confirmed when placed because the outlet does not ask staff to confirm phone orders
+     * (Task 3.2): decided at the moment it was placed, by nobody.
+     */
+    autoConfirmed: integer('auto_confirmed', { mode: 'boolean' }).notNull().default(false),
     rejectReason: text('reject_reason'),
     version: integer('version', { mode: 'number' }).notNull().default(1),
   },
@@ -93,7 +98,11 @@ export const orders = sqliteTable(
       'orders_decision_check',
       sql`(${col(t.status)} = 'placed') = (${col(t.decidedAt)} IS NULL)
         AND (${col(t.decidedAt)} IS NULL OR ${col(t.decidedAt)} >= ${col(t.placedAt)})
-        AND (${col(t.decidedAt)} IS NULL) = (${col(t.decidedByUserId)} IS NULL)
+        AND ${col(t.autoConfirmed)} IN (0, 1)
+        AND (${col(t.decidedByUserId)} IS NOT NULL)
+          = (${col(t.decidedAt)} IS NOT NULL AND ${col(t.autoConfirmed)} = 0)
+        AND (${col(t.autoConfirmed)} = 0
+          OR (${col(t.status)} NOT IN ('placed', 'rejected') AND ${col(t.decidedAt)} = ${col(t.placedAt)}))
         AND (${col(t.status)} = 'rejected') = (${col(t.rejectReason)} IS NOT NULL)`,
     ),
     check(

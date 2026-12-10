@@ -242,6 +242,7 @@ describe('migrations', () => {
   it('create orders, their lines and add-ons, and idempotency keys (0013)', async () => {
     expect(Object.keys(await columns('orders')).sort()).toEqual(
       [
+        'auto_confirmed', // added by 0015
         'branch_id',
         'decided_at',
         'decided_by_user_id',
@@ -311,6 +312,42 @@ describe('migrations', () => {
       "SELECT sql FROM sqlite_master WHERE name = 'outbox_events_due_idx'",
     ).first<{ sql: string }>();
     expect(due?.sql).toMatch(/WHERE "delivered_at" IS NULL AND "failed_at" IS NULL/);
+  });
+
+  it('create branch settings and rebuild orders for automatic confirmation (0015)', async () => {
+    expect(Object.keys(await columns('branch_settings')).sort()).toEqual(
+      ['branch_id', 'order_confirmation', 'tenant_id', 'updated_at', 'updated_by_user_id'].sort(),
+    );
+    expect(await columns('orders')).toHaveProperty('auto_confirmed', {
+      type: 'INTEGER',
+      notNull: true,
+      pk: false,
+    });
+    const fk = async (table: string) =>
+      (
+        await env.DB.prepare(`SELECT "table" FROM pragma_foreign_key_list('${table}')`).all<{
+          table: string;
+        }>()
+      ).results.map((r) => r.table);
+    expect(await fk('order_items')).toContain('orders');
+    expect(await fk('order_item_addons')).toContain('order_items');
+    expect(await fk('branch_settings')).toEqual(expect.arrayContaining(['branches', 'users']));
+    // No leftover __new_ tables or __tmp_ indexes.
+    const { results } = await env.DB.prepare(
+      "SELECT name FROM sqlite_schema WHERE name LIKE '\\_\\_%' ESCAPE '\\'",
+    ).all<{ name: string }>();
+    expect(results).toEqual([]);
+    for (const index of [
+      'orders_branch_number_unique',
+      'orders_id_tenant_unique',
+      'order_items_id_tenant_unique',
+      'order_item_addons_option_unique',
+    ]) {
+      const row = await env.DB.prepare('SELECT name FROM sqlite_schema WHERE name = ?')
+        .bind(index)
+        .first();
+      expect(row).not.toBeNull();
+    }
   });
 
   it('run with foreign key enforcement on', async () => {

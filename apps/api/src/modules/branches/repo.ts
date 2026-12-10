@@ -1,5 +1,6 @@
-import { asc, eq, inArray } from 'drizzle-orm';
-import { branches, type Branch, type NewBranch } from '../../db/schema';
+import type { OrderConfirmationMode } from '@dinegrid/shared';
+import { asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { branches, branchSettings, users, type Branch, type NewBranch } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
 
 export type BranchFilter = 'active' | 'archived' | 'all';
@@ -41,4 +42,36 @@ export function updateBranch(
     .update(branches)
     .set(patch)
     .where(tdb.scope(branches.tenantId, eq(branches.id, id)));
+}
+
+// ---------------------------------------------------------------- settings (Task 3.2)
+
+export function findSettings(tdb: TenantDb, branchId: string) {
+  return tdb.db
+    .select({ settings: branchSettings, updatedByName: users.displayName })
+    .from(branchSettings)
+    .innerJoin(users, eq(users.id, branchSettings.updatedByUserId))
+    .where(tdb.scope(branchSettings.tenantId, eq(branchSettings.branchId, branchId)))
+    .get();
+}
+
+/** Creates the outlet's settings row or changes it. */
+export function saveSettings(
+  tdb: TenantDb,
+  branchId: string,
+  values: { orderConfirmation: OrderConfirmationMode; updatedAt: number; updatedByUserId: string },
+) {
+  return tdb.db
+    .insert(branchSettings)
+    .values(tdb.row<typeof branchSettings.$inferInsert>({ branchId, ...values }))
+    .onConflictDoUpdate({ target: branchSettings.branchId, set: values });
+}
+
+/**
+ * True when the outlet confirms phone orders automatically (1/0), for use inside the
+ * order's batch so the setting in force when the order is stored decides.
+ */
+export function autoConfirmSql(tdb: TenantDb, branchId: string): SQL {
+  return sql`coalesce((SELECT ${branchSettings.orderConfirmation} = 'auto' FROM ${branchSettings}
+    WHERE ${branchSettings.tenantId} = ${tdb.tenantId} AND ${branchSettings.branchId} = ${branchId}), 0)`;
 }

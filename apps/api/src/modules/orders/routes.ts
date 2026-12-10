@@ -43,6 +43,7 @@ export const guestOrderRoutes = new Hono<AppEnv>()
 /** Staff view and decisions, mounted at `/api/v1/tenant`. */
 export const orderRoutes = new Hono<AppEnv>()
   .use('/branches/:branchId/orders', tenantContext())
+  .use('/branches/:branchId/counter', tenantContext())
   .use('/orders/*', tenantContext())
 
   .get('/branches/:branchId/orders', async (c) => {
@@ -55,6 +56,17 @@ export const orderRoutes = new Hono<AppEnv>()
     );
     c.header('Cache-Control', 'no-store');
     return ok(c, { orders });
+  })
+
+  .get('/branches/:branchId/counter', async (c) => {
+    const counter = await service.counterView(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('branchId'),
+      c.var.clock.now(),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { counter });
   })
 
   .get('/orders/:id', async (c) => {

@@ -12,6 +12,7 @@ const EXPECTED: Record<Permission, MembershipRole[]> = {
   'tenant.profile.manage': ['owner', 'restaurant_manager'],
   'branch.view': [...MEMBERSHIP_ROLES],
   'branch.manage': ['owner', 'restaurant_manager'],
+  'branch.settings.manage': ['owner', 'restaurant_manager', 'branch_manager'],
   'staff.view': ['owner', 'restaurant_manager', 'branch_manager'],
   'staff.manage': ['owner', 'restaurant_manager', 'branch_manager'],
   'menu.manage': ['owner', 'restaurant_manager', 'branch_manager'],

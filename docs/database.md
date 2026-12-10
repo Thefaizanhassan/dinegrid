@@ -46,6 +46,18 @@ Applies to `apps/api`. Conventions (ids, timestamps, money, enums) are in [`arch
 - **Keep each LIKE/GLOB pattern in a CHECK under 50 bytes.** D1 rejects longer patterns with "LIKE or GLOB pattern too complex", at insert time, not when the migration runs. Split long patterns with `substr()` (see `branches_gstin_check`).
 - **Tenant-owned tables** carry `tenant_id` (FK to `tenants`) and are read and written only through `TenantDb` (decision D-045).
 
+## Rebuilding a table that others reference
+
+SQLite cannot change a column's constraints or add a foreign key in place, so such a change rebuilds the table (Drizzle generates `__new_<table>`, copy, drop, rename). That generated SQL **fails on D1 when other tables hold rows that reference the table**: D1 always enforces foreign keys, and dropping a referenced parent is refused even with `PRAGMA defer_foreign_keys`. Rebuild the whole family by hand instead (first used in `0015_counter.sql`, D-150):
+
+1. Create `__new_parent`, then `__new_child` whose foreign key points at `__new_parent` (not at `parent`), and so on down the family. When a child's composite foreign key needs a unique index on the parent as its target, create it under a temporary name (`__tmp_parent_id_tenant`).
+2. Copy the rows parent first (`INSERT INTO __new_parent (…) SELECT … FROM parent`), giving new columns their value.
+3. Drop the old tables **children first**.
+4. Rename each copy to its final name, parent first. SQLite rewrites the references in the other copies to the final names.
+5. Create the final indexes, then drop the `__tmp_` ones.
+
+Copies that point at the final names from the start (the pattern `0010_menu_catalogue.sql` used, on tables that were empty then) fail once data exists. Every such migration gets a data test like `apps/api/src/db/migration-data.test.ts`: it applies the migrations before it to a second D1 binding (`MIGRATION_DB`), copies real rows made through the API, applies the new file and checks that the rows are unchanged, `PRAGMA foreign_key_check` is empty, foreign keys point at the final tables and no temporary names are left. Tables that only *store* an id without a foreign key (such as `idempotency_keys.order_id`) need no rebuild.
+
 ## Rollback strategy
 
 D1 migrations are **forward-only**: Wrangler has no "down" migrations. We plan for that instead of pretending otherwise.

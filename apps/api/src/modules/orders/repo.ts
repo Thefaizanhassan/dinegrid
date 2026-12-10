@@ -1,5 +1,5 @@
 import type { OrderStatus } from '@dinegrid/shared';
-import { and, asc, desc, eq, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import {
   addonGroups,
   diningTables,
@@ -113,13 +113,42 @@ export function insertKey(
 
 // ---------------------------------------------------------------- orders
 
-/** Inserts the order with the outlet's next number (batches run one at a time). */
-export function insertOrder(tdb: TenantDb, row: Omit<NewOrder, 'tenantId' | 'number'>) {
+/**
+ * Inserts a new order with the outlet's next number (batches run one at a time).
+ * `autoConfirm` (SQL, 1 or 0, read inside the batch): the outlet confirms phone orders
+ * automatically, so the order is stored confirmed, decided when placed, by nobody.
+ */
+export function insertOrder(
+  tdb: TenantDb,
+  row: Omit<
+    NewOrder,
+    'tenantId' | 'number' | 'status' | 'decidedAt' | 'decidedByUserId' | 'autoConfirmed'
+  >,
+  autoConfirm: SQL,
+) {
   return tdb.db.insert(orders).values({
-    ...tdb.row<NewOrder>({ ...row, number: 0 }),
+    ...tdb.row<NewOrder>({ ...row, number: 0, status: 'placed' }),
     number: sql`(SELECT coalesce(max(${orders.number}), 0) + 1 FROM ${orders}
       WHERE ${orders.branchId} = ${row.branchId})`,
+    status: sql`CASE WHEN ${autoConfirm} THEN 'confirmed' ELSE 'placed' END`,
+    decidedAt: sql`CASE WHEN ${autoConfirm} THEN ${row.placedAt} END`,
+    autoConfirmed: sql`${autoConfirm}`,
   });
+}
+
+/** How many of an outlet's orders were placed since `since`, by outcome. */
+export async function countsSince(tdb: TenantDb, branchId: string, since: number) {
+  const row = await tdb.db
+    .select({
+      orders: sql<number>`count(*)`,
+      confirmed: sql<number>`coalesce(sum(${orders.status} = 'confirmed'), 0)`,
+      confirmedAutomatically: sql<number>`coalesce(sum(${orders.autoConfirmed}), 0)`,
+      rejected: sql<number>`coalesce(sum(${orders.status} = 'rejected'), 0)`,
+    })
+    .from(orders)
+    .where(tdb.scope(orders.tenantId, eq(orders.branchId, branchId), gte(orders.placedAt, since)))
+    .get();
+  return row ?? { orders: 0, confirmed: 0, confirmedAutomatically: 0, rejected: 0 };
 }
 
 export type LineRow = Omit<typeof orderItems.$inferInsert, 'tenantId'>;

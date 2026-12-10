@@ -1,12 +1,10 @@
 import { env } from 'cloudflare:workers';
-import type { MembershipRole } from '@dinegrid/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
 import {
   auditLogs,
   idempotencyKeys,
-  membershipBranches,
   orderItemAddons,
   orderItems,
   orders,
@@ -14,168 +12,23 @@ import {
 } from '../../db/schema';
 import { TenantDb } from '../../db/tenant';
 import { newId } from '../../lib/id';
-import { testClient, type TestClient } from '../../../test/helpers/http';
 import {
-  addMember,
-  setSubscription,
-  signIn,
-  tenantWithMember,
-} from '../../../test/helpers/tenants';
-import { createUser } from '../../../test/helpers/users';
+  G,
+  guest,
+  key,
+  M,
+  outlet,
+  place,
+  sampleOrder,
+  setup,
+  staff,
+  T,
+} from '../../../test/helpers/orders';
+import { testClient } from '../../../test/helpers/http';
+import { setSubscription, tenantWithMember } from '../../../test/helpers/tenants';
 import * as repo from './repo';
 
 const db = createDb(env.DB);
-const T = '/api/v1/tenant';
-const M = `${T}/menu`;
-const G = '/api/v1/guest';
-let seq = 0;
-
-type Menu = {
-  tikka: string;
-  half: string;
-  full: string;
-  mild: string;
-  hot: string;
-  cheese: string;
-  butter: string;
-  lassi: string;
-  lassiRegular: string;
-  spiceGroup: string;
-};
-
-async function outlet(client: TestClient) {
-  seq++;
-  const res = await client.post(`${T}/branches`, {
-    name: `Outlet ${seq}`,
-    code: `ORD-${seq}`,
-    addressLine1: 'MG Road',
-    city: 'Bengaluru',
-    stateCode: '29',
-    postalCode: '560001',
-  });
-  const branchId = res.body?.data.branch.id as string;
-  const floor = await client.post(`${T}/branches/${branchId}/floors`, { name: 'Main' });
-  const floorId = floor.body?.data.floor.id as string;
-  const tokens: string[] = [];
-  for (const code of ['T1', 'T2']) {
-    const t = await client.post(`${T}/branches/${branchId}/tables`, { floorId, code, seats: 4 });
-    tokens.push(t.body?.data.table.qr.token as string);
-  }
-  return { branchId, tokens: tokens as [string, string] };
-}
-
-async function addMenu(client: TestClient): Promise<Menu> {
-  const category = await client.post(`${M}/categories`, { name: 'Mains' });
-  const categoryId = category.body?.data.category.id as string;
-  const spice = await client.post(`${M}/addon-groups`, {
-    name: 'Spice level',
-    minSelect: 1,
-    maxSelect: 1,
-    options: [
-      { name: 'Mild', priceMinor: 0, foodType: 'veg' },
-      { name: 'Hot', priceMinor: 0, foodType: 'veg' },
-    ],
-  });
-  const extras = await client.post(`${M}/addon-groups`, {
-    name: 'Extras',
-    minSelect: 0,
-    maxSelect: 2,
-    options: [
-      { name: 'Cheese', priceMinor: 3000, foodType: 'veg' },
-      { name: 'Butter', priceMinor: 1500, foodType: 'veg' },
-    ],
-  });
-  const tikka = await client.post(`${M}/items`, {
-    categoryId,
-    name: 'Paneer Tikka',
-    foodType: 'veg',
-    variants: [
-      { name: 'Half', priceMinor: 18000 },
-      { name: 'Full', priceMinor: 32000 },
-    ],
-    addonGroupIds: [spice.body?.data.addonGroup.id, extras.body?.data.addonGroup.id],
-  });
-  const lassi = await client.post(`${M}/items`, {
-    categoryId,
-    name: 'Lassi',
-    foodType: 'veg',
-    taxRateBps: 1800,
-    variants: [{ name: 'Regular', priceMinor: 9900 }],
-  });
-  expect(tikka.status).toBe(201);
-  expect(lassi.status).toBe(201);
-  const t = tikka.body?.data.item;
-  const spiceOptions = spice.body?.data.addonGroup.options;
-  const extraOptions = extras.body?.data.addonGroup.options;
-  return {
-    tikka: t.id,
-    half: t.variants[0].id,
-    full: t.variants[1].id,
-    mild: spiceOptions[0].id,
-    hot: spiceOptions[1].id,
-    cheese: extraOptions[0].id,
-    butter: extraOptions[1].id,
-    lassi: lassi.body?.data.item.id,
-    lassiRegular: lassi.body?.data.item.variants[0].id,
-    spiceGroup: spice.body?.data.addonGroup.id,
-  };
-}
-
-/** A restaurant with one outlet, two tables and a menu; the owner signed in. */
-async function setup() {
-  const owner = await tenantWithMember({ tenant: { name: 'Spice Route' } });
-  const { branchId, tokens } = await outlet(owner.client);
-  const menu = await addMenu(owner.client);
-  return { ...owner, owner: owner.client, branchId, tokens, menu };
-}
-
-async function guest(token: string, name?: string) {
-  const phone = testClient();
-  const res = await phone.post(`${G}/session`, { qrToken: token, displayName: name ?? null });
-  expect(res.status).toBe(200);
-  return phone;
-}
-
-/** Full tikka, hot, with cheese, ×2 (₹700 + 5 %) and a lassi (₹99 + 18 %). */
-function sampleOrder(m: Menu) {
-  return {
-    lines: [
-      {
-        itemId: m.tikka,
-        variantId: m.full,
-        quantity: 2,
-        addonOptionIds: [m.hot, m.cheese],
-        note: 'Less oil',
-      },
-      { itemId: m.lassi, variantId: m.lassiRegular, quantity: 1 },
-    ],
-    note: null,
-    expectedTotalMinor: 73_500 + 11_682,
-  };
-}
-
-const key = () => crypto.randomUUID();
-
-function place(phone: TestClient, body: unknown, idempotencyKey: string | null = key()) {
-  return phone.request(
-    'POST',
-    `${G}/orders`,
-    body,
-    idempotencyKey === null ? {} : { 'idempotency-key': idempotencyKey },
-  );
-}
-
-async function staff(tenantId: string, role: MembershipRole, branchIds: string[] | 'all' = 'all') {
-  const user = await createUser();
-  const m = await addMember(tenantId, user.id, { role, allBranches: branchIds === 'all' });
-  for (const branchId of branchIds === 'all' ? [] : branchIds) {
-    await db
-      .insert(membershipBranches)
-      .values({ membershipId: m.id, branchId, tenantId, createdAt: Date.now() });
-  }
-  return { userId: user.id, client: await signIn(user.email, user.password) };
-}
-
 describe('guests placing orders', () => {
   it('prices the order on the server and stores a snapshot of it', async () => {
     const { tenant, owner, branchId, tokens, menu } = await setup();

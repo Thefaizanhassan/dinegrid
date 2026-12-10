@@ -18,6 +18,9 @@ export default defineConfig({
           OTP_PROVIDER: '',
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
         },
+        // A second, empty database for tests that apply migrations one at a time to check
+        // that a migration keeps existing rows (src/db/migration-data.test.ts).
+        d1Databases: { MIGRATION_DB: 'migration-data-check' },
       },
     })),
   ],

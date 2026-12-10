@@ -13,6 +13,7 @@ export function Layout() {
         ['/', 'Dashboard', true],
         ['/branches', 'Outlets', open && can('branch.view')],
         ['/tables', 'Tables & QR', open && can('branch.view')],
+        ['/counter', 'Counter', open && can('order.confirm')],
         ['/orders', 'Orders', open && can('branch.view')],
         ['/open-tables', 'Open tables', open && can('branch.view')],
         ['/assignments', 'Waiter assignments', open && can('table.assign')],

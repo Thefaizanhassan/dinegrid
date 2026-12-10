@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
  * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
- * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → sign out and in → suspension and reactivation.
+ * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
+ * counter screen's alerts and automatic confirmation → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -526,6 +527,133 @@ test('two guests join a table, order live with the waiter, and the waiter closes
   await Promise.all(phones.map((c) => c.close()));
 });
 
+test('the counter chimes for a new order, and the owner lets orders confirm themselves', async ({
+  browser,
+}) => {
+  // Browsers in tests have no speakers: a stand-in AudioContext records the notes played.
+  await owner.addInitScript(() => {
+    const w = window as unknown as { __tones: number[]; AudioContext: unknown };
+    w.__tones = [];
+    const param = { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} };
+    class FakeAudioContext {
+      state = 'suspended';
+      currentTime = 0;
+      destination = {};
+      resume() {
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      close() {
+        return Promise.resolve();
+      }
+      createGain() {
+        return { gain: param, connect: (to: unknown) => to };
+      }
+      createOscillator() {
+        const frequency = { value: 0 };
+        return {
+          type: 'sine',
+          frequency,
+          connect: (to: unknown) => to,
+          start: () => w.__tones.push(frequency.value),
+          stop() {},
+        };
+      }
+    }
+    w.AudioContext = FakeAudioContext;
+  });
+  const tones = () =>
+    owner.evaluate(() => (window as unknown as { __tones: number[] }).__tones.length);
+
+  await owner.goto('/');
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Counter' })
+    .click();
+  await expect(owner).toHaveURL(/\/counter\?outlet=/);
+  await expect(owner.getByText(/No orders are waiting/)).toBeVisible();
+  await expect(owner.getByText('Live', { exact: true })).toBeVisible();
+  await expect(owner).toHaveTitle('Counter · DineGrid');
+  // Sound needs a click first (browser rule); turning it on plays the chime once.
+  await owner.getByRole('button', { name: 'Turn on sound' }).click();
+  await expect(owner.getByRole('button', { name: 'Sound on' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect.poll(tones).toBe(2);
+
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone = await context.newPage();
+  await phone.goto(qrPath);
+  await phone.getByRole('button', { name: 'Join table' }).click();
+  await expect(phone.getByRole('heading', { name: 'You are at table T1' })).toBeVisible();
+  async function orderTikka() {
+    await phone
+      .getByRole('region', { name: 'Starters' })
+      .getByRole('button', { name: /Paneer Tikka/ })
+      .click();
+    const dish = phone.getByRole('dialog', { name: /Paneer Tikka/ });
+    await dish.getByRole('radio', { name: /Half/ }).check();
+    await dish.getByRole('button', { name: /Add to order/ }).click();
+    await phone.getByRole('button', { name: /View order/ }).click();
+    await phone
+      .getByRole('dialog', { name: 'Your order' })
+      .getByRole('button', { name: /Place order/ })
+      .click();
+  }
+
+  // Staff confirm phone orders (the default): the counter chimes, highlights the order and
+  // shows the count in the browser tab.
+  await orderTikka();
+  await expect(
+    phone.getByText('Order #2 is sent. The staff will confirm it shortly.'),
+  ).toBeVisible();
+  await expect(owner.getByText('New order #2 from table T1 needs confirming.')).toBeVisible();
+  const card = owner.getByRole('listitem', { name: 'Order #2' });
+  await expect(card).toHaveClass(/order--fresh/);
+  await expect(owner).toHaveTitle('(1) New order · Counter · DineGrid');
+  await expect.poll(tones).toBe(4);
+  const summary = owner.getByRole('list', { name: 'Summary' });
+  await expect(summary.getByRole('listitem').filter({ hasText: /^1Waiting/ })).toBeVisible();
+  await card.getByRole('button', { name: 'Confirm order #2' }).click();
+  await expect(owner.getByText('Order #2 for table T1 is confirmed.')).toBeVisible();
+  await expect(owner.getByText(/No orders are waiting/)).toBeVisible();
+  await expect(owner).toHaveTitle('Counter · DineGrid');
+
+  // The owner stops asking staff to confirm: the next order is confirmed by the server at
+  // once, nothing waits and nothing chimes.
+  await owner.getByLabel('Phone orders').selectOption('auto');
+  await expect(owner.getByText(/New phone orders are now confirmed automatically/)).toBeVisible();
+  await expect(
+    owner.getByText(/Nothing waits: phone orders are confirmed automatically/),
+  ).toBeVisible();
+  await orderTikka();
+  await expect(phone.getByText('Order #3 is sent and confirmed.')).toBeVisible();
+  const phoneOrders = phone.getByRole('region', { name: 'Orders at this table' });
+  await expect(phoneOrders.getByRole('listitem').first()).toContainText('Confirmed');
+  await expect(
+    summary.getByRole('listitem').filter({ hasText: /^1Confirmed automatically$/ }),
+  ).toBeVisible();
+  expect(await tones()).toBe(4);
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Orders' })
+    .click();
+  await owner.getByRole('button', { name: 'Confirmed', exact: true }).click();
+  await expect(owner.getByRole('listitem', { name: 'Order #3' })).toContainText(
+    'Confirmed automatically',
+  );
+
+  // Back to staff confirmation for the rest of the day.
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Counter' })
+    .click();
+  await owner.getByLabel('Phone orders').selectOption('staff');
+  await expect(owner.getByText('Staff now confirm each new phone order.')).toBeVisible();
+  await context.close();
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -548,6 +676,7 @@ test('the activity log records what happened', async () => {
     'menu.item_updated',
     'menu.item_availability_set',
     'order.confirmed',
+    'branch.settings_updated',
     'dining_session.closed',
   ]) {
     await expect(owner.getByRole('cell', { name: action, exact: true }).first()).toBeVisible();

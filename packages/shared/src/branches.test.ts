@@ -6,6 +6,7 @@ import {
   INDIAN_STATES,
   isValidGstin,
   updateBranchSchema,
+  updateBranchSettingsSchema,
 } from './branches';
 
 const VALID_GSTIN = '27AAPFU0939F1ZV'; // Maharashtra; widely published sample
@@ -106,5 +107,19 @@ describe('updateBranchSchema', () => {
 
   it('rejects an empty update', () => {
     expect(updateBranchSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('updateBranchSettingsSchema', () => {
+  it('takes one of the confirmation modes and nothing else', () => {
+    expect(updateBranchSettingsSchema.parse({ orderConfirmation: 'auto' })).toEqual({
+      orderConfirmation: 'auto',
+    });
+    expect(updateBranchSettingsSchema.safeParse({ orderConfirmation: 'staff' }).success).toBe(true);
+    expect(updateBranchSettingsSchema.safeParse({}).success).toBe(false);
+    expect(updateBranchSettingsSchema.safeParse({ orderConfirmation: 'Auto' }).success).toBe(false);
+    expect(
+      updateBranchSettingsSchema.safeParse({ orderConfirmation: 'auto', extra: 1 }).success,
+    ).toBe(false);
   });
 });

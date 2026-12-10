@@ -7,6 +7,8 @@ declare global {
     interface Env {
       /** The committed migrations, read by vitest.config.ts. */
       TEST_MIGRATIONS: D1Migration[];
+      /** An empty D1 for applying migrations one at a time (vitest.config.ts). */
+      MIGRATION_DB: D1Database;
     }
   }
 }

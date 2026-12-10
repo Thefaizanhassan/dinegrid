@@ -1,6 +1,14 @@
 import type { OutletMenuDto } from '@dinegrid/shared';
 import { describe, expect, it } from 'vitest';
-import { addLine, itemCount, orderStatusText, priceCart, setQuantity, type CartLine } from './cart';
+import {
+  addLine,
+  itemCount,
+  orderStatusText,
+  placedNotice,
+  priceCart,
+  setQuantity,
+  type CartLine,
+} from './cart';
 
 const MENU: OutletMenuDto = {
   branchId: 'b1',
@@ -139,15 +147,24 @@ describe('priceCart', () => {
 
 describe('orderStatusText', () => {
   it('says where an order stands', () => {
-    expect(orderStatusText({ status: 'placed', rejectReason: null })).toBe(
-      'Sent, waiting for the staff',
-    );
-    expect(orderStatusText({ status: 'confirmed', rejectReason: null })).toBe(
-      'Confirmed by the staff',
-    );
-    expect(orderStatusText({ status: 'rejected', rejectReason: 'Kitchen closed' })).toBe(
+    const manual = { rejectReason: null, confirmedAutomatically: false };
+    expect(orderStatusText({ ...manual, status: 'placed' })).toBe('Sent, waiting for the staff');
+    expect(orderStatusText({ ...manual, status: 'confirmed' })).toBe('Confirmed by the staff');
+    expect(
+      orderStatusText({ status: 'confirmed', rejectReason: null, confirmedAutomatically: true }),
+    ).toBe('Confirmed');
+    expect(orderStatusText({ ...manual, status: 'rejected', rejectReason: 'Kitchen closed' })).toBe(
       'Not accepted: Kitchen closed',
     );
-    expect(orderStatusText({ status: 'rejected', rejectReason: null })).toBe('Not accepted');
+    expect(orderStatusText({ ...manual, status: 'rejected' })).toBe('Not accepted');
+  });
+
+  it('tells the guest whether the order still needs the staff', () => {
+    expect(placedNotice({ number: 4, status: 'placed' })).toBe(
+      'Order #4 is sent. The staff will confirm it shortly.',
+    );
+    expect(placedNotice({ number: 5, status: 'confirmed' })).toBe(
+      'Order #5 is sent and confirmed.',
+    );
   });
 });

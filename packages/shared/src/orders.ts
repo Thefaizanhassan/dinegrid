@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OrderConfirmationMode } from './branches';
 import type { FoodType } from './menu';
 import { ORDER_LINE_QUANTITY_MAX, ORDER_LINES_MAX } from './order-pricing';
 
@@ -16,12 +17,15 @@ export * from './order-pricing';
 export const ORDER_STATUSES = [
   /** Sent by the guest; staff have not looked at it yet. */
   'placed',
-  /** Accepted by staff (sent on to the kitchen from Phase 3). */
+  /** Accepted by staff, or at once where the outlet confirms automatically (Task 3.2). */
   'confirmed',
   /** Turned down by staff, with a reason the guest sees. */
   'rejected',
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** A new order waiting longer than this is flagged on the counter screen (Task 3.2). */
+export const ORDER_WAIT_ALERT_MS = 5 * 60 * 1000;
 
 export const ORDER_NOTE_MAX_LENGTH = 200;
 export const ORDER_LINE_NOTE_MAX_LENGTH = 100;
@@ -124,7 +128,9 @@ export type OrderDto = {
   taxInclusive: boolean;
   placedAt: number;
   decidedAt: number | null;
-  /** Staff only; null in the guest's view. */
+  /** Confirmed when placed, because the outlet does not ask staff to confirm (Task 3.2). */
+  confirmedAutomatically: boolean;
+  /** Staff only; null in the guest's view, and for orders confirmed automatically. */
   decidedBy: { userId: string; displayName: string } | null;
   rejectReason: string | null;
   version: number;
@@ -133,3 +139,20 @@ export type OrderDto = {
 /** The guest's view: every order at their table, theirs marked. */
 export type GuestOrderDto = Omit<OrderDto, 'decidedBy'> & { isYours: boolean };
 export type GuestOrdersDto = { orders: GuestOrderDto[] };
+
+/** The counter screen of one outlet (Task 3.2). */
+export type CounterDto = {
+  orderConfirmation: OrderConfirmationMode;
+  /** Orders waiting for staff, oldest first (at most 100). */
+  waiting: OrderDto[];
+  /** Since midnight in India (IST). */
+  today: {
+    /** Every order placed today, whatever its state now. */
+    orders: number;
+    /** Confirmed by staff or automatically. */
+    confirmed: number;
+    confirmedAutomatically: number;
+    rejected: number;
+  };
+  openTables: number;
+};

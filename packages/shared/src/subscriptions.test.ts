@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dayStartIst,
   effectiveSubscriptionStatus,
   GRACE_DAYS,
   graceEndsAt,
@@ -99,5 +100,18 @@ describe('plan and subscription schemas', () => {
       true,
     );
     expect(registerRestaurantSchema.safeParse({ ...base, planCode: 'gold' }).success).toBe(false);
+  });
+});
+
+describe('dayStartIst', () => {
+  // Midnight in India is 18:30 UTC the day before.
+  const midnight = Date.UTC(2026, 11, 9, 18, 30);
+  it('gives the start of the calendar day in India', () => {
+    expect(dayStartIst(midnight)).toBe(midnight);
+    expect(dayStartIst(midnight + 1)).toBe(midnight);
+    expect(dayStartIst(midnight + DAY - 1)).toBe(midnight);
+    expect(dayStartIst(midnight - 1)).toBe(midnight - DAY);
+    // 03:00 UTC on 10 December is 08:30 that morning in India.
+    expect(dayStartIst(Date.UTC(2026, 11, 10, 3))).toBe(midnight);
   });
 });

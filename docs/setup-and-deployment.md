@@ -205,11 +205,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `order_item_addons` | Add-ons chosen for a line, with copies of the group and option names, price and food mark | Yes |
 | | `idempotency_keys` | The `Idempotency-Key` of each order request for 24 hours (per guest place): SHA-256 of the request and the order it produced, so a retried request returns the same order instead of placing a second one | Yes |
 | `0014_outbox.sql` | `outbox_events` | Live-update events (Task 3.1), written in the same batch as the change they announce: outlet, sitting (if any), type (`order.placed`, `dining.closed`, `assignment.changed`, …), what changed (entity type and id), a few words for staff notices (JSON), and delivery state (delivered time, tries, next try, failed time, last error). Delivered rows are deleted after 24 hours and failed ones after 7 days by the minute cron | Yes |
+| `0015_counter.sql` | `branch_settings` | Settings of one outlet (Task 3.2), one row created the first time a manager changes them; no row means the defaults. `order_confirmation`: `staff` (default; staff confirm each phone order) or `auto` (orders are confirmed when placed), when it was changed and by whom | Yes |
+| | `orders`, `order_items`, `order_item_addons` | **Rebuilt, data kept**: `orders` gains `auto_confirmed` (1 when the outlet confirmed the order automatically; then nobody is named as the decider and the decision time equals the placing time, enforced by a CHECK). SQLite cannot change a CHECK in place, and the two tables under `orders` reference it, so the migration copies all three, drops the old ones and renames the copies (`docs/database.md`). Existing orders get `auto_confirmed = 0`. Apply it when no orders are being placed (seconds on a small database) | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0014_outbox.sql` (Task 3.1). Later tasks add new files (`0015_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0015_counter.sql` (Task 3.2). Later tasks add new files (`0016_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -439,6 +441,9 @@ Cron trigger: `* * * * *` (every minute) in every environment: delivers live-upd
 | `STAFF_CONNECTION_MAX_AGE_MS`, `GUEST_CONNECTION_MAX_AGE_MS` | `apps/api/src/modules/realtime/routes.ts` | 30 min | Live connections are closed after this and reconnect, which checks permissions again |
 | `REALTIME_CONNECT_RULE` | same | 1,200 per IP per hour | Live connection attempts |
 | Hub connection caps | `apps/api/src/modules/realtime/hubs.ts` | 200 per outlet, 60 per table | Further connections get 429 |
+| Order confirmation per outlet | Console **Counter** page (stored in `branch_settings`) | `staff` by default | Whether staff confirm each phone order or orders are confirmed automatically. Not an environment setting: each outlet's managers choose it |
+| `ORDER_WAIT_ALERT_MS` | `packages/shared/src/orders.ts` | 5 min | After this an order waiting for confirmation is flagged on the Counter page and a reminder chime sounds |
+| `REMINDER_INTERVAL_MS`, `FRESH_HIGHLIGHT_MS` | `apps/console/src/lib/alerts.ts` | 1 min, 8 s | How often the reminder chime may sound; how long a new order stays highlighted |
 | `PRICES_INCLUDE_TAX` | `apps/api/src/lib/config.ts` | `false` | Whether menu prices already include GST. `false` (assumed until the owner decides, D-125): GST is added on top of each line from the item's GST rate, and guests see "Prices do not include GST". `true`: GST is worked out from inside the price. Changing it needs a deployment; orders already placed keep the way they were priced (`orders.tax_inclusive`) |
 
 ### Console build settings (`apps/console/.env.<mode>`)
@@ -484,6 +489,12 @@ Super Admins:
 
 ```bash
 pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT email, status FROM users WHERE platform_role = 'super_admin'"
+```
+
+Outlets that confirm phone orders automatically (Task 3.2; outlets without a row ask staff):
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT s.branch_id, b.name, s.order_confirmation, s.updated_at FROM branch_settings s JOIN branches b ON b.id = s.branch_id WHERE s.order_confirmation = 'auto'"
 ```
 
 Plans and prices (paise):

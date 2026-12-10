@@ -826,3 +826,66 @@ form > fieldset[disabled] {
   border-radius: var(--radius);
   background: var(--info-bg);
 }
+
+/* Counter screen (Task 3.2). */
+.order__badges {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.badge--overdue {
+  background: var(--err-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+.order--overdue {
+  border-left-color: var(--danger);
+}
+.order--fresh {
+  animation: order-arrived 1.2s ease-in-out 3;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+@keyframes order-arrived {
+  50% {
+    box-shadow: 0 0 0 6px rgba(31, 111, 92, 0.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .order--fresh {
+    animation: none;
+  }
+}
+.tiles {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+.tile {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.tile__value {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.tile__label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.tile--alert {
+  border-color: var(--danger);
+  background: var(--err-bg);
+}
+.counter__setting {
+  max-width: 34rem;
+}

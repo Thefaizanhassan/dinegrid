@@ -6,7 +6,15 @@ import {
 } from '@dinegrid/shared';
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { getJson, GuestApiError } from './api';
-import { addLine, itemCount, loadCart, priceCart, saveCart, type CartLine } from './cart';
+import {
+  addLine,
+  itemCount,
+  loadCart,
+  placedNotice,
+  priceCart,
+  saveCart,
+  type CartLine,
+} from './cart';
 import { CartSheet } from './CartSheet';
 import { formatInr, tokenFromPath } from './menu';
 import { useTableLive } from './live';
@@ -32,7 +40,7 @@ export function App() {
   const [cart, setCart] = useState<CartLine[]>(() => (token ? loadCart(token) : []));
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersVersion, setOrdersVersion] = useState(0);
-  const [placed, setPlaced] = useState<number | null>(null);
+  const [placed, setPlaced] = useState<string | null>(null);
   const [tableVersion, setTableVersion] = useState(0);
 
   useEffect(() => {
@@ -152,7 +160,7 @@ export function App() {
       ) : null}
       {placed !== null ? (
         <p className="guest__placed" role="status">
-          Order #{placed} is sent. The staff will confirm it shortly.
+          {placed}
         </p>
       ) : null}
       {joinedHere ? <OrdersPanel version={ordersVersion} live={live === 'live'} /> : null}
@@ -190,7 +198,7 @@ export function App() {
           onChange={setCart}
           onPlaced={(order) => {
             setCart([]);
-            setPlaced(order.number);
+            setPlaced(placedNotice(order));
             setOrdersVersion((v) => v + 1);
           }}
           onMenuStale={() => void load(undefined, true)}

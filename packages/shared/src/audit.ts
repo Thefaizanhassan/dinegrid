@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = [
   'branch.updated',
   'branch.archived',
   'branch.restored',
+  'branch.settings_updated',
   'member.invited',
   'member.invitation_revoked',
   'member.joined',

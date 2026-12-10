@@ -1,7 +1,9 @@
 import {
+  dayStartIst,
   IDEMPOTENCY_KEY_PATTERN,
   IDEMPOTENCY_KEY_TTL_MS,
   priceOrder,
+  type CounterDto,
   type GuestOrderDto,
   type GuestOrdersDto,
   type OrderDto,
@@ -28,6 +30,8 @@ import { requireActive } from '../dining/service';
 import { buildOutletMenu } from '../menu/service';
 import * as subscriptions from '../subscriptions/service';
 import { activeBranch } from '../tables/service';
+import * as branchRepo from '../branches/repo';
+import { settingsOf } from '../branches/settings';
 import * as realtime from '../realtime/repo';
 import * as repo from './repo';
 
@@ -93,6 +97,7 @@ function toOrderDtos(rows: repo.OrderRow[], { lines, addons }: OrderLines): Orde
     taxInclusive: o.taxInclusive,
     placedAt: o.placedAt,
     decidedAt: o.decidedAt,
+    confirmedAutomatically: o.autoConfirmed,
     decidedBy:
       o.decidedByUserId && decidedByName !== null
         ? { userId: o.decidedByUserId, displayName: decidedByName }
@@ -130,6 +135,7 @@ function forGuest(order: OrderDto, isYours: boolean): GuestOrderDto {
     taxInclusive: order.taxInclusive,
     placedAt: order.placedAt,
     decidedAt: order.decidedAt,
+    confirmedAutomatically: order.confirmedAutomatically,
     rejectReason: order.rejectReason,
     version: order.version,
     isYours,
@@ -217,6 +223,8 @@ export async function placeOrder(
   }
 
   const orderId = newId();
+  // Read inside the batch: the outlet's setting when the order is stored decides.
+  const autoConfirm = branchRepo.autoConfirmSql(tdb, row.dining.branchId);
   const lineRows: repo.LineRow[] = [];
   const addonRows: repo.AddonRow[] = [];
   pricing.lines.forEach((line, index) => {
@@ -271,22 +279,25 @@ export async function placeOrder(
         createdAt: now,
         expiresAt: now + IDEMPOTENCY_KEY_TTL_MS,
       }),
-      repo.insertOrder(tdb, {
-        id: orderId,
-        branchId: row.dining.branchId,
-        tableId: row.dining.tableId,
-        diningSessionId: row.dining.id,
-        guestSessionId: row.guest.id,
-        status: 'placed',
-        guestNumber: row.guest.guestNumber,
-        guestName: row.guest.displayName,
-        note: input.note ?? null,
-        subtotalMinor: pricing.subtotalMinor,
-        taxMinor: pricing.taxMinor,
-        totalMinor: pricing.totalMinor,
-        taxInclusive: pricing.taxInclusive,
-        placedAt: now,
-      }),
+      repo.insertOrder(
+        tdb,
+        {
+          id: orderId,
+          branchId: row.dining.branchId,
+          tableId: row.dining.tableId,
+          diningSessionId: row.dining.id,
+          guestSessionId: row.guest.id,
+          guestNumber: row.guest.guestNumber,
+          guestName: row.guest.displayName,
+          note: input.note ?? null,
+          subtotalMinor: pricing.subtotalMinor,
+          taxMinor: pricing.taxMinor,
+          totalMinor: pricing.totalMinor,
+          taxInclusive: pricing.taxInclusive,
+          placedAt: now,
+        },
+        autoConfirm,
+      ),
       repo.insertLines(tdb, lineRows),
       ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
       diningRepo.touchSession(tdb, row.dining.id, now),
@@ -297,7 +308,11 @@ export async function placeOrder(
           diningSessionId: row.dining.id,
           type: 'order.placed',
           entity: { type: 'order', id: orderId },
-          data: { number: realtime.orderNumberSql(tdb, orderId), tableCode: row.tableCode },
+          data: {
+            number: realtime.orderNumberSql(tdb, orderId),
+            tableCode: row.tableCode,
+            autoConfirmed: autoConfirm,
+          },
         },
         now,
       ),
@@ -379,6 +394,31 @@ export async function listBranchOrders(
     ORDER_LIST_LIMIT,
   );
   return loadOrders(tdb, rows);
+}
+
+/**
+ * The counter screen of one outlet (Task 3.2): orders waiting for staff, oldest first,
+ * whether the outlet asks staff to confirm, today's numbers (India time) and open tables.
+ */
+export async function counterView(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  branchId: string,
+  now: number,
+): Promise<CounterDto> {
+  await activeBranch(tdb, ctx, branchId, 'branch.view');
+  const [settings, waitingRows, today, open] = await Promise.all([
+    settingsOf(tdb, branchId),
+    repo.branchOrders(tdb, branchId, 'placed', ORDER_LIST_LIMIT),
+    repo.countsSince(tdb, branchId, dayStartIst(now)),
+    diningRepo.listOpenInBranch(tdb, branchId),
+  ]);
+  return {
+    orderConfirmation: settings.orderConfirmation,
+    waiting: await loadOrders(tdb, waitingRows),
+    today,
+    openTables: open.length,
+  };
 }
 
 /** An order in the caller's outlets (404 outside them, D-055). */

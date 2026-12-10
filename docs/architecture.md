@@ -411,6 +411,7 @@ Default role matrix (abbreviated; the full matrix is written during the RBAC tas
 | Staff management | ✔ | ✔ | own branch | | | | | |
 | Menu & tables | ✔ | ✔ | own branch | | | | | |
 | Verify/confirm orders | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
+| Outlet settings, e.g. automatic order confirmation (3.2, `branch.settings.manage`) | ✔ | ✔ | own branch | | | | | |
 | Assign tables to waiters / any handover | ✔ | ✔ | ✔ | ✔ | | | | |
 | Hand over own tables | | | | | ✔ | | | |
 | Close a table's guest sitting (2.7) | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
@@ -551,6 +552,8 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 | 3.3 | Kitchen stations and KDS routing: stations per outlet, menu items routed to stations, a kitchen display per station with item states (preparing, ready, served), live | Routing and state transitions tested (no skipping, no duplicates under concurrency); e2e |
 | 3.4 | Waiter interface and assistance: a phone-first waiter view of their tables with live orders and states; guests call a waiter or ask for the bill; handover from the phone | Requests reach only the table's waiter (or the outlet when unassigned); e2e |
 | 3.5 | Table status engine: free / seated / ordered / served / bill requested / closed, derived on the server from sittings, orders and requests, shown live on a floor view | Status rules tested; live floor view e2e |
+
+**As built in Task 3.2** (D-144 – D-150): `branch_settings` (migration 0015) holds the outlet's `order_confirmation` (`staff` default, or `auto`), read inside the order batch; automatic orders are stored `confirmed` with `auto_confirmed = 1` and no decider. `GET /tenant/branches/:id/counter` feeds the console Counter page (waiting orders, today's counts in IST, open tables) with chime, highlight, tab count and a 5-minute reminder (`apps/console/src/lib/alerts.ts`). Only confirmed orders will be routed to stations in 3.3.
 
 ### Later phases (summary)
 

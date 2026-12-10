@@ -116,12 +116,22 @@ export function priceCart(menu: OutletMenuDto, lines: CartLine[]): CartPrice {
 }
 
 /** What the guest sees about an order's progress. */
-export function orderStatusText(order: Pick<GuestOrderDto, 'status' | 'rejectReason'>): string {
+/** The notice shown right after this phone placed an order. */
+export function placedNotice(order: Pick<GuestOrderDto, 'number' | 'status'>): string {
+  return order.status === 'confirmed'
+    ? `Order #${order.number} is sent and confirmed.`
+    : `Order #${order.number} is sent. The staff will confirm it shortly.`;
+}
+
+export function orderStatusText(
+  order: Pick<GuestOrderDto, 'status' | 'rejectReason' | 'confirmedAutomatically'>,
+): string {
   switch (order.status) {
     case 'placed':
       return 'Sent, waiting for the staff';
     case 'confirmed':
-      return 'Confirmed by the staff';
+      // The outlet sends phone orders straight on (Task 3.2): nobody confirmed it by hand.
+      return order.confirmedAutomatically ? 'Confirmed' : 'Confirmed by the staff';
     case 'rejected':
       return order.rejectReason ? `Not accepted: ${order.rejectReason}` : 'Not accepted';
   }

@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   'tenant.profile.manage',
   'branch.view',
   'branch.manage',
+  'branch.settings.manage',
   'staff.view',
   'staff.manage',
   'menu.manage',
@@ -35,6 +36,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
   restaurant_manager: ALL.filter((p) => p !== 'subscription.manage'),
   branch_manager: [
     'branch.view',
+    'branch.settings.manage',
     'staff.view',
     'staff.manage',
     'menu.manage',
