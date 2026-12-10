@@ -65,6 +65,8 @@ export const AUDIT_ACTIONS = [
   'billing.settings_updated',
   /** A bill was issued with its invoice number (Task 4.3). */
   'bill.issued',
+  /** Staff recorded a cash, card or UPI payment against a bill (Task 4.4). */
+  'payment.recorded',
   'station.created',
   'station.updated',
   'station.archived',
@@ -89,6 +91,7 @@ export const AUDIT_ENTITY_TYPES = [
   'order',
   'station',
   'bill',
+  'payment',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

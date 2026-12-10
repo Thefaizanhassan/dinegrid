@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { billTitle, discountInput, NO_DISCOUNT, preparedBill, taxLines } from './bills';
+import {
+  billTitle,
+  changeToGive,
+  discountInput,
+  newPaymentForm,
+  NO_DISCOUNT,
+  paymentDetails,
+  paymentInput,
+  preparedBill,
+  rupeesInput,
+  taxLines,
+} from './bills';
 
 const draft = {
   lines: [
@@ -84,5 +95,68 @@ describe('taxLines and billTitle', () => {
       }),
     ).toBe('Tax invoice BLR01/7 · 2026-27');
     expect(billTitle({ documentKind: 'bill', invoice: null })).toBe('Bill');
+  });
+});
+
+describe('payment form', () => {
+  const base = { method: 'cash' as const, amount: '600', tendered: '', reference: '', payer: '' };
+
+  it('starts with the whole amount due, by cash', () => {
+    expect(newPaymentForm(1_331_00)).toEqual({ ...base, amount: '1331' });
+    expect(rupeesInput(1_331_50)).toBe('1331.50');
+  });
+
+  it('sends cash with what was handed over, or the exact amount when left empty', () => {
+    expect(paymentInput(base, 1_331_00)).toEqual({
+      method: 'cash',
+      amountMinor: 600_00,
+      tenderedMinor: 600_00,
+      payerLabel: '',
+      expectedDueMinor: 1_331_00,
+    });
+    expect(paymentInput({ ...base, tendered: '2000' }, 1_331_00)).toMatchObject({
+      tenderedMinor: 2_000_00,
+    });
+    expect(changeToGive({ ...base, tendered: '2000' })).toBe(1_400_00);
+    expect(changeToGive({ ...base, tendered: '500' })).toBeNull();
+    expect(changeToGive(base)).toBeNull();
+  });
+
+  it('sends card and UPI with their reference, and unreadable amounts as NaN', () => {
+    expect(
+      paymentInput({ ...base, method: 'upi', reference: 'RRN1', payer: 'Ravi' }, 600_00),
+    ).toEqual({
+      method: 'upi',
+      amountMinor: 600_00,
+      reference: 'RRN1',
+      payerLabel: 'Ravi',
+      expectedDueMinor: 600_00,
+    });
+    expect(paymentInput({ ...base, amount: 'six' }, 600_00).amountMinor).toBeNaN();
+  });
+
+  it('describes payments', () => {
+    const p = {
+      id: 'p',
+      method: 'cash' as const,
+      amountMinor: 100_00,
+      tenderedMinor: 500_00,
+      changeMinor: 400_00,
+      reference: null,
+      payerLabel: null,
+      receivedAt: 0,
+      receivedBy: null,
+    };
+    expect(paymentDetails(p)).toBe('Cash · ₹500.00 received, ₹400.00 change');
+    expect(paymentDetails({ ...p, tenderedMinor: 100_00, changeMinor: 0 })).toBe('Cash');
+    expect(
+      paymentDetails({
+        ...p,
+        method: 'card',
+        tenderedMinor: null,
+        changeMinor: null,
+        reference: 'AUTH 4821',
+      }),
+    ).toBe('Card · AUTH 4821');
   });
 });

@@ -1,6 +1,8 @@
 import {
   bpsToPercent,
   issueBillSchema,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHODS,
   type BillDto,
   type BillTotals,
   type BranchBillingDto,
@@ -9,6 +11,7 @@ import {
 } from '@dinegrid/shared';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { BillPayments } from '../components/BillPayments';
 import { useOutlet } from '../components/OutletPicker';
 import { Alert, Loading, PageHeader, TextField } from '../components/ui';
 import { api } from '../lib/api';
@@ -36,10 +39,11 @@ const LIVE_EVENTS: readonly RealtimeEventType[] = [
 ];
 
 /**
- * Bills (Tasks 4.2 and 4.3): the outlet's tables with something to bill or collect, and a
- * table's bill. Staff prepare the bill (a discount with a reason, or the service charge
- * taken off at the guest's request) and issue it; the server prices it again, gives it the
- * next invoice number and refuses it if it differs from what was shown here.
+ * Bills (Tasks 4.2 to 4.4 and 4.6): the outlet's tables with something to bill or collect,
+ * and a table's bill. Staff prepare the bill (a discount with a reason, or the service
+ * charge taken off at the guest's request) and issue it; the server prices it again, gives
+ * it the next invoice number and refuses it if it differs from what was shown here. Then
+ * they take payment, whole or in parts, by cash, card or UPI.
  */
 export function BillsPage() {
   const { branch, picker } = useOutlet();
@@ -128,7 +132,7 @@ export function BillsPage() {
                   key={sessionId}
                   sessionId={sessionId}
                   version={version}
-                  onIssued={() => data.refresh()}
+                  onChanged={() => data.refresh()}
                 />
               ) : (
                 <p className="empty">Choose a table to see its bill.</p>
@@ -137,6 +141,7 @@ export function BillsPage() {
           </div>
           <section className="bills__today" aria-labelledby="bills-today-title">
             <h2 id="bills-today-title">Issued today</h2>
+            <TakenToday taken={data.data.takenToday} />
             {data.data.issuedToday.length === 0 ? (
               <p className="empty">No bill has been issued here today.</p>
             ) : (
@@ -149,6 +154,7 @@ export function BillsPage() {
                     <th>By</th>
                     <th className="num">Total</th>
                     <th className="num">Due</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -168,6 +174,9 @@ export function BillsPage() {
                       <td>{b.invoice?.issuedBy?.displayName ?? '—'}</td>
                       <td className="num">{formatInr(b.totals.totalMinor)}</td>
                       <td className="num">{formatInr(b.dueMinor)}</td>
+                      <td>
+                        {b.status === 'paid' ? 'Paid' : b.paidMinor > 0 ? 'Part paid' : 'Unpaid'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -184,11 +193,11 @@ export function BillsPage() {
 function SessionBill({
   sessionId,
   version,
-  onIssued,
+  onChanged,
 }: {
   sessionId: string;
   version: number;
-  onIssued: () => void;
+  onChanged: () => void;
 }) {
   const { can } = useSession();
   const data = useLoad(
@@ -237,7 +246,7 @@ function SessionBill({
       setDiscount(NO_DISCOUNT);
       setScRemoved(false);
       data.refresh();
-      onIssued();
+      onChanged();
     }
   }
 
@@ -387,12 +396,37 @@ function SessionBill({
           {b.serviceCharge.removed ? (
             <p className="small muted">Service charge taken off at the guest’s request.</p>
           ) : null}
-          <p>
-            <strong>{b.dueMinor > 0 ? `Due ${formatInr(b.dueMinor)}` : 'Paid'}</strong>
-          </p>
+          <BillPayments
+            bill={b}
+            onPaid={() => {
+              data.refresh();
+              onChanged();
+            }}
+          />
         </article>
       ))}
     </div>
+  );
+}
+
+/** "Taken today: Cash ₹1,200 · UPI ₹640", the methods that took anything. */
+function TakenToday({ taken }: { taken: BranchBillingDto['takenToday'] }) {
+  const parts = PAYMENT_METHODS.filter((m) => taken[m] > 0);
+  const total = parts.reduce((sum, m) => sum + taken[m], 0);
+  return (
+    <p className="bills__taken">
+      {parts.length === 0 ? (
+        <span className="muted">No payment taken here today.</span>
+      ) : (
+        <>
+          <strong>Taken today {formatInr(total)}</strong>
+          <span className="muted">
+            {' · '}
+            {parts.map((m) => `${PAYMENT_METHOD_LABELS[m]} ${formatInr(taken[m])}`).join(' · ')}
+          </span>
+        </>
+      )}
+    </p>
   );
 }
 

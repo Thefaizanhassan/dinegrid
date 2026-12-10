@@ -2557,7 +2557,7 @@ button.pos__dish:hover:not(:disabled) {
   font-weight: 600;
 }
 
-/* ───────────── Bills (Tasks 4.2, 4.3) ───────────── */
+/* ───────────── Bills and payments (Tasks 4.2 to 4.4, 4.6) ───────────── */
 
 .table .num {
   text-align: right;
@@ -2650,8 +2650,115 @@ button.pos__dish:hover:not(:disabled) {
 .billing-settings {
   max-width: 40rem;
 }
+
+/* Payments (Tasks 4.4, 4.6) */
+.bill-payments {
+  display: grid;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+.bill-payments__list {
+  margin: 0;
+  box-shadow: none;
+}
+.bill-payments__due {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.bill-payments__form > fieldset {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+.bill-payments__form > fieldset > legend {
+  padding: 0 0.35rem;
+  font-weight: 600;
+}
+.bill-payments__form .primary {
+  justify-self: start;
+}
+.split {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+.split > summary {
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.split[open] > summary {
+  border-bottom: 1px dashed var(--line-strong);
+}
+.split__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 1rem;
+  padding: 0.75rem;
+}
+.split__equal {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+.split__equal select {
+  justify-self: start;
+}
+.split__shares {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.split__shares button {
+  font-variant-numeric: tabular-nums;
+}
+.split__items {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.split__items legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.split__items .check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.split__items .num {
+  font-variant-numeric: tabular-nums;
+}
+.split__items button {
+  justify-self: start;
+  margin-top: 0.25rem;
+}
+.split__items p {
+  margin: 0;
+}
+.bills__taken {
+  margin: 0 0 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 900px) {
   .bills {
+    grid-template-columns: 1fr;
+  }
+  .split__body {
     grid-template-columns: 1fr;
   }
 }

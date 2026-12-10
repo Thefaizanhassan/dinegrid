@@ -192,3 +192,20 @@ export function bpsToPercent(bps: number): string {
     .replace(/0+$/, '');
   return fraction ? `${whole}.${fraction}` : String(whole);
 }
+
+const rupeesWhole = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+});
+const rupeesPaise = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  minimumFractionDigits: 2,
+});
+
+/** Integer paise → "₹1,331", or "₹1,331.50" with paise, for messages from the server. */
+export function rupeesText(minor: number): string {
+  assertMinorUnits(minor);
+  return minor % 100 === 0 ? rupeesWhole.format(minor / 100) : rupeesPaise.format(minor / 100);
+}

@@ -2,9 +2,14 @@ import {
   BILL_STATUSES,
   BILLING_RATE_STEP_BPS,
   DISCOUNT_KINDS,
+  CASH_CHANGE_LIMIT_MINOR,
   DISCOUNT_REASON_MAX_LENGTH,
   GST_RATE_MAX_BPS,
   INVOICE_NUMBER_MAX_LENGTH,
+  PAYER_LABEL_MAX_LENGTH,
+  PAYMENT_METHODS,
+  PAYMENT_REFERENCE_MAX_LENGTH,
+  PAYMENT_REFERENCE_MIN_LENGTH,
   SERVICE_CHARGE_MAX_BPS,
   type BillSellerDto,
   type TaxBreakup,
@@ -147,6 +152,8 @@ export const bills = sqliteTable(
   },
   (t) => [
     uniqueIndex('bills_id_tenant_unique').on(t.id, t.tenantId),
+    // Lets a payment name its bill's outlet, checked by the database (Task 4.4).
+    uniqueIndex('bills_id_branch_tenant_unique').on(t.id, t.branchId, t.tenantId),
     uniqueIndex('bills_series_unique').on(t.branchId, t.financialYear, t.invoiceSequence),
     // Two outlets whose codes give the same prefix can never print the same number.
     uniqueIndex('bills_number_unique').on(t.tenantId, t.financialYear, t.invoiceNumber),
@@ -260,6 +267,69 @@ export const billLines = sqliteTable(
   ],
 );
 
+/**
+ * A payment against an issued bill (Tasks 4.4 and 4.6, D-194): one part of what the guest
+ * paid, by one method. A bill can have several; together they never pass its total, which
+ * the same batch keeps in `bills.paid_minor`. Kept for good: a mistake is put right by a
+ * refund (Task 4.7), not by changing or deleting the payment.
+ */
+export const payments = sqliteTable(
+  'payments',
+  {
+    id: idColumn(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    branchId: text('branch_id').notNull(),
+    billId: text('bill_id').notNull(),
+    method: text('method', { enum: PAYMENT_METHODS }).notNull(),
+    amountMinor: integer('amount_minor', { mode: 'number' }).notNull(),
+    /** Cash: what the guest handed over and the change given back. */
+    tenderedMinor: integer('tendered_minor', { mode: 'number' }),
+    changeMinor: integer('change_minor', { mode: 'number' }),
+    /** Card: approval code or last digits; UPI: the reference. Never a card number. */
+    reference: text('reference'),
+    payerLabel: text('payer_label'),
+    receivedAt: integer('received_at', { mode: 'number' }).notNull(),
+    receivedByUserId: text('received_by_user_id').references(() => users.id),
+  },
+  (t) => [
+    uniqueIndex('payments_id_tenant_unique').on(t.id, t.tenantId),
+    index('payments_bill_idx').on(t.tenantId, t.billId, t.receivedAt),
+    index('payments_branch_received_idx').on(t.tenantId, t.branchId, t.receivedAt),
+    foreignKey({
+      name: 'payments_bill_fk',
+      columns: [t.billId, t.branchId, t.tenantId],
+      foreignColumns: [bills.id, bills.branchId, bills.tenantId],
+    }),
+    check('payments_method_check', inList(t.method, PAYMENT_METHODS)),
+    check(
+      'payments_amount_check',
+      sql`${col(t.amountMinor)} >= 100 AND ${col(t.amountMinor)} % 100 = 0
+        AND (${col(t.method)} = 'cash') = (${col(t.tenderedMinor)} IS NOT NULL)
+        AND (${col(t.tenderedMinor)} IS NULL) = (${col(t.changeMinor)} IS NULL)
+        AND (${col(t.tenderedMinor)} IS NULL OR (${col(t.tenderedMinor)} % 100 = 0
+          AND ${col(t.changeMinor)} = ${col(t.tenderedMinor)} - ${col(t.amountMinor)}
+          AND ${col(t.changeMinor)} BETWEEN 0 AND ${n(CASH_CHANGE_LIMIT_MINOR - 1)}))`,
+    ),
+    // A reference is never a card number: its first 13 characters (spaces and hyphens
+    // aside) are not all digits. D1 caps GLOB pattern length, hence substr and '*[^0-9]*'.
+    check(
+      'payments_text_check',
+      sql`(${col(t.method)} = 'cash') = (${col(t.reference)} IS NULL)
+        AND (${col(t.reference)} IS NULL OR (length(${col(t.reference)})
+          BETWEEN ${n(PAYMENT_REFERENCE_MIN_LENGTH)} AND ${n(PAYMENT_REFERENCE_MAX_LENGTH)}
+          AND NOT (length(replace(replace(${col(t.reference)}, ' ', ''), '-', '')) >= 13
+            AND substr(replace(replace(${col(t.reference)}, ' ', ''), '-', ''), 1, 13)
+              NOT GLOB '*[^0-9]*')))
+        AND (${col(t.payerLabel)} IS NULL
+          OR length(${col(t.payerLabel)}) BETWEEN 1 AND ${n(PAYER_LABEL_MAX_LENGTH)})`,
+    ),
+    check('payments_time_check', sql`${col(t.receivedAt)} >= 0`),
+  ],
+);
+
 export type BillingSetting = typeof billingSettings.$inferSelect;
 export type Bill = typeof bills.$inferSelect;
 export type BillLine = typeof billLines.$inferSelect;
+export type Payment = typeof payments.$inferSelect;

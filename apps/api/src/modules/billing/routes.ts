@@ -1,13 +1,21 @@
-import { issueBillSchema, updateBillingSettingsSchema } from '@dinegrid/shared';
+import {
+  issueBillSchema,
+  recordPaymentSchema,
+  updateBillingSettingsSchema,
+} from '@dinegrid/shared';
 import { Hono } from 'hono';
 import type { AppEnv } from '../../env';
 import { created, ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
 import { auditActor } from '../audit/service';
+import { recordPayment } from './payments';
 import * as service from './service';
 
-/** Billing settings, bills and invoices (Tasks 4.2 and 4.3), mounted at `/api/v1/tenant`. */
+/**
+ * Billing settings, bills and invoices (Tasks 4.2 and 4.3) and payments taken by staff
+ * (Tasks 4.4 and 4.6), mounted at `/api/v1/tenant`.
+ */
 export const billingRoutes = new Hono<AppEnv>()
   .use('/billing-settings', tenantContext())
   .use('/branches/:branchId/billing', tenantContext())
@@ -73,4 +81,21 @@ export const billingRoutes = new Hono<AppEnv>()
     const bill = await service.getBill(tenantDb(c), requireTenant(c), c.req.param('id'));
     c.header('Cache-Control', 'no-store');
     return ok(c, { bill });
+  })
+
+  /** Records a cash, card or UPI payment against the bill. Needs an `Idempotency-Key`. */
+  .post('/bills/:id/payments', async (c) => {
+    const input = await readJson(c, recordPaymentSchema);
+    const { bill, replayed } = await recordPayment(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('id'),
+      c.req.header('Idempotency-Key'),
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    c.header('Cache-Control', 'no-store');
+    if (replayed) c.header('Idempotent-Replayed', 'true');
+    return created(c, { bill });
   });

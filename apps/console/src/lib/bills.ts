@@ -1,11 +1,15 @@
 import {
   computeBill,
+  PAYMENT_METHOD_LABELS,
   type BillDiscountInput,
   type BillDto,
   type BillTotals,
   type IssueBillInput,
+  type PaymentDto,
+  type RecordPaymentInput,
+  type StaffPaymentMethod,
 } from '@dinegrid/shared';
-import { inputToMinor } from './format';
+import { formatInr, inputToMinor } from './format';
 import { percentToBps } from './menu';
 
 /** The discount part of the Bills screen, as typed. */
@@ -79,4 +83,56 @@ export function taxLines(totals: BillTotals): { label: string; amountMinor: numb
 export function billTitle(bill: Pick<BillDto, 'documentKind' | 'invoice'>): string {
   const kind = bill.documentKind === 'tax_invoice' ? 'Tax invoice' : 'Bill';
   return bill.invoice ? `${kind} ${bill.invoice.number} · ${bill.invoice.financialYear}` : kind;
+}
+
+/** The payment part of a bill, as typed (Tasks 4.4 and 4.6). */
+export type PaymentForm = {
+  method: StaffPaymentMethod;
+  amount: string;
+  tendered: string;
+  reference: string;
+  payer: string;
+};
+
+/** A new payment form for a bill with `dueMinor` to pay: the whole amount, by cash. */
+export function newPaymentForm(dueMinor: number): PaymentForm {
+  return { method: 'cash', amount: rupeesInput(dueMinor), tendered: '', reference: '', payer: '' };
+}
+
+/** Paise → what to put in an amount field: "1331", or "1331.50". */
+export function rupeesInput(minor: number): string {
+  return minor % 100 === 0 ? String(minor / 100) : (minor / 100).toFixed(2);
+}
+
+/**
+ * What to send for the form. Unreadable numbers become NaN so the shared schema reports
+ * them; cash received left empty means the exact amount was handed over.
+ */
+export function paymentInput(form: PaymentForm, dueMinor: number): RecordPaymentInput {
+  const amountMinor = inputToMinor(form.amount) ?? Number.NaN;
+  const common = { amountMinor, payerLabel: form.payer, expectedDueMinor: dueMinor };
+  if (form.method === 'cash') {
+    const tendered = form.tendered.trim() === '' ? amountMinor : inputToMinor(form.tendered);
+    return { method: 'cash', ...common, tenderedMinor: tendered ?? Number.NaN };
+  }
+  return { method: form.method, ...common, reference: form.reference };
+}
+
+/** The change to give for a cash form, when both amounts can be read and cover it. */
+export function changeToGive(form: PaymentForm): number | null {
+  if (form.method !== 'cash' || form.tendered.trim() === '') return null;
+  const amount = inputToMinor(form.amount);
+  const tendered = inputToMinor(form.tendered);
+  return amount !== null && tendered !== null && tendered >= amount ? tendered - amount : null;
+}
+
+/** "Cash · ₹500 received, ₹400 change", "Card · AUTH 4821" for a payment's details. */
+export function paymentDetails(p: PaymentDto): string {
+  const label = PAYMENT_METHOD_LABELS[p.method];
+  if (p.method === 'cash' && p.tenderedMinor !== null && p.changeMinor !== null) {
+    return p.changeMinor > 0
+      ? `${label} · ${formatInr(p.tenderedMinor)} received, ${formatInr(p.changeMinor)} change`
+      : label;
+  }
+  return p.reference ? `${label} · ${p.reference}` : label;
 }

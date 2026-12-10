@@ -17,6 +17,8 @@ import {
   type BillSellerDto,
   type BranchBillingDto,
   type IssueBillInput,
+  type PaymentDto,
+  type PaymentsTakenDto,
   type SessionBillingDto,
   type UpdateBillingSettingsInput,
 } from '@dinegrid/shared';
@@ -149,6 +151,24 @@ async function billableSession(tdb: TenantDb, ctx: TenantContext, id: string) {
 
 type BillRow = repo.BillRow;
 type BillLineRow = Awaited<ReturnType<typeof repo.linesOfBills>>[number];
+type PaymentRow = Awaited<ReturnType<typeof repo.paymentsOfBills>>[number];
+
+function toPaymentDto({ payment: p, receivedByName }: PaymentRow): PaymentDto {
+  return {
+    id: p.id,
+    method: p.method,
+    amountMinor: p.amountMinor,
+    tenderedMinor: p.tenderedMinor,
+    changeMinor: p.changeMinor,
+    reference: p.reference,
+    payerLabel: p.payerLabel,
+    receivedAt: p.receivedAt,
+    receivedBy:
+      p.receivedByUserId === null
+        ? null
+        : { userId: p.receivedByUserId, displayName: receivedByName ?? 'Former member' },
+  };
+}
 
 function toLineDto(l: BillLineRow): BillLineDto {
   return {
@@ -162,7 +182,7 @@ function toLineDto(l: BillLineRow): BillLineDto {
   };
 }
 
-function toBillDto(row: BillRow, lines: BillLineRow[]): BillDto {
+function toBillDto(row: BillRow, lines: BillLineRow[], paid: PaymentRow[]): BillDto {
   const b = row.bill;
   const discountBy =
     b.discountByUserId === null
@@ -209,19 +229,22 @@ function toBillDto(row: BillRow, lines: BillLineRow[]): BillDto {
     seller: b.seller,
     paidMinor: b.paidMinor,
     dueMinor: b.totalMinor - b.paidMinor,
+    payments: paid.map(toPaymentDto),
   };
 }
 
 async function toBillDtos(tdb: TenantDb, rows: BillRow[]): Promise<BillDto[]> {
   if (rows.length === 0) return [];
-  const lines = await repo.linesOfBills(
-    tdb,
-    rows.map((r) => r.bill.id),
-  );
+  const ids = rows.map((r) => r.bill.id);
+  const [lines, paid] = await Promise.all([
+    repo.linesOfBills(tdb, ids),
+    repo.paymentsOfBills(tdb, ids),
+  ]);
   return rows.map((r) =>
     toBillDto(
       r,
       lines.filter((l) => l.billId === r.bill.id),
+      paid.filter((p) => p.payment.billId === r.bill.id),
     ),
   );
 }
@@ -309,6 +332,7 @@ export async function sessionBilling(
             seller: sellerOf(branch, profile),
             paidMinor: 0,
             dueMinor: totals.totalMinor,
+            payments: [],
           },
     waitingOrders,
     bills: await toBillDtos(tdb, billRows),
@@ -343,10 +367,14 @@ export async function branchBilling(
   }
   if (!can(ctx, 'bill.manage', { branchId })) throw errors.forbidden();
   await getBranch(tdb, branchId);
-  const [sessions, today] = await Promise.all([
+  const since = dayStartIst(now);
+  const [sessions, today, taken] = await Promise.all([
     repo.billingSessions(tdb, branchId),
-    repo.branchBillsSince(tdb, branchId, dayStartIst(now)),
+    repo.branchBillsSince(tdb, branchId, since),
+    repo.paymentsTakenSince(tdb, branchId, since),
   ]);
+  const takenToday: PaymentsTakenDto = { cash: 0, card: 0, upi: 0, online: 0 };
+  for (const t of taken) takenToday[t.method] = Number(t.amountMinor);
   const tables: BillingTableDto[] = sessions.map((s) => ({
     diningSessionId: s.id,
     table: { id: s.tableId, code: s.tableCode },
@@ -356,7 +384,7 @@ export async function branchBilling(
     waitingOrders: Number(s.waitingOrders),
     dueMinor: Number(s.dueMinor),
   }));
-  return { tables, issuedToday: await toBillDtos(tdb, today) };
+  return { tables, issuedToday: await toBillDtos(tdb, today), takenToday };
 }
 
 // ---------------------------------------------------------------- issuing

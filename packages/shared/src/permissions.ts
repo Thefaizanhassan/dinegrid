@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   'bill.manage',
   /** Give a discount on a bill, with a reason (Task 4.2). */
   'bill.discount',
+  /** Record payments taken by staff against a bill: cash, card or UPI (Task 4.4). */
   'payment.cash',
   'refund.approve',
   'report.financial.view',

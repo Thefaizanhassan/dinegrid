@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TAX_RATE_MAX_BPS, TAX_RATE_STEP_BPS } from './menu';
 import type { OutletMenuDto } from './menu';
 import { allocate, bpsToPercent, fractionOf, percentOf, roundToNearest, sumMinor } from './money';
+import type { PaymentDto, PaymentsTakenDto } from './payments';
 
 /**
  * Bills and invoices (Tasks 4.2 and 4.3, architecture.md §12).
@@ -373,6 +374,8 @@ export type BillDto = {
   paidMinor: number;
   /** Total less what has been paid. */
   dueMinor: number;
+  /** Payments taken for it, oldest first (none for the draft). */
+  payments: PaymentDto[];
 };
 
 /** Everything about billing one sitting. */
@@ -410,4 +413,6 @@ export type BranchBillingDto = {
   tables: BillingTableDto[];
   /** Invoices issued in the outlet today (India time), newest first. */
   issuedToday: BillDto[];
+  /** Payments taken in the outlet today (India time), by method. */
+  takenToday: PaymentsTakenDto;
 };

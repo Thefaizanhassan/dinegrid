@@ -11,6 +11,7 @@ import {
   orderItemAddons,
   orderItems,
   orders,
+  payments,
   users,
 } from '../../db/schema';
 
@@ -227,6 +228,73 @@ export function linesOfBills(tdb: TenantDb, billIds: string[]) {
     .from(billLines)
     .where(tdb.scope(billLines.tenantId, sql`${billLines.billId} IN ${ids}`))
     .orderBy(asc(billLines.billId), asc(billLines.lineNumber))
+    .all();
+}
+
+// ---------------------------------------------------------------- payments
+
+export type NewPaymentRow = Omit<typeof payments.$inferInsert, 'tenantId'>;
+
+export function insertPayment(tdb: TenantDb, row: NewPaymentRow) {
+  return tdb.db.insert(payments).values(tdb.row<typeof payments.$inferInsert>(row));
+}
+
+/** True while the bill is unpaid with exactly `paidMinor` paid, as read. */
+export function billPaidAtSql(tdb: TenantDb, billId: string, paidMinor: number): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${bills} WHERE ${bills.tenantId} = ${tdb.tenantId}
+    AND ${bills.id} = ${billId} AND ${bills.status} = 'issued'
+    AND ${bills.paidMinor} = ${paidMinor})`;
+}
+
+/** Adds a payment to what the bill has been paid; paid in full makes it `paid`. */
+export function applyPayment(
+  tdb: TenantDb,
+  billId: string,
+  paidBefore: number,
+  amountMinor: number,
+  now: number,
+) {
+  const paid = paidBefore + amountMinor;
+  return tdb.db
+    .update(bills)
+    .set({
+      paidMinor: paid,
+      status: sql`CASE WHEN ${bills.totalMinor} = ${paid} THEN 'paid' ELSE 'issued' END`,
+      version: sql`${bills.version} + 1`,
+      updatedAt: now,
+    })
+    .where(tdb.scope(bills.tenantId, eq(bills.id, billId), eq(bills.paidMinor, paidBefore)));
+}
+
+/** Payments of the given bills (ids in one JSON value), oldest first. */
+export function paymentsOfBills(tdb: TenantDb, billIds: string[]) {
+  const ids = sql`(SELECT value FROM json_each(${JSON.stringify(billIds)}))`;
+  return tdb.db
+    .select({
+      payment: payments,
+      receivedByName: sql<
+        string | null
+      >`(SELECT u.display_name FROM ${users} u WHERE u.id = ${payments.receivedByUserId})`,
+    })
+    .from(payments)
+    .where(tdb.scope(payments.tenantId, sql`${payments.billId} IN ${ids}`))
+    .orderBy(asc(payments.receivedAt), asc(payments.id))
+    .all();
+}
+
+/** What an outlet has taken since `since`, by method. */
+export function paymentsTakenSince(tdb: TenantDb, branchId: string, since: number) {
+  return tdb.db
+    .select({ method: payments.method, amountMinor: sql<number>`sum(${payments.amountMinor})` })
+    .from(payments)
+    .where(
+      tdb.scope(
+        payments.tenantId,
+        eq(payments.branchId, branchId),
+        gte(payments.receivedAt, since),
+      ),
+    )
+    .groupBy(payments.method)
     .all();
 }
 

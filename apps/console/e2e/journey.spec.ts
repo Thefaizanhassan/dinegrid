@@ -1126,6 +1126,65 @@ test('the owner adds a service charge and bills table T2 with a discount', async
   await expect(waiterBill.getByRole('article', { name: /^Bill BLR01\/1/ })).toBeVisible();
 });
 
+test('the bill of T2 is paid in two parts: half by UPI, the rest in cash with change', async () => {
+  const bill = owner.getByRole('region', { name: 'Bill', exact: true });
+  const issued = bill.getByRole('article', { name: /^Bill BLR01\/1/ });
+  const rupees = (text: string | null) => Number((text ?? '').replace(/[^\d.]/g, ''));
+  const due = rupees(await issued.locator('.bill-payments__due strong').textContent());
+  expect(due).toBeGreaterThan(0);
+  const shares = [Math.ceil(due / 2), Math.floor(due / 2)];
+  const inr = (n: number) => `₹${n.toLocaleString('en-IN')}.00`;
+
+  // The waiter may bill but not take payment.
+  const waiterBill = waiter.getByRole('region', { name: 'Bill', exact: true });
+  await expect(waiterBill.getByText('Payment is taken at the counter.')).toBeVisible();
+
+  const pay = issued.getByRole('form', { name: 'Take payment for BLR01/1' });
+  await pay.getByText('Split the bill').click();
+  await pay.getByLabel('Equally between').selectOption('2');
+  await pay.getByRole('button', { name: `Share 1: ${inr(shares[0] ?? 0)}` }).click();
+  await expect(pay.getByLabel('Amount (₹)')).toHaveValue(String(shares[0]));
+  await expect(pay.getByLabel('Paid by (optional)')).toHaveValue('Share 1 of 2');
+  await pay.getByRole('radio', { name: 'UPI' }).check();
+  // A card number is refused before anything is sent.
+  await pay.getByLabel('UPI reference').fill('4111 1111 1111 1111');
+  await pay.getByRole('button', { name: /^Record ₹.* UPI payment$/ }).click();
+  await expect(pay.getByText('Do not enter a card number')).toBeVisible();
+  await pay.getByLabel('UPI reference').fill('412345678901');
+  await pay.getByRole('button', { name: `Record ${inr(shares[0] ?? 0)} UPI payment` }).click();
+  await expect(
+    issued.getByText(
+      `${inr(shares[0] ?? 0)} UPI payment recorded. ${inr(shares[1] ?? 0)} is still due.`,
+    ),
+  ).toBeVisible();
+  await expect(issued.locator('.bill-payments__due')).toContainText(`Due ${inr(shares[1] ?? 0)}`);
+
+  // The rest in cash: the form now asks for what is left, and works out the change.
+  await expect(pay.getByLabel('Amount (₹)')).toHaveValue(String(shares[1]));
+  const handed = Math.ceil(((shares[1] ?? 0) + 1) / 500) * 500;
+  await pay.getByLabel('Cash received (₹)').fill(String(handed));
+  await expect(pay).toContainText(`Change to give: ${inr(handed - (shares[1] ?? 0))}`);
+  await pay.getByRole('button', { name: `Record ${inr(shares[1] ?? 0)} cash` }).click();
+  await expect(
+    issued.getByText(
+      `${inr(shares[1] ?? 0)} cash recorded. Give ${inr(handed - (shares[1] ?? 0))} change. The bill is paid in full.`,
+    ),
+  ).toBeVisible();
+  await expect(issued.locator('.bill-payments__due')).toHaveText('Paid');
+  await expect(pay).toHaveCount(0);
+  const payments = issued.getByRole('table', { name: 'Payments' });
+  await expect(payments).toContainText('UPI · 412345678901');
+  await expect(payments).toContainText(`Cash · ${inr(handed)} received`);
+
+  const today = owner.getByRole('region', { name: 'Issued today' });
+  await expect(today.getByRole('cell', { name: 'Paid', exact: true })).toBeVisible();
+  await expect(today).toContainText(`Taken today ${inr(due)}`);
+  // The waiter's screen follows along.
+  await expect(
+    waiterBill.getByRole('article', { name: /^Bill BLR01\/1/ }).locator('.bill-payments__due'),
+  ).toHaveText('Paid');
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -1147,6 +1206,7 @@ test('the activity log records what happened', async () => {
     'menu.item_image_set',
     'billing.settings_updated',
     'bill.issued',
+    'payment.recorded',
     'menu.item_updated',
     'menu.item_availability_set',
     'order.confirmed',
