@@ -59,6 +59,8 @@ export const AUDIT_ACTIONS = [
   'dining_session.closed',
   'order.confirmed',
   'order.rejected',
+  /** Taken at the table by a member of staff (Task 4.1). */
+  'order.taken',
   'station.created',
   'station.updated',
   'station.archived',

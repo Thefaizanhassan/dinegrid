@@ -2380,3 +2380,178 @@ td.row-actions > * + * {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ---------------------------------------------------------------- Take order (Task 4.1) */
+.pos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: 1.25rem;
+  align-items: start;
+}
+.pos__search {
+  max-width: 24rem;
+}
+.pos__category h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pos__dishes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.5rem;
+}
+button.pos__dish {
+  width: 100%;
+  min-height: 4.25rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 500;
+}
+button.pos__dish:hover:not(:disabled) {
+  border-color: var(--brand);
+}
+.pos__dish-name {
+  line-height: 1.25;
+}
+.pos__dish-price {
+  grid-column: 2;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pos__ticket {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+.pos__ticket h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.pos__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pos__line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 0.9rem;
+}
+.pos__qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.pos__qty button {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+}
+.pos__qty span {
+  min-width: 1.5rem;
+  text-align: center;
+  font-weight: 650;
+}
+.pos__amount {
+  min-width: 5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pos__totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.pos__totals dd {
+  margin: 0;
+  text-align: right;
+}
+.pos__send {
+  width: 100%;
+  min-height: 2.75rem;
+}
+.pos-chooser {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(20 16 12 / 45%);
+}
+.pos-chooser__panel {
+  width: min(28rem, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+}
+.pos-chooser__panel h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.1rem;
+}
+.pos-chooser__group {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.pos-chooser__group legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+.pos-chooser__row,
+.pos-chooser__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pos-chooser__actions {
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .pos {
+    grid-template-columns: 1fr;
+  }
+  .pos__ticket {
+    position: static;
+  }
+}
+.floor-tile__action {
+  justify-self: start;
+  font-size: 0.85rem;
+  font-weight: 600;
+}

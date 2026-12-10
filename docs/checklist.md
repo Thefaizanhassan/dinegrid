@@ -79,11 +79,11 @@ Task breakdown in `architecture.md` §12 (D-135).
 Task breakdown in `architecture.md` §12 (D-185).
 
 - [x] 4.0 Price list and plan choice (owner request): the public home page has a **Pricing** section with every plan offered for sign-up, read from `GET /plans` (prices for monthly, quarterly and yearly billing with the saving, limits, features, features not built yet marked "later"), each linking to the sign-up form with the plan and period chosen (D-183). Registration plan selection fixed and hardened: the choice comes from and stays in the address, only offered plans can be chosen, a refused plan is shown at the picker, loading and failure states, and the plan is named before the trial starts (D-184). The new account's subscription is the chosen plan, identical to the price list (tested). Plan wording shared by the price list, sign-up, the Subscription page and the Super Admin's Plans page (`lib/plans.ts`). No migration, no API change
-- [ ] 4.1 Staff order entry (POS) — needs D-017
-- [ ] 4.2 Bill engine (GST, discounts, service charge, rounding)
+- [x] 4.1 Staff order entry: **Take order** page (`/take-order`, also from each table on the Floor) for owner, managers, counter and waiters (`order.create`): choose the table, find dishes, choose size, add-ons, quantity and notes with the server's own rules, see items, GST and total, send. The server prices the order like a guest's, refuses a different total, confirms it as the sender's and sends it to the kitchen at once; it opens the table if needed (one batch). Idempotent. Orders show "Taken by <name>" to staff and "Taken by staff" to guests. Migration 0018 (D-190). Online-only (D-017)
+- [ ] 4.2 Bill engine (GST on/off and rate per restaurant D-186, discounts, optional service charge D-187, rounding to the rupee D-188)
 - [ ] 4.3 Invoices with GST numbering
 - [ ] 4.4 Payments: cash, card and UPI recorded by staff
-- [ ] 4.5 Online payments through a gateway — needs D-016 and gateway test keys
+- [ ] 4.5 Online payments through a gateway (D-016, D-189: built with empty key fields; the owner adds the keys)
 - [ ] 4.6 Split and partial payments
 - [ ] 4.7 Refunds and credit notes
 - [ ] 4.8 Receipts
@@ -180,6 +180,7 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | DELETE | `/api/v1/guest/session/phone` (unlink the number from this place; the customer record stays) | Public (guest cookie) | 2.8 |
 | GET | `/api/v1/guest/orders` (every order at this phone's table, newest first, each marked `isYours`; no staff names; `no-store`) | Public (guest cookie) | 2.9 |
 | POST | `/api/v1/guest/orders` `{ lines: [{ itemId, variantId, quantity, addonOptionIds, note? }] (1–30), note?, expectedTotalMinor }` + header `Idempotency-Key` (16–64 of `A–Z a–z 0–9 _ -`). Priced by the server; 201 `{ order }`; a replay returns the same order with `Idempotent-Replayed: true`; the same key with another body → 409; missing key → 400; dish, size or add-on not orderable → 422 per line; total differs → 409 with the new total; table closed or no place → 401/409; subscription expired → 402, monthly limit → 403 (both "not taking orders from phones"); 30 per guest and 600 per IP per hour | Public (guest cookie) | 2.9 |
+| POST | `/api/v1/tenant/tables/:tableId/orders` `{ lines, note?, expectedTotalMinor }` + header `Idempotency-Key`. Staff take an order at the table: priced by the server like a guest order, confirmed by the sender and sent to the kitchen at once; opens the table if no sitting is open. 201 `{ order }` (`guest: null`, `takenBy`); replay → same order with `Idempotent-Replayed: true`; key reused for another order → 409; total differs → 409 with the new total; dish not orderable → 422; archived table or outlet → 409; sitting opened or closed meanwhile → 409; no `order.create` → 403; table outside the member's outlets → 404 | `order.create` | 4.1 |
 | GET | `/api/v1/tenant/branches/:branchId/orders?status=placed\|confirmed\|rejected\|all` (default `placed`, oldest first; others newest first; at most 100; `no-store`) | `branch.view` in the outlet | 2.9 |
 | GET | `/api/v1/tenant/orders/:id` (404 outside the caller's outlets) | `branch.view` in its outlet | 2.9 |
 | POST | `/api/v1/tenant/orders/:id/confirm`, `/reject` `{ reason }` (only a `placed` order; already decided → 409; audited `order.confirmed` / `order.rejected`) | `order.confirm` | 2.9 |
@@ -547,7 +548,14 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/console/src/lib/plans.test.ts` | 8 (price per period, monthly equivalent; saving rounded down and never negative; whole-rupee price text; every limit singular, plural and unlimited; every feature with included and built-yet flags; only known plan codes and periods read from the address; the plan asked for, else the default, else the first offered; sign-up links) | Node | 4.0 |
 | `apps/api/src/modules/registration/registration.test.ts` | +3 (each plan on the price list becomes the new account's trial with exactly the listed prices, limits and features; no plan → the default; an unknown plan and a plan taken off the price list are refused at `planCode` and nothing is created) | workerd | 4.0 |
 | `apps/console/e2e/journey.spec.ts` | updated (the home page's Pricing link and section list every plan from the API with its yearly price; Start free trial opens sign-up with the plan and period chosen; the owner arrives with Enterprise, switches to Professional, the choice survives a reload, and the account's subscription is Professional) | Real Worker, local D1 | 4.0 |
-| **Total** | **811** unit/integration (219 shared, 502 api, 66 console, 24 guest) + **21** end-to-end | | |
+| `apps/api/src/modules/orders/staff-orders.test.ts` | 6 (a waiter's order opens the table, is confirmed as theirs, queued in the kitchen, audited once and announced; added to the sitting guests are in, sharing the outlet's numbers, seen by guests as taken by staff without a name; a replay returns the same order and a reused key for another order is refused, one order stored; key and the shown total required, nothing stored or opened when refused; kitchen staff 403, a waiter of another outlet 404, unknown table 404; archived table 409) | workerd | 4.1 |
+| `apps/api/src/db/migration-data.test.ts` | +1 (0018 keeps every order, line, add-on and kitchen item and their links; every existing order came from a phone; an order with neither a phone nor staff is refused) | workerd | 4.1 |
+| `apps/api/src/db/migrations.test.ts` | updated (`orders.taken_by_user_id`) | workerd | 4.1 |
+| `packages/shared/src/permissions.test.ts` | +1 (`order.create`: owner, managers, counter, waiter) | Node | 4.1 |
+| `apps/console/src/lib/pos.test.ts` | 5 (a dish asks for choices only with sizes or add-ons; finding dishes by name or category; the server's rule named for missing choices; the request body with a trimmed note; tables listed by floor with their status) | Node | 4.1 |
+| `apps/console/src/lib/nav.test.ts` | updated (Take order for owner and waiter, not kitchen staff) | Node | 4.1 |
+| `apps/console/e2e/journey.spec.ts` | +1 (the waiter opens Take order, cannot send without a table and a dish, chooses T2, adds Paneer Tikka Full with Cheese dip ×2 and a note, adjusts the quantity, sees the total, sends; the owner sees it confirmed with "Taken by Ravi Kumar" and the kitchen has the ticket) | Real Worker, local D1 | 4.1 |
+| **Total** | **824** unit/integration (220 shared, 509 api, 71 console, 24 guest) + **22** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
@@ -589,7 +597,5 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 - Trial length (assumed 14 days), grace period after expiry (assumed 7 days), and the default sign-up plan (assumed Starter).
 
 ### Open decisions awaiting the owner
-- D-016 Payment funds flow: each restaurant's own gateway account (recommended) or DineGrid's (before 4.5)
-- D-017 Offline POS: online-first (recommended) or an offline mode (before 4.1)
-- Phase 4 billing rules (before 4.2/4.3): whether menu prices include GST (D-125), service charge (none by default; optional and removable by the guest if used), rounding of the bill total to the rupee, and the invoice number format per outlet and financial year
-- Payment gateway provider (Razorpay or Cashfree) and its test keys (before 4.5)
+- Invoice number format (before 4.3): the proposal is `<outlet code>/<financial year>/<number>`, e.g. `BLR-01/26-27/000123`, a gapless series per outlet and financial year (D-015)
+- Your Razorpay keys (4.5): each restaurant enters its own in the console; the server's encryption key is a Workers secret you set (D-189). Nothing is configured until you add them

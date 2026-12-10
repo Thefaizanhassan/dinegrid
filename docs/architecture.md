@@ -568,7 +568,7 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 | Task | Scope | Acceptance |
 |---|---|---|
 | 4.0 | Price list on the public home page and plan choice at sign-up, both from `GET /plans` | Each plan on the list becomes the account's trial unchanged; hidden plans refused; e2e price list → sign-up → subscription |
-| 4.1 | Staff order entry (POS): counter and waiters add orders to a table or a takeaway ticket, priced by the server like guest orders | Same pricing and idempotency as guest orders; permission tests; e2e |
+| 4.1 | Staff order entry (POS): counter and waiters add orders to a table, priced by the server like guest orders (takeaway tickets left for a later decision) | Same pricing and idempotency as guest orders; permission tests; e2e |
 | 4.2 | Bill engine: one bill per sitting from its confirmed orders; GST per rate (CGST/SGST), discounts with a reason and permission, optional service charge, rounding; open → final | Pure, tested calculation in `packages/shared`; totals in integer paise; a final bill cannot change |
 | 4.3 | Invoices with GST numbering: a gapless series per outlet and financial year, an immutable copy of the bill | Concurrent finalising never repeats or skips a number |
 | 4.4 | Payment abstraction; cash (tendered and change) and card/UPI recorded by staff with a reference | Idempotent; a bill is settled only when payments cover it; `payment.cash` |
@@ -579,97 +579,4 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 
 **As built in Task 4.0** (D-183, D-184): no migration or API change. `apps/console/src/lib/plans.ts` holds every plan text and figure used by the home page's price list (`components/home/Pricing.tsx`), the sign-up form, the Subscription page and the Super Admin's Plans page. `RELEASED_PLAN_FEATURES` in `packages/shared` names the features that exist today.
 
-### Later phases (summary)
-
-- **Phase 2**: tables/floors/QR + waiter table assignments → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.
-- **Phase 3**: Durable Object hubs and outbox delivery → counter verification → stations and KDS routing → waiter interface (multiple tables per waiter, table handover) and assistance → table status engine.
-- **Phase 4**: POS orders → bill engine (tax, discounts, service charge, rounding) → invoices with GST numbering → payment abstraction → cash → gateway/UPI → split/partial → refunds → receipts (PDF/WhatsApp/email).
-- **Phase 5**: inventory items/units → stock ledger → recipes → idempotent deductions → suppliers/POs → transfers → wastage → food cost.
-- **Phase 6**: CRM → loyalty ledger → tiers/rewards → coupons → segmentation → reviews and feedback.
-- **Phase 7**: takeaway/delivery → reservations → analytics aggregates → profitability → staff performance.
-- **Phase 8**: security audit, isolation and payment test campaigns, load tests, backup/restore drills, monitoring, documentation.
-
-Every phase ends with its acceptance tests passing and the checklist updated. The next phase starts only on your instruction.
-
-## 13. Third-party integrations
-
-All integrations sit behind interfaces in `apps/api/src/integrations/*`, with a `fake` adapter used **only in tests**. No integration is assumed live until its credentials are configured and verified.
-
-| Area | Candidates (to evaluate at the time) | Lead-time / compliance notes |
-|---|---|---|
-| Payments / UPI | Razorpay, Cashfree (both offer UPI, signed webhooks, refunds) | Merchant KYC takes time. **Open decision (Phase 4):** I recommend that each restaurant connects **its own** gateway account, so DineGrid never holds restaurant funds and stays out of RBI payment-aggregator obligations. DineGrid's own subscription billing uses DineGrid's own account. |
-| SMS / OTP | MSG91, Gupshup, Twilio Verify, others | Indian commercial SMS requires **TRAI DLT registration** of the sender entity, header and templates. Start this early; it can take days to weeks. |
-| WhatsApp | Meta WhatsApp Cloud API directly, or a BSP | Business verification and template approval required. |
-| Email | A transactional provider (e.g. Postmark, Resend, Amazon SES), or Cloudflare's own email sending if it fits at the time | Domain SPF/DKIM/DMARC setup. |
-| PDF | `pdf-lib` in the Worker, or Cloudflare Browser Rendering for HTML→PDF | Measure Worker CPU time. Generate in a queue consumer, not inline. |
-| Card terminals | Gateway-provided POS terminals (Phase 4+) | Initially, card payments are recorded manually with a terminal reference. |
-| Bot protection | Cloudflare Turnstile | Site key (public) + secret key (Worker secret). |
-
-## 14. Cloudflare resources & configuration
-
-| Resource | Binding | Environments |
-|---|---|---|
-| Worker | `dinegrid-api` (serves API + static assets) | local, staging, production |
-| D1 | `DB` | `dinegrid-staging`, `dinegrid-prod` (local = Miniflare) |
-| R2 | `MEDIA` | `dinegrid-media-staging`, `dinegrid-media-prod` |
-| KV | `CACHE` | per environment |
-| Durable Objects | `BRANCH_HUB`, `DINING_SESSION_HUB` | per environment (introduced Phase 3) |
-| Queues | `OUTBOX_QUEUE`, `NOTIFY_QUEUE` (+ DLQs) | introduced when first needed |
-| Workflows | `SUBSCRIPTION_LIFECYCLE` | introduced with subscription automation |
-| Rate limiting | `RL_AUTH`, `RL_PUBLIC` | per environment |
-| Secrets | `TURNSTILE_SECRET`, provider keys (later) | via `wrangler secret put`; never in code or frontend |
-| Vars | `APP_ENV`, `APP_BASE_URL`, `TURNSTILE_SITE_KEY` (public) | per environment |
-
-**What you need to provide (before deployment, not before local development):**
-
-1. A Cloudflare account on the **Workers Paid** plan.
-2. A domain on Cloudflare (e.g. `app.<domain>` for the console, `menu.<domain>` for QR links, which must stay stable because they are printed).
-3. A scoped API token for CI deploys.
-4. A Turnstile site/secret pair (needed for Task 1.5; tests use Cloudflare's documented test keys).
-
-Everything in Phase 1 can be built and tested **locally** without these.
-
-## 15. Testing strategy
-
-| Level | Tooling | Scope |
-|---|---|---|
-| Unit | Vitest | Pure functions: money, tax, pricing, permissions, validators |
-| Integration / API | Vitest inside `workerd` with local D1, migrations applied per test file | Route → service → repo → D1. Auth, RBAC, validation errors |
-| Tenant isolation | Dedicated suite, extended by every module | Two seeded tenants; every endpoint exercised cross-tenant and cross-branch, expecting denial |
-| Concurrency / idempotency | Integration tests issuing parallel/duplicate requests | Duplicate orders, duplicate webhooks, version conflicts |
-| Migrations | Apply all migrations to an empty DB in CI; schema snapshot test | Catches drift between Drizzle schema and SQL |
-| Frontend | Vitest + Testing Library | Components with logic (cart, forms) |
-| End-to-end | Playwright against `wrangler dev` | Critical journeys per phase (register, QR order, two guests one table, pay) |
-| Performance | Scripted load tests (Phase 3+, formal in Phase 8) | Order placement & payment throughput on D1 — no capacity claims before this |
-
-**CI** (GitHub Actions): install, typecheck, lint, unit + integration, migration check, and E2E on main. A feature is "done" only when backend, DB, frontend (where applicable) and tests are all in place.
-
-## 16. Technical risks & limitations
-
-| Risk | Impact | Mitigation |
-|---|---|---|
-| **D1 single-writer throughput** | Busy multi-branch tenants on one shared DB could contend on writes at peak | Minimal-statement batches on hot paths, no chatty writes (client-side carts), benchmarks in Phase 3, TenantDb seam for moving large tenants to their own DB |
-| **D1 10 GB cap** | Shared DB fills over time (orders, audit logs) | Lean rows, archive old audit/outbox rows to R2, monitor size, sharding path above |
-| **No interactive transactions** | Complex multi-step logic can't hold locks | Single-batch writes, conditional updates with `version`, sequences via `INSERT … SELECT` |
-| **Tenant isolation bug** | Severe data leak | Session-derived tenant, repo-layer scoping, lint guard, mandatory isolation tests per module |
-| **DO ↔ D1 consistency** | Screens show stale state | D1 is truth; outbox; versioned events; resync on reconnect |
-| **Restaurant internet outages** | POS/KDS unusable during outage | Online-first in early phases; **offline POS mode is a separate decision** for Phase 4 (needs local queueing and conflict rules) |
-| **Thermal printing from the browser** | Raw ESC/POS printing isn't possible from a plain web page | Phase 4: browser print with receipt CSS first; evaluate a local print-bridge or printer-cloud option later |
-| **Worker CPU limits** | Password hashing, PDF generation are CPU-heavy | Native WebCrypto; PDFs in queue consumers; measure |
-| **KDS audio autoplay** | Browsers block sound until user interaction | KDS "start shift" interaction unlocks audio |
-| **SMS DLT / WhatsApp approval / gateway KYC lead times** | Integrations blocked on paperwork | Start registrations before Phase 2/4; provider-independent interfaces with test adapters |
-| **Payment funds-flow regulation** | Holding merchants' money can trigger RBI PA obligations | Tenant-owned gateway accounts (decision needed in Phase 4) |
-| **GST rules vary and change** | Wrong tax on invoices | Tax rates are tenant/branch configuration, not hardcoded; invoices snapshot rates; DineGrid does not give tax advice |
-| **Scope size** | The roadmap is large | Strict phase gates, task-level acceptance criteria, checklist |
-
----
-
-### Assumptions made in Phase 0 (all listed in `decisions.md`)
-
-1. Tenant = one restaurant business. Multi-brand groups use multiple tenants for now.
-2. GSTIN and invoice series are per branch.
-3. Guest carts live on the device. Orders are re-priced on the server.
-4. One console app for all staff roles plus a separate lightweight guest app.
-5. Online-first POS. Offline mode is a Phase 4 decision.
-6. Restaurants use their own payment gateway accounts (to be confirmed in Phase 4).
-7. Default currency INR and timezone Asia/Kolkata, stored per tenant so other values are possible.
+**As built in Task 4.1** (D-190; D-017 online-only): migration 0018 rebuilds `orders` (nullable `guest_session_id`/`guest_number`, new `taken_by_user_id`, `orders_source_check`) together with `order_items`, `order_item_addons` and `kitchen_items`, data unchanged. `POST /tenant/tables/:tableId/orders` (`order.create`) runs `takeOrder` in `modules/orders/service.ts`: the same `priceAgainstMenu` and line rows as guest orders, one batch that opens the sitting unless open, guards the table, sitting, menu versions and plan limit, stores the order confirmed by its taker, queues it in the kitchen and writes the audit entry (`order.taken`) and an `order.confirmed` event. Order DTOs carry `guest | null` and `takenBy`; guests get `takenByStaff`. The console's **Take order** page (`pages/TakeOrder.tsx`, `lib/pos.ts`) uses the shared basket (`packages/shared/src/cart.ts`, moved from the guest app).

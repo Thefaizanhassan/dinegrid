@@ -25,9 +25,14 @@ import { tenants, users } from './platform';
 const n = (value: number) => sql.raw(String(value));
 
 /**
- * An order placed by a guest at a table (Task 2.9). Priced by the server from the outlet's
- * menu; every name, price and GST rate is copied into the order and its lines, so later
- * menu changes never change it. Numbered #1, #2, … per outlet.
+ * An order placed by a guest at a table (Task 2.9), or taken at the table by a member of
+ * staff (Task 4.1). Priced by the server from the outlet's menu; every name, price and GST
+ * rate is copied into the order and its lines, so later menu changes never change it.
+ * Numbered #1, #2, … per outlet.
+ *
+ * Exactly one of `guest_session_id` (a phone) and `taken_by_user_id` (staff) is set. An
+ * order taken by staff is confirmed by them when they send it: decided when placed, by the
+ * same person.
  */
 export const orders = sqliteTable(
   'orders',
@@ -39,11 +44,14 @@ export const orders = sqliteTable(
     branchId: text('branch_id').notNull(),
     tableId: text('table_id').notNull(),
     diningSessionId: text('dining_session_id').notNull(),
-    guestSessionId: text('guest_session_id').notNull(),
+    /** The phone that placed it; null when staff took the order (Task 4.1). */
+    guestSessionId: text('guest_session_id'),
+    /** The member of staff who took the order at the table (Task 4.1). */
+    takenByUserId: text('taken_by_user_id').references(() => users.id),
     number: integer('number', { mode: 'number' }).notNull(),
     status: text('status', { enum: ORDER_STATUSES }).notNull(),
-    /** The guest as they were when ordering (number and first name). */
-    guestNumber: integer('guest_number', { mode: 'number' }).notNull(),
+    /** The guest as they were when ordering (number and first name); null for staff orders. */
+    guestNumber: integer('guest_number', { mode: 'number' }),
     guestName: text('guest_name'),
     note: text('note'),
     subtotalMinor: integer('subtotal_minor', { mode: 'number' }).notNull(),
@@ -87,7 +95,18 @@ export const orders = sqliteTable(
       foreignColumns: [guestSessions.id, guestSessions.tenantId],
     }),
     check('orders_status_check', inList(t.status, ORDER_STATUSES)),
-    check('orders_number_check', sql`${col(t.number)} >= 1 AND ${col(t.guestNumber)} >= 1`),
+    check(
+      'orders_number_check',
+      sql`${col(t.number)} >= 1 AND (${col(t.guestNumber)} IS NULL OR ${col(t.guestNumber)} >= 1)`,
+    ),
+    check(
+      'orders_source_check',
+      sql`(${col(t.guestSessionId)} IS NULL) = (${col(t.guestNumber)} IS NULL)
+        AND (${col(t.guestSessionId)} IS NULL) = (${col(t.takenByUserId)} IS NOT NULL)
+        AND (${col(t.takenByUserId)} IS NULL OR (${col(t.status)} = 'confirmed'
+          AND ${col(t.decidedByUserId)} = ${col(t.takenByUserId)}
+          AND ${col(t.decidedAt)} = ${col(t.placedAt)} AND ${col(t.guestName)} IS NULL))`,
+    ),
     check(
       'orders_amounts_check',
       sql`${col(t.subtotalMinor)} >= 0 AND ${col(t.taxMinor)} >= 0

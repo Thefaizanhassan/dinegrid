@@ -1,5 +1,5 @@
 import {
-  guestLabel,
+  orderSourceLabel,
   ORDER_EVENTS,
   ORDER_LIST_FILTERS,
   ORDER_REJECT_REASON_MAX_LENGTH,
@@ -210,7 +210,7 @@ export function OrderCard({
         </span>
       </div>
       <p className="small muted">
-        {guestLabel(o.guest)} ·{' '}
+        {orderSourceLabel(o.guest, o.takenBy?.displayName)} ·{' '}
         <span title={formatDateTime(o.placedAt)}>{formatSince(o.placedAt, now)}</span>
       </p>
       <ul className="order__lines">

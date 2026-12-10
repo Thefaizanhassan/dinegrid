@@ -18,6 +18,8 @@ export const PERMISSIONS = [
   'menu.manage',
   'table.manage',
   'order.confirm',
+  /** Take an order at a table on a staff screen (Task 4.1); opens the table if needed. */
+  'order.create',
   /** Mark kitchen items served (taken to the table), or undo that (Task 3.3). */
   'order.serve',
   'table.assign',
@@ -46,6 +48,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'menu.manage',
     'table.manage',
     'order.confirm',
+    'order.create',
     'order.serve',
     'table.assign',
     'table.session.close',
@@ -58,6 +61,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
   counter: [
     'branch.view',
     'order.confirm',
+    'order.create',
     'order.serve',
     'table.assign',
     'table.session.close',
@@ -67,6 +71,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
   waiter: [
     'branch.view',
     'order.confirm',
+    'order.create',
     'order.serve',
     'table.handover.own',
     'table.session.close',

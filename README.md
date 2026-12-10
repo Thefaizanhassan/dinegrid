@@ -4,7 +4,7 @@ DineGrid is a multi-restaurant (multi-tenant) software service for restaurants i
 
 It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database, R2 for images and Durable Objects for live updates. Later phases add Queues (background work) and KV.
 
-**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. The address `/` is now a public home page for restaurant owners, with a price list, and the console's dashboard is at `/dashboard`. Phase 4 (billing and payments) has started: Task 4.0 (price list and plan choice at sign-up) is done; the next tasks wait on a few billing and payment decisions. See the [implementation checklist](docs/checklist.md) for exactly what works.
+**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. The address `/` is now a public home page for restaurant owners, with a price list, and the console's dashboard is at `/dashboard`. Phase 4 (billing and payments) is in progress: Task 4.0 (price list and plan choice at sign-up) and Task 4.1 (staff take orders at the table on a Take order screen) are done. See the [implementation checklist](docs/checklist.md) for exactly what works.
 
 ---
 
@@ -66,7 +66,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
 | 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
 | 3 | Live updates, counter verification, kitchen display, waiter app, table status | Done |
-| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | In progress (4.0 done) |
+| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | In progress (4.0, 4.1 done) |
 | 5 | Inventory, recipes, suppliers, purchase orders | Planned |
 | 6 | Customers, loyalty, coupons, reviews | Planned |
 | 7 | Takeaway, delivery, reservations, analytics | Planned |

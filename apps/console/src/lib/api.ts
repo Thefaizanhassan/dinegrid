@@ -20,14 +20,21 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { body?: unknown; raw?: Blob; contentType?: string; signal?: AbortSignal };
+type Options = {
+  body?: unknown;
+  raw?: Blob;
+  contentType?: string;
+  signal?: AbortSignal;
+  /** Extra request headers, e.g. `Idempotency-Key`. */
+  headers?: Record<string, string>;
+};
 
 /**
  * Calls the DineGrid API on the same origin. The session cookie travels automatically
  * (it is HttpOnly: this code never sees it). Resolves with `data`, or throws ApiError.
  */
 export async function request<T>(method: string, path: string, options: Options = {}) {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { ...options.headers, accept: 'application/json' };
   let body: BodyInit | undefined;
   if (options.raw) {
     body = options.raw;
@@ -66,8 +73,8 @@ export const api = {
   get: async <T>(path: string, signal?: AbortSignal) =>
     (await request<T>('GET', path, signal ? { signal } : {})).data,
   page: <T>(path: string) => request<T>('GET', path),
-  post: async <T>(path: string, body: unknown = {}) =>
-    (await request<T>('POST', path, { body })).data,
+  post: async <T>(path: string, body: unknown = {}, headers?: Record<string, string>) =>
+    (await request<T>('POST', path, headers ? { body, headers } : { body })).data,
   patch: async <T>(path: string, body: unknown) => (await request<T>('PATCH', path, { body })).data,
   put: async <T>(path: string, body: unknown) => (await request<T>('PUT', path, { body })).data,
   del: async <T>(path: string) => (await request<T>('DELETE', path)).data,

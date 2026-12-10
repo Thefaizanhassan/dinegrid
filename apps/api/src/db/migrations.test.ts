@@ -258,6 +258,7 @@ describe('migrations', () => {
         'status',
         'subtotal_minor',
         'table_id',
+        'taken_by_user_id', // added by 0018
         'tax_inclusive',
         'tax_minor',
         'tenant_id',

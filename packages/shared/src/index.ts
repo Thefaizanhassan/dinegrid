@@ -4,6 +4,7 @@ export * from './assistance';
 export * from './audit';
 export * from './auth';
 export * from './branches';
+export * from './cart';
 export * from './customers';
 export * from './dining';
 export * from './floor';

@@ -8,12 +8,14 @@ import {
   type RealtimeEventType,
 } from '@dinegrid/shared';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
 import { Alert, Loading, PageHeader } from '../components/ui';
 import { api } from '../lib/api';
 import { ordersText, refreshDelay, tableDetail } from '../lib/floor';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
+import { useSession } from '../lib/session';
 
 const LIVE_EVENTS: readonly RealtimeEventType[] = [
   ...DINING_EVENTS,
@@ -32,6 +34,8 @@ const TICK_MS = 30_000;
  */
 export function FloorPage() {
   const { branch, picker } = useOutlet();
+  const { can } = useSession();
+  const canTake = can('order.create');
   const [now, setNow] = useState(() => Date.now());
   const data = useLoad(
     async (signal) => {
@@ -97,7 +101,16 @@ export function FloorPage() {
                 <h2 id={`floor-${f.id}`}>{f.name}</h2>
                 <ul className="floor__tables">
                   {f.tables.map((t) => (
-                    <FloorTile key={t.table.id} table={t} now={now} />
+                    <FloorTile
+                      key={t.table.id}
+                      table={t}
+                      now={now}
+                      takeOrderHref={
+                        canTake && branch
+                          ? `/take-order?outlet=${branch.id}&table=${t.table.id}`
+                          : null
+                      }
+                    />
                   ))}
                 </ul>
               </section>
@@ -109,7 +122,15 @@ export function FloorPage() {
   );
 }
 
-function FloorTile({ table: t, now }: { table: FloorTableDto; now: number }) {
+function FloorTile({
+  table: t,
+  now,
+  takeOrderHref,
+}: {
+  table: FloorTableDto;
+  now: number;
+  takeOrderHref: string | null;
+}) {
   const orders = ordersText(t.orders);
   return (
     <li
@@ -124,6 +145,11 @@ function FloorTile({ table: t, now }: { table: FloorTableDto; now: number }) {
       {orders ? <p className="small">{orders}</p> : null}
       {t.waiterCalled ? <span className="badge badge--call-call_waiter">Waiter called</span> : null}
       <p className="small muted">{t.waiter ? t.waiter.displayName : 'No waiter'}</p>
+      {takeOrderHref ? (
+        <Link className="floor-tile__action" to={takeOrderHref}>
+          Take order<span className="visually-hidden"> at {t.table.code}</span>
+        </Link>
+      ) : null}
     </li>
   );
 }

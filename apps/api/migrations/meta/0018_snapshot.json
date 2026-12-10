@@ -1,0 +1,5928 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "7850c1aa-e667-40dd-8af7-b2cfbae6bd2c",
+  "prevId": "d9d8c8af-f101-4267-84d5-3f80ad20a320",
+  "tables": {
+    "auth_sessions": {
+      "name": "auth_sessions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active_tenant_id": {
+          "name": "active_tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "idle_expires_at": {
+          "name": "idle_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "absolute_expires_at": {
+          "name": "absolute_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "auth_sessions_token_hash_unique": {
+          "name": "auth_sessions_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "auth_sessions_user_idx": {
+          "name": "auth_sessions_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "auth_sessions_user_id_users_id_fk": {
+          "name": "auth_sessions_user_id_users_id_fk",
+          "tableFrom": "auth_sessions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "auth_sessions_active_tenant_id_tenants_id_fk": {
+          "name": "auth_sessions_active_tenant_id_tenants_id_fk",
+          "tableFrom": "auth_sessions",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "active_tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "auth_sessions_expiry_check": {
+          "name": "auth_sessions_expiry_check",
+          "value": "\"idle_expires_at\" <= \"absolute_expires_at\""
+        }
+      }
+    },
+    "rate_limits": {
+      "name": "rate_limits",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "tenants": {
+      "name": "tenants",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'INR'"
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Asia/Kolkata'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "tenants_slug_unique": {
+          "name": "tenants_slug_unique",
+          "columns": [
+            "slug"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tenants_status_check": {
+          "name": "tenants_status_check",
+          "value": "\"status\" IN ('pending', 'active', 'suspended', 'closed')"
+        },
+        "tenants_currency_check": {
+          "name": "tenants_currency_check",
+          "value": "\"currency\" IN ('INR')"
+        },
+        "tenants_slug_check": {
+          "name": "tenants_slug_check",
+          "value": "length(\"slug\") BETWEEN 3 AND 63\n        AND \"slug\" NOT GLOB '*[^a-z0-9-]*'\n        AND \"slug\" NOT GLOB '-*'\n        AND \"slug\" NOT GLOB '*-'\n        AND \"slug\" NOT GLOB '*--*'"
+        },
+        "tenants_name_check": {
+          "name": "tenants_name_check",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 120"
+        },
+        "tenants_timestamps_check": {
+          "name": "tenants_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "phone_e164": {
+          "name": "phone_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "platform_role": {
+          "name": "platform_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "users_email_unique": {
+          "name": "users_email_unique",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "users_email_check": {
+          "name": "users_email_check",
+          "value": "\"email\" = lower(\"email\") AND length(\"email\") BETWEEN 3 AND 254 AND \"email\" LIKE '%_@_%'"
+        },
+        "users_phone_check": {
+          "name": "users_phone_check",
+          "value": "\"phone_e164\" IS NULL OR (\"phone_e164\" GLOB '+[1-9]*' AND \"phone_e164\" NOT GLOB '+*[^0-9]*' AND length(\"phone_e164\") BETWEEN 8 AND 16)"
+        },
+        "users_display_name_check": {
+          "name": "users_display_name_check",
+          "value": "length(trim(\"display_name\")) BETWEEN 1 AND 120"
+        },
+        "users_platform_role_check": {
+          "name": "users_platform_role_check",
+          "value": "\"platform_role\" IS NULL OR \"platform_role\" IN ('super_admin')"
+        },
+        "users_status_check": {
+          "name": "users_status_check",
+          "value": "\"status\" IN ('active', 'disabled')"
+        },
+        "users_timestamps_check": {
+          "name": "users_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "invitations": {
+      "name": "invitations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "all_branches": {
+          "name": "all_branches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_ids": {
+          "name": "branch_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "invited_by_user_id": {
+          "name": "invited_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "accepted_by_user_id": {
+          "name": "accepted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "invitations_token_hash_unique": {
+          "name": "invitations_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "invitations_pending_email_unique": {
+          "name": "invitations_pending_email_unique",
+          "columns": [
+            "tenant_id",
+            "email"
+          ],
+          "isUnique": true,
+          "where": "\"status\" = 'pending'"
+        },
+        "invitations_tenant_status_idx": {
+          "name": "invitations_tenant_status_idx",
+          "columns": [
+            "tenant_id",
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "invitations_tenant_id_tenants_id_fk": {
+          "name": "invitations_tenant_id_tenants_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitations_invited_by_user_id_users_id_fk": {
+          "name": "invitations_invited_by_user_id_users_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "invited_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitations_accepted_by_user_id_users_id_fk": {
+          "name": "invitations_accepted_by_user_id_users_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "accepted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "invitations_email_check": {
+          "name": "invitations_email_check",
+          "value": "\"email\" = lower(\"email\") AND length(\"email\") BETWEEN 3 AND 254 AND \"email\" LIKE '%_@_%'"
+        },
+        "invitations_role_check": {
+          "name": "invitations_role_check",
+          "value": "\"role\" IN ('owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter', 'kitchen_manager', 'kitchen_staff', 'accountant') AND \"role\" <> 'owner'"
+        },
+        "invitations_status_check": {
+          "name": "invitations_status_check",
+          "value": "\"status\" IN ('pending', 'accepted', 'revoked')"
+        },
+        "invitations_scope_check": {
+          "name": "invitations_scope_check",
+          "value": "\"all_branches\" IN (0, 1) AND json_valid(\"branch_ids\")\n        AND json_type(\"branch_ids\") = 'array'\n        AND (\"all_branches\" = 0) = (json_array_length(\"branch_ids\") > 0)"
+        },
+        "invitations_accepted_check": {
+          "name": "invitations_accepted_check",
+          "value": "(\"status\" = 'accepted') = (\"accepted_at\" IS NOT NULL AND \"accepted_by_user_id\" IS NOT NULL)"
+        },
+        "invitations_revoked_check": {
+          "name": "invitations_revoked_check",
+          "value": "(\"status\" = 'revoked') = (\"revoked_at\" IS NOT NULL)"
+        },
+        "invitations_expiry_check": {
+          "name": "invitations_expiry_check",
+          "value": "\"expires_at\" > \"created_at\""
+        },
+        "invitations_timestamps_check": {
+          "name": "invitations_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "membership_branches": {
+      "name": "membership_branches",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "membership_branches_branch_idx": {
+          "name": "membership_branches_branch_idx",
+          "columns": [
+            "branch_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "membership_branches_tenant_id_tenants_id_fk": {
+          "name": "membership_branches_tenant_id_tenants_id_fk",
+          "tableFrom": "membership_branches",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "membership_branches_membership_fk": {
+          "name": "membership_branches_membership_fk",
+          "tableFrom": "membership_branches",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "membership_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "membership_branches_branch_fk": {
+          "name": "membership_branches_branch_fk",
+          "tableFrom": "membership_branches",
+          "tableTo": "branches",
+          "columnsFrom": [
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "membership_branches_membership_id_branch_id_pk": {
+          "columns": [
+            "membership_id",
+            "branch_id"
+          ],
+          "name": "membership_branches_membership_id_branch_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "memberships": {
+      "name": "memberships",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "all_branches": {
+          "name": "all_branches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "memberships_tenant_user_unique": {
+          "name": "memberships_tenant_user_unique",
+          "columns": [
+            "tenant_id",
+            "user_id"
+          ],
+          "isUnique": true
+        },
+        "memberships_id_tenant_unique": {
+          "name": "memberships_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "memberships_user_idx": {
+          "name": "memberships_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "memberships_tenant_id_tenants_id_fk": {
+          "name": "memberships_tenant_id_tenants_id_fk",
+          "tableFrom": "memberships",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "memberships_user_id_users_id_fk": {
+          "name": "memberships_user_id_users_id_fk",
+          "tableFrom": "memberships",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "memberships_role_check": {
+          "name": "memberships_role_check",
+          "value": "\"role\" IN ('owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter', 'kitchen_manager', 'kitchen_staff', 'accountant')"
+        },
+        "memberships_status_check": {
+          "name": "memberships_status_check",
+          "value": "\"status\" IN ('active', 'disabled')"
+        },
+        "memberships_all_branches_check": {
+          "name": "memberships_all_branches_check",
+          "value": "\"all_branches\" IN (0, 1)"
+        },
+        "memberships_owner_scope_check": {
+          "name": "memberships_owner_scope_check",
+          "value": "\"role\" <> 'owner' OR \"all_branches\" = 1"
+        },
+        "memberships_timestamps_check": {
+          "name": "memberships_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "branches": {
+      "name": "branches",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "address_line1": {
+          "name": "address_line1",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "address_line2": {
+          "name": "address_line2",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state_code": {
+          "name": "state_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "postal_code": {
+          "name": "postal_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "phone_e164": {
+          "name": "phone_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "gstin": {
+          "name": "gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "branches_tenant_code_unique": {
+          "name": "branches_tenant_code_unique",
+          "columns": [
+            "tenant_id",
+            "code"
+          ],
+          "isUnique": true
+        },
+        "branches_id_tenant_unique": {
+          "name": "branches_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "branches_tenant_status_idx": {
+          "name": "branches_tenant_status_idx",
+          "columns": [
+            "tenant_id",
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "branches_tenant_id_tenants_id_fk": {
+          "name": "branches_tenant_id_tenants_id_fk",
+          "tableFrom": "branches",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "branches_name_check": {
+          "name": "branches_name_check",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 120"
+        },
+        "branches_code_check": {
+          "name": "branches_code_check",
+          "value": "length(\"code\") BETWEEN 2 AND 16\n        AND \"code\" NOT GLOB '*[^A-Z0-9-]*'\n        AND \"code\" NOT GLOB '-*'\n        AND \"code\" NOT GLOB '*-'\n        AND \"code\" NOT GLOB '*--*'"
+        },
+        "branches_address_check": {
+          "name": "branches_address_check",
+          "value": "length(trim(\"address_line1\")) BETWEEN 1 AND 200\n        AND (\"address_line2\" IS NULL OR length(\"address_line2\") BETWEEN 1 AND 200)\n        AND length(trim(\"city\")) BETWEEN 1 AND 100"
+        },
+        "branches_state_code_check": {
+          "name": "branches_state_code_check",
+          "value": "\"state_code\" IN ('01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '26', '27', '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '97')"
+        },
+        "branches_postal_code_check": {
+          "name": "branches_postal_code_check",
+          "value": "\"postal_code\" GLOB '[1-9][0-9][0-9][0-9][0-9][0-9]'"
+        },
+        "branches_phone_check": {
+          "name": "branches_phone_check",
+          "value": "\"phone_e164\" IS NULL OR (\"phone_e164\" GLOB '+[1-9]*' AND \"phone_e164\" NOT GLOB '+*[^0-9]*' AND length(\"phone_e164\") BETWEEN 8 AND 16)"
+        },
+        "branches_gstin_check": {
+          "name": "branches_gstin_check",
+          "value": "\"gstin\" IS NULL OR (\n        length(\"gstin\") = 15\n        AND substr(\"gstin\", 1, 2) = \"state_code\"\n        AND substr(\"gstin\", 3, 5) GLOB '[A-Z][A-Z][A-Z][A-Z][A-Z]'\n        AND substr(\"gstin\", 8, 4) GLOB '[0-9][0-9][0-9][0-9]'\n        AND substr(\"gstin\", 12, 1) GLOB '[A-Z]'\n        AND substr(\"gstin\", 13, 1) GLOB '[1-9A-Z]'\n        AND substr(\"gstin\", 14, 1) = 'Z'\n        AND substr(\"gstin\", 15, 1) GLOB '[0-9A-Z]')"
+        },
+        "branches_status_check": {
+          "name": "branches_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "branches_archived_check": {
+          "name": "branches_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        },
+        "branches_timestamps_check": {
+          "name": "branches_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "audit_logs": {
+      "name": "audit_logs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entity_type": {
+          "name": "entity_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ip": {
+          "name": "ip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "audit_logs_tenant_idx": {
+          "name": "audit_logs_tenant_idx",
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "audit_logs_entity_idx": {
+          "name": "audit_logs_entity_idx",
+          "columns": [
+            "entity_id",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "audit_logs_actor_idx": {
+          "name": "audit_logs_actor_idx",
+          "columns": [
+            "actor_user_id",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "audit_logs_tenant_id_tenants_id_fk": {
+          "name": "audit_logs_tenant_id_tenants_id_fk",
+          "tableFrom": "audit_logs",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_logs_actor_user_id_users_id_fk": {
+          "name": "audit_logs_actor_user_id_users_id_fk",
+          "tableFrom": "audit_logs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "audit_logs_action_check": {
+          "name": "audit_logs_action_check",
+          "value": "length(\"action\") BETWEEN 3 AND 64 AND \"action\" GLOB '[a-z]*.[a-z]*'\n        AND \"action\" NOT GLOB '*[^a-z_.]*'"
+        },
+        "audit_logs_entity_type_check": {
+          "name": "audit_logs_entity_type_check",
+          "value": "length(\"entity_type\") BETWEEN 1 AND 32 AND \"entity_type\" NOT GLOB '*[^a-z_]*'"
+        },
+        "audit_logs_data_check": {
+          "name": "audit_logs_data_check",
+          "value": "json_valid(\"data\") AND json_type(\"data\") = 'object'"
+        }
+      }
+    },
+    "subscription_plans": {
+      "name": "subscription_plans",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_monthly_minor": {
+          "name": "price_monthly_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_quarterly_minor": {
+          "name": "price_quarterly_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_yearly_minor": {
+          "name": "price_yearly_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "max_branches": {
+          "name": "max_branches",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "max_staff": {
+          "name": "max_staff",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "max_tables": {
+          "name": "max_tables",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "max_monthly_orders": {
+          "name": "max_monthly_orders",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "max_storage_mb": {
+          "name": "max_storage_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "features": {
+          "name": "features",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_public": {
+          "name": "is_public",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_placeholder": {
+          "name": "is_placeholder",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "subscription_plans_code_unique": {
+          "name": "subscription_plans_code_unique",
+          "columns": [
+            "code"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "subscription_plans_code_check": {
+          "name": "subscription_plans_code_check",
+          "value": "\"code\" IN ('starter', 'professional', 'enterprise')"
+        },
+        "subscription_plans_name_check": {
+          "name": "subscription_plans_name_check",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 60"
+        },
+        "subscription_plans_description_check": {
+          "name": "subscription_plans_description_check",
+          "value": "length(\"description\") <= 500"
+        },
+        "subscription_plans_currency_check": {
+          "name": "subscription_plans_currency_check",
+          "value": "\"currency\" = 'INR'"
+        },
+        "subscription_plans_prices_check": {
+          "name": "subscription_plans_prices_check",
+          "value": "\"price_monthly_minor\" >= 0 AND \"price_quarterly_minor\" >= 0 AND \"price_yearly_minor\" >= 0"
+        },
+        "subscription_plans_limits_check": {
+          "name": "subscription_plans_limits_check",
+          "value": "(\"max_branches\" IS NULL OR \"max_branches\" >= 1) AND (\"max_staff\" IS NULL OR \"max_staff\" >= 1) AND (\"max_tables\" IS NULL OR \"max_tables\" >= 1)\n        AND (\"max_monthly_orders\" IS NULL OR \"max_monthly_orders\" >= 1) AND (\"max_storage_mb\" IS NULL OR \"max_storage_mb\" >= 1)"
+        },
+        "subscription_plans_features_check": {
+          "name": "subscription_plans_features_check",
+          "value": "json_valid(\"features\") AND json_type(\"features\") = 'array'"
+        },
+        "subscription_plans_flags_check": {
+          "name": "subscription_plans_flags_check",
+          "value": "\"is_public\" IN (0, 1) AND \"is_placeholder\" IN (0, 1)"
+        },
+        "subscription_plans_timestamps_check": {
+          "name": "subscription_plans_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "subscriptions": {
+      "name": "subscriptions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "plan_id": {
+          "name": "plan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "billing_period": {
+          "name": "billing_period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trial_ends_at": {
+          "name": "trial_ends_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "current_period_end": {
+          "name": "current_period_end",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "subscriptions_tenant_unique": {
+          "name": "subscriptions_tenant_unique",
+          "columns": [
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "subscriptions_tenant_id_tenants_id_fk": {
+          "name": "subscriptions_tenant_id_tenants_id_fk",
+          "tableFrom": "subscriptions",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "subscriptions_plan_id_subscription_plans_id_fk": {
+          "name": "subscriptions_plan_id_subscription_plans_id_fk",
+          "tableFrom": "subscriptions",
+          "tableTo": "subscription_plans",
+          "columnsFrom": [
+            "plan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "subscriptions_status_check": {
+          "name": "subscriptions_status_check",
+          "value": "\"status\" IN ('trialing', 'active')"
+        },
+        "subscriptions_billing_period_check": {
+          "name": "subscriptions_billing_period_check",
+          "value": "\"billing_period\" IS NULL OR \"billing_period\" IN ('monthly', 'quarterly', 'yearly')"
+        },
+        "subscriptions_dates_check": {
+          "name": "subscriptions_dates_check",
+          "value": "(\"status\" = 'trialing' AND \"trial_ends_at\" IS NOT NULL)\n        OR (\"status\" = 'active' AND \"current_period_end\" IS NOT NULL AND \"billing_period\" IS NOT NULL)"
+        },
+        "subscriptions_timestamps_check": {
+          "name": "subscriptions_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "batch_assertions": {
+      "name": "batch_assertions",
+      "columns": {
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "batch_assertions_never": {
+          "name": "batch_assertions_never",
+          "value": "0"
+        }
+      }
+    },
+    "media_assets": {
+      "name": "media_assets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "r2_key": {
+          "name": "r2_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "byte_size": {
+          "name": "byte_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purged_at": {
+          "name": "purged_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "media_assets_r2_key_unique": {
+          "name": "media_assets_r2_key_unique",
+          "columns": [
+            "r2_key"
+          ],
+          "isUnique": true
+        },
+        "media_assets_id_tenant_unique": {
+          "name": "media_assets_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "media_assets_tenant_idx": {
+          "name": "media_assets_tenant_idx",
+          "columns": [
+            "tenant_id",
+            "deleted_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "media_assets_tenant_id_tenants_id_fk": {
+          "name": "media_assets_tenant_id_tenants_id_fk",
+          "tableFrom": "media_assets",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "media_assets_created_by_user_id_users_id_fk": {
+          "name": "media_assets_created_by_user_id_users_id_fk",
+          "tableFrom": "media_assets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "media_assets_purpose_check": {
+          "name": "media_assets_purpose_check",
+          "value": "\"purpose\" IN ('logo', 'banner', 'menu_item')"
+        },
+        "media_assets_content_type_check": {
+          "name": "media_assets_content_type_check",
+          "value": "\"content_type\" IN ('image/png', 'image/jpeg', 'image/webp')"
+        },
+        "media_assets_key_check": {
+          "name": "media_assets_key_check",
+          "value": "\"r2_key\" = 'tenants/' || \"tenant_id\" || '/' ||\n        CASE \"purpose\" WHEN 'menu_item' THEN 'menu' ELSE 'branding' END || '/' || \"id\" || '.' ||\n        CASE \"content_type\" WHEN 'image/png' THEN 'png' WHEN 'image/jpeg' THEN 'jpg' ELSE 'webp' END"
+        },
+        "media_assets_size_check": {
+          "name": "media_assets_size_check",
+          "value": "\"byte_size\" BETWEEN 1 AND 10485760 AND \"width\" BETWEEN 1 AND 10000 AND \"height\" BETWEEN 1 AND 10000"
+        },
+        "media_assets_sha256_check": {
+          "name": "media_assets_sha256_check",
+          "value": "length(\"sha256\") = 64 AND \"sha256\" NOT GLOB '*[^0-9a-f]*'"
+        },
+        "media_assets_deleted_check": {
+          "name": "media_assets_deleted_check",
+          "value": "(\"deleted_at\" IS NULL AND \"purged_at\" IS NULL)\n        OR (\"deleted_at\" >= \"created_at\" AND (\"purged_at\" IS NULL OR \"purged_at\" >= \"deleted_at\"))"
+        }
+      }
+    },
+    "tenant_profiles": {
+      "name": "tenant_profiles",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "contact_email": {
+          "name": "contact_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "contact_phone_e164": {
+          "name": "contact_phone_e164",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "website_url": {
+          "name": "website_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "primary_color": {
+          "name": "primary_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "accent_color": {
+          "name": "accent_color",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "font_family": {
+          "name": "font_family",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "theme_mode": {
+          "name": "theme_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "promo_message": {
+          "name": "promo_message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "logo_media_id": {
+          "name": "logo_media_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "banner_media_id": {
+          "name": "banner_media_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tenant_profiles_tenant_id_tenants_id_fk": {
+          "name": "tenant_profiles_tenant_id_tenants_id_fk",
+          "tableFrom": "tenant_profiles",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tenant_profiles_logo_fk": {
+          "name": "tenant_profiles_logo_fk",
+          "tableFrom": "tenant_profiles",
+          "tableTo": "media_assets",
+          "columnsFrom": [
+            "logo_media_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tenant_profiles_banner_fk": {
+          "name": "tenant_profiles_banner_fk",
+          "tableFrom": "tenant_profiles",
+          "tableTo": "media_assets",
+          "columnsFrom": [
+            "banner_media_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tenant_profiles_colors_check": {
+          "name": "tenant_profiles_colors_check",
+          "value": "\"primary_color\" GLOB '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]'\n        AND \"accent_color\" GLOB '#[0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F][0-9A-F]'"
+        },
+        "tenant_profiles_font_check": {
+          "name": "tenant_profiles_font_check",
+          "value": "\"font_family\" IN ('system', 'serif', 'rounded', 'mono')"
+        },
+        "tenant_profiles_theme_check": {
+          "name": "tenant_profiles_theme_check",
+          "value": "\"theme_mode\" IN ('light', 'dark', 'system')"
+        },
+        "tenant_profiles_text_check": {
+          "name": "tenant_profiles_text_check",
+          "value": "(\"legal_name\" IS NULL OR length(\"legal_name\") <= 200)\n        AND (\"description\" IS NULL OR length(\"description\") <= 500)\n        AND (\"promo_message\" IS NULL OR length(\"promo_message\") <= 140)\n        AND (\"website_url\" IS NULL OR (length(\"website_url\") <= 200\n          AND (\"website_url\" LIKE 'https://%' OR \"website_url\" LIKE 'http://%')))"
+        },
+        "tenant_profiles_contact_check": {
+          "name": "tenant_profiles_contact_check",
+          "value": "(\"contact_email\" IS NULL OR (\"contact_email\" = lower(\"contact_email\") AND \"contact_email\" LIKE '%_@_%'))\n        AND (\"contact_phone_e164\" IS NULL OR (\"contact_phone_e164\" GLOB '+[1-9]*' AND \"contact_phone_e164\" NOT GLOB '+*[^0-9]*'))"
+        },
+        "tenant_profiles_version_check": {
+          "name": "tenant_profiles_version_check",
+          "value": "\"version\" >= 1"
+        },
+        "tenant_profiles_timestamps_check": {
+          "name": "tenant_profiles_timestamps_check",
+          "value": "\"updated_at\" >= \"created_at\""
+        }
+      }
+    },
+    "dining_tables": {
+      "name": "dining_tables",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "floor_id": {
+          "name": "floor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seats": {
+          "name": "seats",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "dining_tables_branch_code_unique": {
+          "name": "dining_tables_branch_code_unique",
+          "columns": [
+            "branch_id",
+            "code"
+          ],
+          "isUnique": true
+        },
+        "dining_tables_tenant_branch_idx": {
+          "name": "dining_tables_tenant_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "dining_tables_floor_idx": {
+          "name": "dining_tables_floor_idx",
+          "columns": [
+            "floor_id"
+          ],
+          "isUnique": false
+        },
+        "dining_tables_id_branch_tenant_unique": {
+          "name": "dining_tables_id_branch_tenant_unique",
+          "columns": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "dining_tables_tenant_id_tenants_id_fk": {
+          "name": "dining_tables_tenant_id_tenants_id_fk",
+          "tableFrom": "dining_tables",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dining_tables_floor_fk": {
+          "name": "dining_tables_floor_fk",
+          "tableFrom": "dining_tables",
+          "tableTo": "floors",
+          "columnsFrom": [
+            "floor_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "dining_tables_code_check": {
+          "name": "dining_tables_code_check",
+          "value": "length(\"code\") BETWEEN 1 AND 12\n        AND \"code\" NOT GLOB '*[^A-Z0-9-]*'\n        AND \"code\" NOT GLOB '-*'\n        AND \"code\" NOT GLOB '*-'\n        AND \"code\" NOT GLOB '*--*'"
+        },
+        "dining_tables_seats_check": {
+          "name": "dining_tables_seats_check",
+          "value": "\"seats\" BETWEEN 1 AND 50"
+        },
+        "dining_tables_sort_order_check": {
+          "name": "dining_tables_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        },
+        "dining_tables_status_check": {
+          "name": "dining_tables_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "dining_tables_archived_check": {
+          "name": "dining_tables_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "floors": {
+      "name": "floors",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "floors_tenant_branch_idx": {
+          "name": "floors_tenant_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "isUnique": false
+        },
+        "floors_branch_name_unique": {
+          "name": "floors_branch_name_unique",
+          "columns": [
+            "branch_id",
+            "name"
+          ],
+          "isUnique": true
+        },
+        "floors_id_branch_tenant_unique": {
+          "name": "floors_id_branch_tenant_unique",
+          "columns": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "floors_tenant_id_tenants_id_fk": {
+          "name": "floors_tenant_id_tenants_id_fk",
+          "tableFrom": "floors",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "floors_branch_fk": {
+          "name": "floors_branch_fk",
+          "tableFrom": "floors",
+          "tableTo": "branches",
+          "columnsFrom": [
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "floors_name_check": {
+          "name": "floors_name_check",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 60"
+        },
+        "floors_sort_order_check": {
+          "name": "floors_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        },
+        "floors_status_check": {
+          "name": "floors_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "floors_archived_check": {
+          "name": "floors_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "qr_codes": {
+      "name": "qr_codes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "qr_codes_token_unique": {
+          "name": "qr_codes_token_unique",
+          "columns": [
+            "token"
+          ],
+          "isUnique": true
+        },
+        "qr_codes_active_table_unique": {
+          "name": "qr_codes_active_table_unique",
+          "columns": [
+            "table_id"
+          ],
+          "isUnique": true,
+          "where": "\"revoked_at\" IS NULL"
+        },
+        "qr_codes_tenant_table_idx": {
+          "name": "qr_codes_tenant_table_idx",
+          "columns": [
+            "tenant_id",
+            "table_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "qr_codes_tenant_id_tenants_id_fk": {
+          "name": "qr_codes_tenant_id_tenants_id_fk",
+          "tableFrom": "qr_codes",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "qr_codes_table_fk": {
+          "name": "qr_codes_table_fk",
+          "tableFrom": "qr_codes",
+          "tableTo": "dining_tables",
+          "columnsFrom": [
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "qr_codes_token_check": {
+          "name": "qr_codes_token_check",
+          "value": "length(\"token\") = 32 AND \"token\" NOT GLOB '*[^A-Za-z0-9_-]*'"
+        },
+        "qr_codes_revoked_check": {
+          "name": "qr_codes_revoked_check",
+          "value": "\"revoked_at\" IS NULL OR \"revoked_at\" >= \"created_at\""
+        }
+      }
+    },
+    "table_assignments": {
+      "name": "table_assignments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "waiter_membership_id": {
+          "name": "waiter_membership_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "assigned_by_user_id": {
+          "name": "assigned_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "handover_from_id": {
+          "name": "handover_from_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "assigned_at": {
+          "name": "assigned_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "released_at": {
+          "name": "released_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "released_by_user_id": {
+          "name": "released_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "release_reason": {
+          "name": "release_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "table_assignments_active_table_unique": {
+          "name": "table_assignments_active_table_unique",
+          "columns": [
+            "table_id"
+          ],
+          "isUnique": true,
+          "where": "\"released_at\" IS NULL"
+        },
+        "table_assignments_waiter_idx": {
+          "name": "table_assignments_waiter_idx",
+          "columns": [
+            "tenant_id",
+            "waiter_membership_id",
+            "released_at"
+          ],
+          "isUnique": false
+        },
+        "table_assignments_branch_idx": {
+          "name": "table_assignments_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "released_at"
+          ],
+          "isUnique": false
+        },
+        "table_assignments_table_idx": {
+          "name": "table_assignments_table_idx",
+          "columns": [
+            "tenant_id",
+            "table_id",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "table_assignments_id_tenant_unique": {
+          "name": "table_assignments_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "table_assignments_tenant_id_tenants_id_fk": {
+          "name": "table_assignments_tenant_id_tenants_id_fk",
+          "tableFrom": "table_assignments",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "table_assignments_assigned_by_user_id_users_id_fk": {
+          "name": "table_assignments_assigned_by_user_id_users_id_fk",
+          "tableFrom": "table_assignments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "assigned_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "table_assignments_released_by_user_id_users_id_fk": {
+          "name": "table_assignments_released_by_user_id_users_id_fk",
+          "tableFrom": "table_assignments",
+          "tableTo": "users",
+          "columnsFrom": [
+            "released_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "table_assignments_table_fk": {
+          "name": "table_assignments_table_fk",
+          "tableFrom": "table_assignments",
+          "tableTo": "dining_tables",
+          "columnsFrom": [
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "table_assignments_waiter_fk": {
+          "name": "table_assignments_waiter_fk",
+          "tableFrom": "table_assignments",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "waiter_membership_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "table_assignments_handover_fk": {
+          "name": "table_assignments_handover_fk",
+          "tableFrom": "table_assignments",
+          "tableTo": "table_assignments",
+          "columnsFrom": [
+            "handover_from_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "table_assignments_note_check": {
+          "name": "table_assignments_note_check",
+          "value": "\"note\" IS NULL OR length(trim(\"note\")) BETWEEN 1 AND 200"
+        },
+        "table_assignments_release_check": {
+          "name": "table_assignments_release_check",
+          "value": "(\"released_at\" IS NULL) = (\"release_reason\" IS NULL)\n        AND (\"released_at\" IS NULL OR \"released_at\" >= \"assigned_at\")\n        AND (\"released_at\" IS NOT NULL OR \"released_by_user_id\" IS NULL)"
+        },
+        "table_assignments_reason_check": {
+          "name": "table_assignments_reason_check",
+          "value": "\"release_reason\" IS NULL OR \"release_reason\" IN ('handover', 'unassigned', 'staff_changed', 'table_archived')"
+        },
+        "table_assignments_handover_check": {
+          "name": "table_assignments_handover_check",
+          "value": "\"handover_from_id\" IS NULL OR \"handover_from_id\" <> \"id\""
+        }
+      }
+    },
+    "addon_groups": {
+      "name": "addon_groups",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "min_select": {
+          "name": "min_select",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "max_select": {
+          "name": "max_select",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "addon_groups_tenant_name_unique": {
+          "name": "addon_groups_tenant_name_unique",
+          "columns": [
+            "tenant_id",
+            "name"
+          ],
+          "isUnique": true
+        },
+        "addon_groups_id_tenant_unique": {
+          "name": "addon_groups_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "addon_groups_tenant_id_tenants_id_fk": {
+          "name": "addon_groups_tenant_id_tenants_id_fk",
+          "tableFrom": "addon_groups",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "addon_groups_name_check": {
+          "name": "addon_groups_name_check",
+          "value": "length(\"name\") BETWEEN 1 AND 60 AND \"name\" = trim(\"name\")"
+        },
+        "addon_groups_select_check": {
+          "name": "addon_groups_select_check",
+          "value": "\"min_select\" BETWEEN 0 AND \"max_select\" AND \"max_select\" BETWEEN 1 AND 20"
+        },
+        "addon_groups_status_check": {
+          "name": "addon_groups_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "addon_groups_archived_check": {
+          "name": "addon_groups_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        },
+        "addon_groups_version_check": {
+          "name": "addon_groups_version_check",
+          "value": "\"version\" >= 1"
+        }
+      }
+    },
+    "addon_options": {
+      "name": "addon_options",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_minor": {
+          "name": "price_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "food_type": {
+          "name": "food_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "addon_options_group_idx": {
+          "name": "addon_options_group_idx",
+          "columns": [
+            "tenant_id",
+            "group_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "addon_options_id_tenant_unique": {
+          "name": "addon_options_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "addon_options_tenant_id_tenants_id_fk": {
+          "name": "addon_options_tenant_id_tenants_id_fk",
+          "tableFrom": "addon_options",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "addon_options_group_fk": {
+          "name": "addon_options_group_fk",
+          "tableFrom": "addon_options",
+          "tableTo": "addon_groups",
+          "columnsFrom": [
+            "group_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "addon_options_name_check": {
+          "name": "addon_options_name_check",
+          "value": "length(\"name\") BETWEEN 1 AND 60 AND \"name\" = trim(\"name\")"
+        },
+        "addon_options_price_check": {
+          "name": "addon_options_price_check",
+          "value": "\"price_minor\" BETWEEN 0 AND 10000000"
+        },
+        "addon_options_food_type_check": {
+          "name": "addon_options_food_type_check",
+          "value": "\"food_type\" IN ('veg', 'non_veg', 'egg')"
+        },
+        "addon_options_sort_order_check": {
+          "name": "addon_options_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        },
+        "addon_options_status_check": {
+          "name": "addon_options_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "addon_options_archived_check": {
+          "name": "addon_options_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "menu_categories": {
+      "name": "menu_categories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "menu_categories_tenant_name_unique": {
+          "name": "menu_categories_tenant_name_unique",
+          "columns": [
+            "tenant_id",
+            "name"
+          ],
+          "isUnique": true
+        },
+        "menu_categories_id_tenant_unique": {
+          "name": "menu_categories_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "menu_categories_tenant_id_tenants_id_fk": {
+          "name": "menu_categories_tenant_id_tenants_id_fk",
+          "tableFrom": "menu_categories",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "menu_categories_name_check": {
+          "name": "menu_categories_name_check",
+          "value": "length(\"name\") BETWEEN 1 AND 60 AND \"name\" = trim(\"name\")"
+        },
+        "menu_categories_description_check": {
+          "name": "menu_categories_description_check",
+          "value": "\"description\" IS NULL OR (length(\"description\") BETWEEN 1 AND 200 AND \"description\" = trim(\"description\"))"
+        },
+        "menu_categories_sort_order_check": {
+          "name": "menu_categories_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        },
+        "menu_categories_status_check": {
+          "name": "menu_categories_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "menu_categories_archived_check": {
+          "name": "menu_categories_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "menu_item_addon_groups": {
+      "name": "menu_item_addon_groups",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "menu_item_addon_groups_tenant_idx": {
+          "name": "menu_item_addon_groups_tenant_idx",
+          "columns": [
+            "tenant_id",
+            "item_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "menu_item_addon_groups_tenant_id_tenants_id_fk": {
+          "name": "menu_item_addon_groups_tenant_id_tenants_id_fk",
+          "tableFrom": "menu_item_addon_groups",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_addon_groups_item_fk": {
+          "name": "menu_item_addon_groups_item_fk",
+          "tableFrom": "menu_item_addon_groups",
+          "tableTo": "menu_items",
+          "columnsFrom": [
+            "item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_addon_groups_group_fk": {
+          "name": "menu_item_addon_groups_group_fk",
+          "tableFrom": "menu_item_addon_groups",
+          "tableTo": "addon_groups",
+          "columnsFrom": [
+            "group_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "menu_item_addon_groups_pk": {
+          "columns": [
+            "item_id",
+            "group_id"
+          ],
+          "name": "menu_item_addon_groups_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "menu_item_addon_groups_sort_order_check": {
+          "name": "menu_item_addon_groups_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        }
+      }
+    },
+    "menu_item_outlets": {
+      "name": "menu_item_outlets",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "availability": {
+          "name": "availability",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_by_user_id": {
+          "name": "updated_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "menu_item_outlets_branch_idx": {
+          "name": "menu_item_outlets_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "menu_item_outlets_tenant_id_tenants_id_fk": {
+          "name": "menu_item_outlets_tenant_id_tenants_id_fk",
+          "tableFrom": "menu_item_outlets",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_outlets_updated_by_user_id_users_id_fk": {
+          "name": "menu_item_outlets_updated_by_user_id_users_id_fk",
+          "tableFrom": "menu_item_outlets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_outlets_item_fk": {
+          "name": "menu_item_outlets_item_fk",
+          "tableFrom": "menu_item_outlets",
+          "tableTo": "menu_items",
+          "columnsFrom": [
+            "item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_outlets_branch_fk": {
+          "name": "menu_item_outlets_branch_fk",
+          "tableFrom": "menu_item_outlets",
+          "tableTo": "branches",
+          "columnsFrom": [
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "menu_item_outlets_pk": {
+          "columns": [
+            "item_id",
+            "branch_id"
+          ],
+          "name": "menu_item_outlets_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "menu_item_outlets_availability_check": {
+          "name": "menu_item_outlets_availability_check",
+          "value": "\"availability\" IN ('sold_out', 'hidden')"
+        }
+      }
+    },
+    "menu_item_variants": {
+      "name": "menu_item_variants",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_minor": {
+          "name": "price_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "menu_item_variants_item_idx": {
+          "name": "menu_item_variants_item_idx",
+          "columns": [
+            "tenant_id",
+            "item_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "menu_item_variants_id_tenant_unique": {
+          "name": "menu_item_variants_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "menu_item_variants_tenant_id_tenants_id_fk": {
+          "name": "menu_item_variants_tenant_id_tenants_id_fk",
+          "tableFrom": "menu_item_variants",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_variants_item_fk": {
+          "name": "menu_item_variants_item_fk",
+          "tableFrom": "menu_item_variants",
+          "tableTo": "menu_items",
+          "columnsFrom": [
+            "item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "menu_item_variants_name_check": {
+          "name": "menu_item_variants_name_check",
+          "value": "length(\"name\") BETWEEN 1 AND 40 AND \"name\" = trim(\"name\")"
+        },
+        "menu_item_variants_price_check": {
+          "name": "menu_item_variants_price_check",
+          "value": "\"price_minor\" BETWEEN 0 AND 10000000"
+        },
+        "menu_item_variants_sort_order_check": {
+          "name": "menu_item_variants_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        },
+        "menu_item_variants_status_check": {
+          "name": "menu_item_variants_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "menu_item_variants_archived_check": {
+          "name": "menu_item_variants_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        }
+      }
+    },
+    "menu_items": {
+      "name": "menu_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "food_type": {
+          "name": "food_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_rate_bps": {
+          "name": "tax_rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "image_media_id": {
+          "name": "image_media_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "menu_items_category_name_unique": {
+          "name": "menu_items_category_name_unique",
+          "columns": [
+            "category_id",
+            "name"
+          ],
+          "isUnique": true
+        },
+        "menu_items_id_tenant_unique": {
+          "name": "menu_items_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "menu_items_tenant_idx": {
+          "name": "menu_items_tenant_idx",
+          "columns": [
+            "tenant_id",
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "menu_items_tenant_id_tenants_id_fk": {
+          "name": "menu_items_tenant_id_tenants_id_fk",
+          "tableFrom": "menu_items",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_items_category_fk": {
+          "name": "menu_items_category_fk",
+          "tableFrom": "menu_items",
+          "tableTo": "menu_categories",
+          "columnsFrom": [
+            "category_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_items_image_fk": {
+          "name": "menu_items_image_fk",
+          "tableFrom": "menu_items",
+          "tableTo": "media_assets",
+          "columnsFrom": [
+            "image_media_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "menu_items_name_check": {
+          "name": "menu_items_name_check",
+          "value": "length(\"name\") BETWEEN 1 AND 80 AND \"name\" = trim(\"name\")"
+        },
+        "menu_items_description_check": {
+          "name": "menu_items_description_check",
+          "value": "\"description\" IS NULL OR (length(\"description\") BETWEEN 1 AND 500 AND \"description\" = trim(\"description\"))"
+        },
+        "menu_items_food_type_check": {
+          "name": "menu_items_food_type_check",
+          "value": "\"food_type\" IN ('veg', 'non_veg', 'egg')"
+        },
+        "menu_items_tax_rate_check": {
+          "name": "menu_items_tax_rate_check",
+          "value": "\"tax_rate_bps\" BETWEEN 0 AND 4000 AND \"tax_rate_bps\" % 25 = 0"
+        },
+        "menu_items_sort_order_check": {
+          "name": "menu_items_sort_order_check",
+          "value": "\"sort_order\" BETWEEN 0 AND 10000"
+        },
+        "menu_items_status_check": {
+          "name": "menu_items_status_check",
+          "value": "\"status\" IN ('active', 'archived')"
+        },
+        "menu_items_archived_check": {
+          "name": "menu_items_archived_check",
+          "value": "(\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)"
+        },
+        "menu_items_version_check": {
+          "name": "menu_items_version_check",
+          "value": "\"version\" >= 1"
+        }
+      }
+    },
+    "customers": {
+      "name": "customers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_verified_at": {
+          "name": "last_verified_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "customers_tenant_phone_unique": {
+          "name": "customers_tenant_phone_unique",
+          "columns": [
+            "tenant_id",
+            "phone"
+          ],
+          "isUnique": true
+        },
+        "customers_id_tenant_unique": {
+          "name": "customers_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "customers_tenant_id_tenants_id_fk": {
+          "name": "customers_tenant_id_tenants_id_fk",
+          "tableFrom": "customers",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "customers_phone_check": {
+          "name": "customers_phone_check",
+          "value": "length(\"phone\") = 13 AND \"phone\" GLOB '+91[6-9]*' AND substr(\"phone\", 5) NOT GLOB '*[^0-9]*'"
+        },
+        "customers_time_check": {
+          "name": "customers_time_check",
+          "value": "\"last_verified_at\" >= \"created_at\""
+        }
+      }
+    },
+    "dining_sessions": {
+      "name": "dining_sessions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "waiter_membership_id": {
+          "name": "waiter_membership_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_activity_at": {
+          "name": "last_activity_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "close_reason": {
+          "name": "close_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_by_user_id": {
+          "name": "closed_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "dining_sessions_open_table_unique": {
+          "name": "dining_sessions_open_table_unique",
+          "columns": [
+            "table_id"
+          ],
+          "isUnique": true,
+          "where": "\"status\" = 'open'"
+        },
+        "dining_sessions_branch_idx": {
+          "name": "dining_sessions_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "dining_sessions_table_idx": {
+          "name": "dining_sessions_table_idx",
+          "columns": [
+            "tenant_id",
+            "table_id",
+            "opened_at"
+          ],
+          "isUnique": false
+        },
+        "dining_sessions_id_tenant_unique": {
+          "name": "dining_sessions_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "dining_sessions_scope_unique": {
+          "name": "dining_sessions_scope_unique",
+          "columns": [
+            "id",
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "dining_sessions_tenant_id_tenants_id_fk": {
+          "name": "dining_sessions_tenant_id_tenants_id_fk",
+          "tableFrom": "dining_sessions",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dining_sessions_closed_by_user_id_users_id_fk": {
+          "name": "dining_sessions_closed_by_user_id_users_id_fk",
+          "tableFrom": "dining_sessions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "closed_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dining_sessions_table_fk": {
+          "name": "dining_sessions_table_fk",
+          "tableFrom": "dining_sessions",
+          "tableTo": "dining_tables",
+          "columnsFrom": [
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dining_sessions_waiter_fk": {
+          "name": "dining_sessions_waiter_fk",
+          "tableFrom": "dining_sessions",
+          "tableTo": "memberships",
+          "columnsFrom": [
+            "waiter_membership_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "dining_sessions_status_check": {
+          "name": "dining_sessions_status_check",
+          "value": "\"status\" IN ('open', 'closed')"
+        },
+        "dining_sessions_close_check": {
+          "name": "dining_sessions_close_check",
+          "value": "(\"status\" = 'closed') = (\"closed_at\" IS NOT NULL)\n        AND (\"closed_at\" IS NULL) = (\"close_reason\" IS NULL)\n        AND (\"closed_at\" IS NULL OR \"closed_at\" >= \"opened_at\")\n        AND (\"closed_by_user_id\" IS NULL OR \"close_reason\" = 'closed_by_staff')"
+        },
+        "dining_sessions_reason_check": {
+          "name": "dining_sessions_reason_check",
+          "value": "\"close_reason\" IS NULL OR \"close_reason\" IN ('closed_by_staff', 'expired', 'table_archived')"
+        },
+        "dining_sessions_activity_check": {
+          "name": "dining_sessions_activity_check",
+          "value": "\"last_activity_at\" >= \"opened_at\""
+        }
+      }
+    },
+    "guest_sessions": {
+      "name": "guest_sessions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dining_session_id": {
+          "name": "dining_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest_number": {
+          "name": "guest_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "end_reason": {
+          "name": "end_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "guest_sessions_token_hash_unique": {
+          "name": "guest_sessions_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "guest_sessions_number_unique": {
+          "name": "guest_sessions_number_unique",
+          "columns": [
+            "dining_session_id",
+            "guest_number"
+          ],
+          "isUnique": true
+        },
+        "guest_sessions_dining_idx": {
+          "name": "guest_sessions_dining_idx",
+          "columns": [
+            "tenant_id",
+            "dining_session_id",
+            "ended_at"
+          ],
+          "isUnique": false
+        },
+        "guest_sessions_id_tenant_unique": {
+          "name": "guest_sessions_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "guest_sessions_tenant_id_tenants_id_fk": {
+          "name": "guest_sessions_tenant_id_tenants_id_fk",
+          "tableFrom": "guest_sessions",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "guest_sessions_customer_fk": {
+          "name": "guest_sessions_customer_fk",
+          "tableFrom": "guest_sessions",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "guest_sessions_dining_fk": {
+          "name": "guest_sessions_dining_fk",
+          "tableFrom": "guest_sessions",
+          "tableTo": "dining_sessions",
+          "columnsFrom": [
+            "dining_session_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "guest_sessions_hash_check": {
+          "name": "guest_sessions_hash_check",
+          "value": "length(\"token_hash\") = 64"
+        },
+        "guest_sessions_number_check": {
+          "name": "guest_sessions_number_check",
+          "value": "\"guest_number\" >= 1"
+        },
+        "guest_sessions_name_check": {
+          "name": "guest_sessions_name_check",
+          "value": "\"display_name\" IS NULL OR length(trim(\"display_name\")) BETWEEN 1 AND 30"
+        },
+        "guest_sessions_end_check": {
+          "name": "guest_sessions_end_check",
+          "value": "(\"ended_at\" IS NULL) = (\"end_reason\" IS NULL)\n        AND (\"ended_at\" IS NULL OR \"ended_at\" >= \"created_at\")\n        AND \"last_seen_at\" >= \"created_at\"\n        AND \"expires_at\" > \"created_at\""
+        },
+        "guest_sessions_reason_check": {
+          "name": "guest_sessions_reason_check",
+          "value": "\"end_reason\" IS NULL OR \"end_reason\" IN ('left', 'session_closed', 'moved')"
+        }
+      }
+    },
+    "otp_challenges": {
+      "name": "otp_challenges",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest_session_id": {
+          "name": "guest_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "code_hash": {
+          "name": "code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "consumed_at": {
+          "name": "consumed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "otp_challenges_guest_idx": {
+          "name": "otp_challenges_guest_idx",
+          "columns": [
+            "tenant_id",
+            "guest_session_id",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "otp_challenges_phone_idx": {
+          "name": "otp_challenges_phone_idx",
+          "columns": [
+            "phone",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "otp_challenges_tenant_id_tenants_id_fk": {
+          "name": "otp_challenges_tenant_id_tenants_id_fk",
+          "tableFrom": "otp_challenges",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "otp_challenges_guest_fk": {
+          "name": "otp_challenges_guest_fk",
+          "tableFrom": "otp_challenges",
+          "tableTo": "guest_sessions",
+          "columnsFrom": [
+            "guest_session_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "otp_challenges_purpose_check": {
+          "name": "otp_challenges_purpose_check",
+          "value": "\"purpose\" IN ('guest_phone')"
+        },
+        "otp_challenges_phone_check": {
+          "name": "otp_challenges_phone_check",
+          "value": "length(\"phone\") = 13 AND \"phone\" GLOB '+91[6-9]*' AND substr(\"phone\", 5) NOT GLOB '*[^0-9]*'"
+        },
+        "otp_challenges_hash_check": {
+          "name": "otp_challenges_hash_check",
+          "value": "length(\"code_hash\") = 64"
+        },
+        "otp_challenges_attempts_check": {
+          "name": "otp_challenges_attempts_check",
+          "value": "\"attempts\" BETWEEN 0 AND 5"
+        },
+        "otp_challenges_time_check": {
+          "name": "otp_challenges_time_check",
+          "value": "\"expires_at\" >= \"created_at\"\n        AND (\"consumed_at\" IS NULL OR \"consumed_at\" >= \"created_at\")"
+        },
+        "otp_challenges_provider_check": {
+          "name": "otp_challenges_provider_check",
+          "value": "length(\"provider\") BETWEEN 1 AND 32"
+        }
+      }
+    },
+    "idempotency_keys": {
+      "name": "idempotency_keys",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "result_id": {
+          "name": "result_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "idempotency_keys_expiry_idx": {
+          "name": "idempotency_keys_expiry_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "idempotency_keys_tenant_id_tenants_id_fk": {
+          "name": "idempotency_keys_tenant_id_tenants_id_fk",
+          "tableFrom": "idempotency_keys",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "idempotency_keys_pk": {
+          "columns": [
+            "scope",
+            "key"
+          ],
+          "name": "idempotency_keys_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "idempotency_keys_check": {
+          "name": "idempotency_keys_check",
+          "value": "length(\"request_hash\") = 64 AND length(\"key\") BETWEEN 16 AND 64\n        AND \"expires_at\" > \"created_at\""
+        }
+      }
+    },
+    "order_item_addons": {
+      "name": "order_item_addons",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_item_id": {
+          "name": "order_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "option_id": {
+          "name": "option_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_name": {
+          "name": "group_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "option_name": {
+          "name": "option_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_minor": {
+          "name": "price_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "food_type": {
+          "name": "food_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "order_item_addons_option_unique": {
+          "name": "order_item_addons_option_unique",
+          "columns": [
+            "order_item_id",
+            "option_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "order_item_addons_tenant_id_tenants_id_fk": {
+          "name": "order_item_addons_tenant_id_tenants_id_fk",
+          "tableFrom": "order_item_addons",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_item_addons_line_fk": {
+          "name": "order_item_addons_line_fk",
+          "tableFrom": "order_item_addons",
+          "tableTo": "order_items",
+          "columnsFrom": [
+            "order_item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_item_addons_option_fk": {
+          "name": "order_item_addons_option_fk",
+          "tableFrom": "order_item_addons",
+          "tableTo": "addon_options",
+          "columnsFrom": [
+            "option_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "order_item_addons_food_type_check": {
+          "name": "order_item_addons_food_type_check",
+          "value": "\"food_type\" IN ('veg', 'non_veg', 'egg')"
+        },
+        "order_item_addons_check": {
+          "name": "order_item_addons_check",
+          "value": "\"price_minor\" >= 0 AND \"sort_order\" >= 0\n        AND length(\"group_name\") >= 1 AND length(\"option_name\") >= 1"
+        }
+      }
+    },
+    "order_items": {
+      "name": "order_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line_number": {
+          "name": "line_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "menu_item_id": {
+          "name": "menu_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "variant_id": {
+          "name": "variant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_name": {
+          "name": "item_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "variant_name": {
+          "name": "variant_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "food_type": {
+          "name": "food_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unit_price_minor": {
+          "name": "unit_price_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_rate_bps": {
+          "name": "tax_rate_bps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subtotal_minor": {
+          "name": "subtotal_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_minor": {
+          "name": "tax_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total_minor": {
+          "name": "total_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "order_items_line_unique": {
+          "name": "order_items_line_unique",
+          "columns": [
+            "order_id",
+            "line_number"
+          ],
+          "isUnique": true
+        },
+        "order_items_id_tenant_unique": {
+          "name": "order_items_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "order_items_item_idx": {
+          "name": "order_items_item_idx",
+          "columns": [
+            "tenant_id",
+            "menu_item_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "order_items_tenant_id_tenants_id_fk": {
+          "name": "order_items_tenant_id_tenants_id_fk",
+          "tableFrom": "order_items",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_items_order_fk": {
+          "name": "order_items_order_fk",
+          "tableFrom": "order_items",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_items_item_fk": {
+          "name": "order_items_item_fk",
+          "tableFrom": "order_items",
+          "tableTo": "menu_items",
+          "columnsFrom": [
+            "menu_item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "order_items_variant_fk": {
+          "name": "order_items_variant_fk",
+          "tableFrom": "order_items",
+          "tableTo": "menu_item_variants",
+          "columnsFrom": [
+            "variant_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "order_items_food_type_check": {
+          "name": "order_items_food_type_check",
+          "value": "\"food_type\" IN ('veg', 'non_veg', 'egg')"
+        },
+        "order_items_amounts_check": {
+          "name": "order_items_amounts_check",
+          "value": "\"line_number\" >= 1\n        AND \"quantity\" BETWEEN 1 AND 20\n        AND \"unit_price_minor\" >= 0 AND \"tax_rate_bps\" >= 0 AND \"tax_minor\" >= 0\n        AND \"subtotal_minor\" = \"unit_price_minor\" * \"quantity\"\n        AND \"total_minor\" IN (\"subtotal_minor\", \"subtotal_minor\" + \"tax_minor\")"
+        },
+        "order_items_text_check": {
+          "name": "order_items_text_check",
+          "value": "length(\"item_name\") >= 1 AND length(\"variant_name\") >= 1\n        AND (\"note\" IS NULL OR length(\"note\") BETWEEN 1 AND 100)"
+        }
+      }
+    },
+    "orders": {
+      "name": "orders",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dining_session_id": {
+          "name": "dining_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest_session_id": {
+          "name": "guest_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "taken_by_user_id": {
+          "name": "taken_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "number": {
+          "name": "number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest_number": {
+          "name": "guest_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "guest_name": {
+          "name": "guest_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "subtotal_minor": {
+          "name": "subtotal_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_minor": {
+          "name": "tax_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total_minor": {
+          "name": "total_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tax_inclusive": {
+          "name": "tax_inclusive",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "placed_at": {
+          "name": "placed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "decided_by_user_id": {
+          "name": "decided_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "auto_confirmed": {
+          "name": "auto_confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "reject_reason": {
+          "name": "reject_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "orders_branch_number_unique": {
+          "name": "orders_branch_number_unique",
+          "columns": [
+            "branch_id",
+            "number"
+          ],
+          "isUnique": true
+        },
+        "orders_id_tenant_unique": {
+          "name": "orders_id_tenant_unique",
+          "columns": [
+            "id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "orders_id_branch_tenant_unique": {
+          "name": "orders_id_branch_tenant_unique",
+          "columns": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        },
+        "orders_branch_status_idx": {
+          "name": "orders_branch_status_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "status",
+            "placed_at"
+          ],
+          "isUnique": false
+        },
+        "orders_dining_idx": {
+          "name": "orders_dining_idx",
+          "columns": [
+            "tenant_id",
+            "dining_session_id",
+            "placed_at"
+          ],
+          "isUnique": false
+        },
+        "orders_tenant_placed_idx": {
+          "name": "orders_tenant_placed_idx",
+          "columns": [
+            "tenant_id",
+            "placed_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "orders_tenant_id_tenants_id_fk": {
+          "name": "orders_tenant_id_tenants_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "orders_taken_by_user_id_users_id_fk": {
+          "name": "orders_taken_by_user_id_users_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "users",
+          "columnsFrom": [
+            "taken_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "orders_decided_by_user_id_users_id_fk": {
+          "name": "orders_decided_by_user_id_users_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "users",
+          "columnsFrom": [
+            "decided_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "orders_dining_fk": {
+          "name": "orders_dining_fk",
+          "tableFrom": "orders",
+          "tableTo": "dining_sessions",
+          "columnsFrom": [
+            "dining_session_id",
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "orders_guest_fk": {
+          "name": "orders_guest_fk",
+          "tableFrom": "orders",
+          "tableTo": "guest_sessions",
+          "columnsFrom": [
+            "guest_session_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "orders_status_check": {
+          "name": "orders_status_check",
+          "value": "\"status\" IN ('placed', 'confirmed', 'rejected')"
+        },
+        "orders_number_check": {
+          "name": "orders_number_check",
+          "value": "\"number\" >= 1 AND (\"guest_number\" IS NULL OR \"guest_number\" >= 1)"
+        },
+        "orders_source_check": {
+          "name": "orders_source_check",
+          "value": "(\"guest_session_id\" IS NULL) = (\"guest_number\" IS NULL)\n        AND (\"guest_session_id\" IS NULL) = (\"taken_by_user_id\" IS NOT NULL)\n        AND (\"taken_by_user_id\" IS NULL OR (\"status\" = 'confirmed'\n          AND \"decided_by_user_id\" = \"taken_by_user_id\"\n          AND \"decided_at\" = \"placed_at\" AND \"guest_name\" IS NULL))"
+        },
+        "orders_amounts_check": {
+          "name": "orders_amounts_check",
+          "value": "\"subtotal_minor\" >= 0 AND \"tax_minor\" >= 0\n        AND \"tax_inclusive\" IN (0, 1)\n        AND \"total_minor\" = \"subtotal_minor\"\n          + CASE WHEN \"tax_inclusive\" = 1 THEN 0 ELSE \"tax_minor\" END\n        AND (\"tax_inclusive\" = 0 OR \"tax_minor\" <= \"subtotal_minor\")"
+        },
+        "orders_decision_check": {
+          "name": "orders_decision_check",
+          "value": "(\"status\" = 'placed') = (\"decided_at\" IS NULL)\n        AND (\"decided_at\" IS NULL OR \"decided_at\" >= \"placed_at\")\n        AND \"auto_confirmed\" IN (0, 1)\n        AND (\"decided_by_user_id\" IS NOT NULL)\n          = (\"decided_at\" IS NOT NULL AND \"auto_confirmed\" = 0)\n        AND (\"auto_confirmed\" = 0\n          OR (\"status\" NOT IN ('placed', 'rejected') AND \"decided_at\" = \"placed_at\"))\n        AND (\"status\" = 'rejected') = (\"reject_reason\" IS NOT NULL)"
+        },
+        "orders_text_check": {
+          "name": "orders_text_check",
+          "value": "(\"note\" IS NULL OR length(\"note\") BETWEEN 1 AND 200)\n        AND (\"reject_reason\" IS NULL\n          OR length(\"reject_reason\") BETWEEN 1 AND 200)"
+        },
+        "orders_version_check": {
+          "name": "orders_version_check",
+          "value": "\"version\" >= 1"
+        }
+      }
+    },
+    "outbox_events": {
+      "name": "outbox_events",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dining_session_id": {
+          "name": "dining_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entity_type": {
+          "name": "entity_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "delivered_at": {
+          "name": "delivered_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "next_attempt_at": {
+          "name": "next_attempt_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failed_at": {
+          "name": "failed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "outbox_events_due_idx": {
+          "name": "outbox_events_due_idx",
+          "columns": [
+            "next_attempt_at"
+          ],
+          "isUnique": false,
+          "where": "\"delivered_at\" IS NULL AND \"failed_at\" IS NULL"
+        },
+        "outbox_events_created_idx": {
+          "name": "outbox_events_created_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "outbox_events_tenant_id_tenants_id_fk": {
+          "name": "outbox_events_tenant_id_tenants_id_fk",
+          "tableFrom": "outbox_events",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "outbox_events_check": {
+          "name": "outbox_events_check",
+          "value": "\"type\" IN ('order.placed', 'order.confirmed', 'order.rejected', 'order.kitchen_updated', 'dining.guest_joined', 'dining.guest_left', 'dining.guest_updated', 'dining.closed', 'assignment.changed', 'assistance.requested', 'assistance.updated', 'table.updated')\n        AND \"entity_type\" IN ('order', 'dining_session', 'guest_session', 'table', 'assistance_request')\n        AND json_valid(\"data\") AND json_type(\"data\") = 'object'\n        AND \"attempts\" >= 0\n        AND (\"delivered_at\" IS NULL OR \"failed_at\" IS NULL)\n        AND (\"last_error\" IS NULL OR length(\"last_error\") <= 500)"
+        }
+      }
+    },
+    "branch_settings": {
+      "name": "branch_settings",
+      "columns": {
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_confirmation": {
+          "name": "order_confirmation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_by_user_id": {
+          "name": "updated_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "branch_settings_tenant_id_tenants_id_fk": {
+          "name": "branch_settings_tenant_id_tenants_id_fk",
+          "tableFrom": "branch_settings",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "branch_settings_updated_by_user_id_users_id_fk": {
+          "name": "branch_settings_updated_by_user_id_users_id_fk",
+          "tableFrom": "branch_settings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "branch_settings_branch_fk": {
+          "name": "branch_settings_branch_fk",
+          "tableFrom": "branch_settings",
+          "tableTo": "branches",
+          "columnsFrom": [
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "branch_settings_order_confirmation_check": {
+          "name": "branch_settings_order_confirmation_check",
+          "value": "\"order_confirmation\" IN ('staff', 'auto')"
+        },
+        "branch_settings_updated_check": {
+          "name": "branch_settings_updated_check",
+          "value": "\"updated_at\" >= 0"
+        }
+      }
+    },
+    "kitchen_items": {
+      "name": "kitchen_items",
+      "columns": {
+        "order_item_id": {
+          "name": "order_item_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "station_id": {
+          "name": "station_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "queued_at": {
+          "name": "queued_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "served_at": {
+          "name": "served_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_by_user_id": {
+          "name": "updated_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "kitchen_items_branch_status_idx": {
+          "name": "kitchen_items_branch_status_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "status",
+            "queued_at"
+          ],
+          "isUnique": false
+        },
+        "kitchen_items_order_idx": {
+          "name": "kitchen_items_order_idx",
+          "columns": [
+            "tenant_id",
+            "order_id"
+          ],
+          "isUnique": false
+        },
+        "kitchen_items_station_idx": {
+          "name": "kitchen_items_station_idx",
+          "columns": [
+            "station_id",
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "kitchen_items_tenant_id_tenants_id_fk": {
+          "name": "kitchen_items_tenant_id_tenants_id_fk",
+          "tableFrom": "kitchen_items",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kitchen_items_updated_by_user_id_users_id_fk": {
+          "name": "kitchen_items_updated_by_user_id_users_id_fk",
+          "tableFrom": "kitchen_items",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kitchen_items_line_fk": {
+          "name": "kitchen_items_line_fk",
+          "tableFrom": "kitchen_items",
+          "tableTo": "order_items",
+          "columnsFrom": [
+            "order_item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kitchen_items_order_fk": {
+          "name": "kitchen_items_order_fk",
+          "tableFrom": "kitchen_items",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kitchen_items_station_fk": {
+          "name": "kitchen_items_station_fk",
+          "tableFrom": "kitchen_items",
+          "tableTo": "kitchen_stations",
+          "columnsFrom": [
+            "station_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "kitchen_items_status_check": {
+          "name": "kitchen_items_status_check",
+          "value": "\"status\" IN ('queued', 'preparing', 'ready', 'served')"
+        },
+        "kitchen_items_steps_check": {
+          "name": "kitchen_items_steps_check",
+          "value": "(\"started_at\" IS NULL) = (\"status\" = 'queued')\n        AND (\"ready_at\" IS NULL) = (\"status\" IN ('queued', 'preparing'))\n        AND (\"served_at\" IS NULL) = (\"status\" <> 'served')\n        AND (\"started_at\" IS NULL OR \"started_at\" >= \"queued_at\")\n        AND (\"ready_at\" IS NULL OR \"ready_at\" >= \"started_at\")\n        AND (\"served_at\" IS NULL OR \"served_at\" >= \"ready_at\")\n        AND \"updated_at\" >= \"queued_at\"\n        AND \"version\" >= 1"
+        }
+      }
+    },
+    "kitchen_stations": {
+      "name": "kitchen_stations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "kitchen_stations_tenant_branch_idx": {
+          "name": "kitchen_stations_tenant_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "isUnique": false
+        },
+        "kitchen_stations_branch_name_unique": {
+          "name": "kitchen_stations_branch_name_unique",
+          "columns": [
+            "branch_id",
+            "name"
+          ],
+          "isUnique": true,
+          "where": "\"status\" = 'active'"
+        },
+        "kitchen_stations_branch_default_unique": {
+          "name": "kitchen_stations_branch_default_unique",
+          "columns": [
+            "branch_id"
+          ],
+          "isUnique": true,
+          "where": "\"is_default\" = 1"
+        },
+        "kitchen_stations_id_branch_tenant_unique": {
+          "name": "kitchen_stations_id_branch_tenant_unique",
+          "columns": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "kitchen_stations_tenant_id_tenants_id_fk": {
+          "name": "kitchen_stations_tenant_id_tenants_id_fk",
+          "tableFrom": "kitchen_stations",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kitchen_stations_branch_fk": {
+          "name": "kitchen_stations_branch_fk",
+          "tableFrom": "kitchen_stations",
+          "tableTo": "branches",
+          "columnsFrom": [
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "kitchen_stations_check": {
+          "name": "kitchen_stations_check",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 40\n        AND \"status\" IN ('active', 'archived')\n        AND (\"status\" = 'archived') = (\"archived_at\" IS NOT NULL)\n        AND \"is_default\" IN (0, 1)\n        AND NOT (\"is_default\" = 1 AND \"status\" = 'archived')"
+        }
+      }
+    },
+    "menu_item_stations": {
+      "name": "menu_item_stations",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "menu_item_id": {
+          "name": "menu_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "station_id": {
+          "name": "station_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "menu_item_stations_branch_idx": {
+          "name": "menu_item_stations_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "isUnique": false
+        },
+        "menu_item_stations_station_idx": {
+          "name": "menu_item_stations_station_idx",
+          "columns": [
+            "station_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "menu_item_stations_tenant_id_tenants_id_fk": {
+          "name": "menu_item_stations_tenant_id_tenants_id_fk",
+          "tableFrom": "menu_item_stations",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_stations_item_fk": {
+          "name": "menu_item_stations_item_fk",
+          "tableFrom": "menu_item_stations",
+          "tableTo": "menu_items",
+          "columnsFrom": [
+            "menu_item_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "menu_item_stations_station_fk": {
+          "name": "menu_item_stations_station_fk",
+          "tableFrom": "menu_item_stations",
+          "tableTo": "kitchen_stations",
+          "columnsFrom": [
+            "station_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "menu_item_stations_pk": {
+          "columns": [
+            "menu_item_id",
+            "branch_id"
+          ],
+          "name": "menu_item_stations_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "menu_item_stations_updated_check": {
+          "name": "menu_item_stations_updated_check",
+          "value": "\"updated_at\" >= 0"
+        }
+      }
+    },
+    "assistance_requests": {
+      "name": "assistance_requests",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "dining_session_id": {
+          "name": "dining_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guest_session_id": {
+          "name": "guest_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "acknowledged_at": {
+          "name": "acknowledged_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "acknowledged_by_user_id": {
+          "name": "acknowledged_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "closed_by_user_id": {
+          "name": "closed_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "assistance_requests_open_unique": {
+          "name": "assistance_requests_open_unique",
+          "columns": [
+            "dining_session_id",
+            "kind"
+          ],
+          "isUnique": true,
+          "where": "\"status\" IN ('open', 'acknowledged')"
+        },
+        "assistance_requests_branch_idx": {
+          "name": "assistance_requests_branch_idx",
+          "columns": [
+            "tenant_id",
+            "branch_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "assistance_requests_session_idx": {
+          "name": "assistance_requests_session_idx",
+          "columns": [
+            "tenant_id",
+            "dining_session_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "assistance_requests_tenant_id_tenants_id_fk": {
+          "name": "assistance_requests_tenant_id_tenants_id_fk",
+          "tableFrom": "assistance_requests",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assistance_requests_acknowledged_by_user_id_users_id_fk": {
+          "name": "assistance_requests_acknowledged_by_user_id_users_id_fk",
+          "tableFrom": "assistance_requests",
+          "tableTo": "users",
+          "columnsFrom": [
+            "acknowledged_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assistance_requests_closed_by_user_id_users_id_fk": {
+          "name": "assistance_requests_closed_by_user_id_users_id_fk",
+          "tableFrom": "assistance_requests",
+          "tableTo": "users",
+          "columnsFrom": [
+            "closed_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assistance_requests_session_fk": {
+          "name": "assistance_requests_session_fk",
+          "tableFrom": "assistance_requests",
+          "tableTo": "dining_sessions",
+          "columnsFrom": [
+            "dining_session_id",
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "table_id",
+            "branch_id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assistance_requests_guest_fk": {
+          "name": "assistance_requests_guest_fk",
+          "tableFrom": "assistance_requests",
+          "tableTo": "guest_sessions",
+          "columnsFrom": [
+            "guest_session_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "assistance_requests_check": {
+          "name": "assistance_requests_check",
+          "value": "\"kind\" IN ('call_waiter', 'bill')\n        AND \"status\" IN ('open', 'acknowledged', 'resolved', 'cancelled')\n        AND (\"acknowledged_at\" IS NULL) = (\"acknowledged_by_user_id\" IS NULL)\n        AND (\"status\" = 'open') <= (\"acknowledged_at\" IS NULL)\n        AND (\"status\" = 'acknowledged') <= (\"acknowledged_at\" IS NOT NULL)\n        AND (\"status\" IN ('open', 'acknowledged')) = (\"closed_at\" IS NULL)\n        AND (\"closed_by_user_id\" IS NULL OR \"status\" = 'resolved')\n        AND (\"status\" <> 'resolved' OR \"closed_by_user_id\" IS NOT NULL)\n        AND (\"acknowledged_at\" IS NULL OR \"acknowledged_at\" >= \"created_at\")\n        AND (\"closed_at\" IS NULL OR \"closed_at\" >= \"created_at\")\n        AND \"updated_at\" >= \"created_at\"\n        AND \"version\" >= 1"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

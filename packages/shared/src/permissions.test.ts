@@ -18,6 +18,7 @@ const EXPECTED: Record<Permission, MembershipRole[]> = {
   'menu.manage': ['owner', 'restaurant_manager', 'branch_manager'],
   'table.manage': ['owner', 'restaurant_manager', 'branch_manager'],
   'order.confirm': ['owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter'],
+  'order.create': ['owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter'],
   'order.serve': [
     'owner',
     'restaurant_manager',

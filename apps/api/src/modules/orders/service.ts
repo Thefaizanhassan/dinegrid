@@ -9,9 +9,11 @@ import {
   type GuestOrdersDto,
   type OrderDto,
   type OrderLineDto,
+  type OrderPricing,
   type OrderStatus,
   type PlaceOrderInput,
   type RejectOrderInput,
+  type TakeOrderInput,
 } from '@dinegrid/shared';
 import { batchAssertion, isBatchAssertionFailure } from '../../db/assert';
 import { runBatch, type Database } from '../../db/client';
@@ -30,7 +32,9 @@ import * as diningRepo from '../dining/repo';
 import { requireActive } from '../dining/service';
 import { buildOutletMenu } from '../menu/service';
 import * as subscriptions from '../subscriptions/service';
-import { activeBranch } from '../tables/service';
+import * as tablesRepo from '../tables/repo';
+import { activeBranch, getTable } from '../tables/service';
+import { activeTableSql } from '../assignments/repo';
 import * as branchRepo from '../branches/repo';
 import { settingsOf } from '../branches/settings';
 import * as kitchenRepo from '../kitchen/repo';
@@ -85,6 +89,10 @@ function toOrderDtos(rows: repo.OrderRow[], { lines, addons }: OrderLines): Orde
     ]);
   }
   return rows.map(({ order: o, tableCode, decidedByName }) => {
+    const decidedBy =
+      o.decidedByUserId && decidedByName !== null
+        ? { userId: o.decidedByUserId, displayName: decidedByName }
+        : null;
     const lines = linesOf.get(o.id) ?? [];
     return {
       id: o.id,
@@ -93,7 +101,10 @@ function toOrderDtos(rows: repo.OrderRow[], { lines, addons }: OrderLines): Orde
       branchId: o.branchId,
       diningSessionId: o.diningSessionId,
       table: { id: o.tableId, code: tableCode },
-      guest: { guestNumber: o.guestNumber, displayName: o.guestName },
+      guest:
+        o.guestNumber === null ? null : { guestNumber: o.guestNumber, displayName: o.guestName },
+      // Staff who take an order confirm it as they send it, so the decider is the taker.
+      takenBy: o.takenByUserId ? decidedBy : null,
       lines,
       note: o.note,
       subtotalMinor: o.subtotalMinor,
@@ -103,10 +114,7 @@ function toOrderDtos(rows: repo.OrderRow[], { lines, addons }: OrderLines): Orde
       placedAt: o.placedAt,
       decidedAt: o.decidedAt,
       confirmedAutomatically: o.autoConfirmed,
-      decidedBy:
-        o.decidedByUserId && decidedByName !== null
-          ? { userId: o.decidedByUserId, displayName: decidedByName }
-          : null,
+      decidedBy,
       rejectReason: o.rejectReason,
       progress: orderProgress(lines.map((l) => l.kitchenStatus)),
       version: o.version,
@@ -147,7 +155,74 @@ function forGuest(order: OrderDto, isYours: boolean): GuestOrderDto {
     progress: order.progress,
     version: order.version,
     isYours,
+    takenByStaff: order.takenBy !== null,
   };
+}
+
+/** The order's lines and add-ons as stored, from its pricing. */
+function rowsFor(orderId: string, pricing: OrderPricing) {
+  const lineRows: repo.LineRow[] = [];
+  const addonRows: repo.AddonRow[] = [];
+  pricing.lines.forEach((line, index) => {
+    const lineId = newId();
+    lineRows.push({
+      id: lineId,
+      orderId,
+      lineNumber: index + 1,
+      menuItemId: line.itemId,
+      variantId: line.variantId,
+      itemName: line.itemName,
+      variantName: line.variantName,
+      foodType: line.foodType,
+      quantity: line.quantity,
+      unitPriceMinor: line.unitPriceMinor,
+      taxRateBps: line.taxRateBps,
+      subtotalMinor: line.subtotalMinor,
+      taxMinor: line.taxMinor,
+      totalMinor: line.totalMinor,
+      note: line.note,
+    });
+    line.addons.forEach((a, sortOrder) =>
+      addonRows.push({
+        id: newId(),
+        orderItemId: lineId,
+        optionId: a.optionId,
+        groupName: a.groupName,
+        optionName: a.name,
+        priceMinor: a.priceMinor,
+        foodType: a.foodType,
+        sortOrder,
+      }),
+    );
+  });
+  return { lineRows, addonRows };
+}
+
+/**
+ * Prices `input` against the outlet's menu now, with the versions read first (a change
+ * after that read fails the batch guard). Refuses dishes that cannot be ordered as chosen,
+ * and a total that differs from the one the screen showed.
+ */
+async function priceAgainstMenu(
+  tdb: TenantDb,
+  branchId: string,
+  input: PlaceOrderInput,
+  changedMessage: string,
+) {
+  const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
+  const versions = await repo.menuVersions(tdb, itemIds);
+  const menu = await buildOutletMenu(tdb, branchId);
+  const priced = priceOrder(menu, input.lines, { taxInclusive: menu.pricesIncludeTax });
+  if (!priced.ok) {
+    throw errors.validation(
+      priced.issues.map((i) => ({ path: `lines.${i.line}.${i.field}`, message: i.message })),
+      'Some dishes cannot be ordered as chosen',
+    );
+  }
+  if (priced.pricing.totalMinor !== input.expectedTotalMinor) {
+    throw errors.conflict(changedMessage, { totalMinor: priced.pricing.totalMinor });
+  }
+  return { versions, pricing: priced.pricing };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -213,60 +288,17 @@ export async function placeOrder(
   });
 
   // Versions first, then the menu: a change after this read fails the batch guard.
-  const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
-  const versions = await repo.menuVersions(tdb, itemIds);
-  const menu = await buildOutletMenu(tdb, row.dining.branchId);
-  const priced = priceOrder(menu, input.lines, { taxInclusive: menu.pricesIncludeTax });
-  if (!priced.ok) {
-    throw errors.validation(
-      priced.issues.map((i) => ({ path: `lines.${i.line}.${i.field}`, message: i.message })),
-      'Some dishes cannot be ordered as chosen',
-    );
-  }
-  const pricing = priced.pricing;
-  if (pricing.totalMinor !== input.expectedTotalMinor) {
-    throw errors.conflict('Prices have changed. Check your order and send it again.', {
-      totalMinor: pricing.totalMinor,
-    });
-  }
+  const { versions, pricing } = await priceAgainstMenu(
+    tdb,
+    row.dining.branchId,
+    input,
+    'Prices have changed. Check your order and send it again.',
+  );
 
   const orderId = newId();
   // Read inside the batch: the outlet's setting when the order is stored decides.
   const autoConfirm = branchRepo.autoConfirmSql(tdb, row.dining.branchId);
-  const lineRows: repo.LineRow[] = [];
-  const addonRows: repo.AddonRow[] = [];
-  pricing.lines.forEach((line, index) => {
-    const lineId = newId();
-    lineRows.push({
-      id: lineId,
-      orderId,
-      lineNumber: index + 1,
-      menuItemId: line.itemId,
-      variantId: line.variantId,
-      itemName: line.itemName,
-      variantName: line.variantName,
-      foodType: line.foodType,
-      quantity: line.quantity,
-      unitPriceMinor: line.unitPriceMinor,
-      taxRateBps: line.taxRateBps,
-      subtotalMinor: line.subtotalMinor,
-      taxMinor: line.taxMinor,
-      totalMinor: line.totalMinor,
-      note: line.note,
-    });
-    line.addons.forEach((a, sortOrder) =>
-      addonRows.push({
-        id: newId(),
-        orderItemId: lineId,
-        optionId: a.optionId,
-        groupName: a.groupName,
-        optionName: a.name,
-        priceMinor: a.priceMinor,
-        foodType: a.foodType,
-        sortOrder,
-      }),
-    );
-  });
+  const { lineRows, addonRows } = rowsFor(orderId, pricing);
 
   try {
     await runBatch(db, [
@@ -535,4 +567,167 @@ export async function sittingOrders(
     tdb,
     rows.filter((r) => r.order.status !== 'rejected'),
   );
+}
+
+// ---------------------------------------------------------------------------------------
+// Orders taken by staff (Task 4.1)
+// ---------------------------------------------------------------------------------------
+
+const archived = () => errors.conflict('This table or its outlet is archived');
+
+/**
+ * A member of staff takes an order at a table (`order.create`): for a guest without a
+ * phone, or anyone who would rather order with staff. The table is opened if nobody has
+ * opened it yet. Priced by the server from the outlet's menu like a guest's order; the
+ * total the screen showed must match. Confirmed by the person who sends it, so it goes
+ * straight to the kitchen. `idempotencyKey` makes a retry return the same order.
+ *
+ * One batch: the table and outlet still active, the sitting opened unless open and still
+ * the one read, the menu unchanged, the plan's monthly order limit; then the key, the order
+ * with its lines, the kitchen items, table activity, an audit entry and the live event.
+ */
+export async function takeOrder(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  tableId: string,
+  idempotencyKey: string | undefined,
+  input: TakeOrderInput,
+  now: number,
+  actor: AuditActor,
+): Promise<{ order: OrderDto; replayed: boolean }> {
+  if (idempotencyKey === undefined || !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+    throw errors.badRequest('Send an Idempotency-Key header (16–64 letters, digits, - or _)');
+  }
+  const userId = actor.userId;
+  if (!userId) throw errors.forbidden();
+  const { table } = await getTable(tdb, ctx, tableId, 'order.create');
+  const scope = `staff:${userId}`;
+  const requestHash = await sha256Hex(JSON.stringify({ tableId, ...input }));
+
+  const replay = async () => {
+    const kept = await repo.findKey(tdb, scope, idempotencyKey);
+    if (!kept || kept.expiresAt <= now) return null;
+    if (kept.requestHash !== requestHash) {
+      throw errors.conflict('This Idempotency-Key was already used for a different order');
+    }
+    return { order: await getOrder(tdb, ctx, kept.resultId), replayed: true };
+  };
+  const earlier = await replay();
+  if (earlier) return earlier;
+
+  if (table.status !== 'active') throw archived();
+
+  const ent = await subscriptions.entitlements(tdb, now);
+  const plan = ent.plan;
+  if (!ent.usable || !plan) {
+    throw new AppError(
+      'SUBSCRIPTION_INACTIVE',
+      'The subscription is not active, so orders cannot be taken',
+    );
+  }
+  const capacity = await subscriptions.orderCapacity(tdb, plan, now);
+
+  const { versions, pricing } = await priceAgainstMenu(
+    tdb,
+    table.branchId,
+    input,
+    'Prices have changed. Check the order and send it again.',
+  );
+
+  // The table's sitting: the open one, or a new one opened in the batch.
+  const open = await diningRepo.findOpenForTable(tdb, table.id);
+  const sessionId = open?.id ?? newId();
+  const orderId = newId();
+  const { lineRows, addonRows } = rowsFor(orderId, pricing);
+
+  try {
+    await runBatch(tdb.db, [
+      batchAssertion(tdb.db, 'dining_table_active', activeTableSql(tdb, table.id)),
+      ...(open
+        ? []
+        : [
+            diningRepo.openUnlessOpen(tdb, {
+              id: sessionId,
+              branchId: table.branchId,
+              tableId: table.id,
+              now,
+            }),
+          ]),
+      // Someone else opened (or closed) the table meanwhile: refuse rather than guess.
+      batchAssertion(tdb.db, 'dining_session_open', diningRepo.isOpenSql(tdb, sessionId)),
+      batchAssertion(
+        tdb.db,
+        'menu_unchanged',
+        repo.menuUnchangedSql(tdb, table.branchId, versions),
+      ),
+      ...(capacity.guard ? [capacity.guard] : []),
+      repo.dropExpiredKey(tdb, scope, idempotencyKey, now),
+      repo.insertKey(tdb, {
+        scope,
+        key: idempotencyKey,
+        requestHash,
+        resultId: orderId,
+        createdAt: now,
+        expiresAt: now + IDEMPOTENCY_KEY_TTL_MS,
+      }),
+      repo.insertStaffOrder(tdb, {
+        id: orderId,
+        branchId: table.branchId,
+        tableId: table.id,
+        diningSessionId: sessionId,
+        takenByUserId: userId,
+        note: input.note ?? null,
+        subtotalMinor: pricing.subtotalMinor,
+        taxMinor: pricing.taxMinor,
+        totalMinor: pricing.totalMinor,
+        taxInclusive: pricing.taxInclusive,
+        placedAt: now,
+      }),
+      repo.insertLines(tdb, lineRows),
+      ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
+      kitchenRepo.queueOrder(tdb, orderId, now),
+      diningRepo.touchSession(tdb, sessionId, now),
+      auditEntry(
+        tdb.db,
+        actor,
+        {
+          tenantId: tdb.tenantId,
+          action: 'order.taken',
+          entityType: 'order',
+          entityId: orderId,
+          data: { tableCode: table.code, totalMinor: pricing.totalMinor, openedTable: !open },
+        },
+        now,
+      ),
+      realtime.outboxEvent(
+        tdb,
+        {
+          branchId: table.branchId,
+          diningSessionId: sessionId,
+          type: 'order.confirmed',
+          entity: { type: 'order', id: orderId },
+          data: { number: realtime.orderNumberSql(tdb, orderId), tableCode: table.code },
+        },
+        now,
+      ),
+    ]);
+  } catch (error) {
+    if (isUniqueViolation(error, 'idempotency_keys.key')) {
+      const other = await replay();
+      if (other) return other;
+    }
+    if (isBatchAssertionFailure(error)) {
+      const still = await tablesRepo.findTable(tdb, table.id);
+      if (!still || still.table.status !== 'active') throw archived();
+      const current = await diningRepo.findOpenForTable(tdb, table.id);
+      if (!current) throw archived();
+      if (current.id !== sessionId) {
+        throw errors.conflict('The table was opened or closed just now. Send the order again.');
+      }
+      await subscriptions.orderCapacity(tdb, plan, now);
+      throw errors.conflict('The menu just changed. Check the order and send it again.');
+    }
+    throw error;
+  }
+  return { order: await getOrder(tdb, ctx, orderId), replayed: false };
 }

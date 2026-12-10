@@ -28,6 +28,7 @@ import { RegisterPage } from './pages/Register';
 import { StaffPage } from './pages/Staff';
 import { SubscriptionPage } from './pages/Subscription';
 import { TablesPage } from './pages/Tables';
+import { TakeOrderPage } from './pages/TakeOrder';
 import { AdminAuditPage } from './pages/admin/AdminAudit';
 import { AdminPlansPage } from './pages/admin/AdminPlans';
 import { AdminTenantPage } from './pages/admin/AdminTenant';
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
               { path: '/assignments', element: <AssignmentsPage /> },
               { path: '/my-tables', element: <MyTablesPage /> },
               { path: '/counter', element: <CounterPage /> },
+              { path: '/take-order', element: <TakeOrderPage /> },
               { path: '/orders', element: <OrdersPage /> },
               { path: '/kitchen', element: <KitchenPage /> },
               { path: '/stations', element: <StationsPage /> },

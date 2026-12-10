@@ -1,4 +1,9 @@
-import { orderListQuerySchema, placeOrderSchema, rejectOrderSchema } from '@dinegrid/shared';
+import {
+  orderListQuerySchema,
+  placeOrderSchema,
+  rejectOrderSchema,
+  takeOrderSchema,
+} from '@dinegrid/shared';
 import { Hono } from 'hono';
 import { createDb } from '../../db/client';
 import type { AppEnv } from '../../env';
@@ -45,6 +50,24 @@ export const orderRoutes = new Hono<AppEnv>()
   .use('/branches/:branchId/orders', tenantContext())
   .use('/branches/:branchId/counter', tenantContext())
   .use('/orders/*', tenantContext())
+  .use('/tables/:tableId/orders', tenantContext())
+
+  // Staff take an order at a table (Task 4.1).
+  .post('/tables/:tableId/orders', async (c) => {
+    const input = await readJson(c, takeOrderSchema);
+    const { order, replayed } = await service.takeOrder(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('tableId'),
+      c.req.header('Idempotency-Key'),
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    c.header('Cache-Control', 'no-store');
+    if (replayed) c.header('Idempotent-Replayed', 'true');
+    return created(c, { order });
+  })
 
   .get('/branches/:branchId/orders', async (c) => {
     const { status } = parseWith(orderListQuerySchema, c.req.query());

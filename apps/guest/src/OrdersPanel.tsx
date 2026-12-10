@@ -1,4 +1,4 @@
-import { guestLabel, type GuestOrderDto, type GuestOrdersDto } from '@dinegrid/shared';
+import { orderSourceLabel, type GuestOrderDto, type GuestOrdersDto } from '@dinegrid/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { getJson } from './api';
 import { orderStatusText } from './cart';
@@ -57,7 +57,7 @@ export function OrdersPanel({ version, live = false }: { version: number; live?:
           <li key={o.id} className={`order order--${o.status}`}>
             <div className="order__head">
               <strong>Order #{o.number}</strong>
-              <span>{o.isYours ? 'You' : guestLabel(o.guest)}</span>
+              <span>{o.isYours ? 'You' : orderSourceLabel(o.guest)}</span>
               <span className="order__status">{orderStatusText(o)}</span>
             </div>
             <ul className="order__lines">

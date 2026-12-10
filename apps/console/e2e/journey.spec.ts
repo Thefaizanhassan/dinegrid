@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
  * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
  * counter screen's alerts and automatic confirmation → kitchen stations, the kitchen display and
- * serving → a guest calls a waiter and asks for the bill → the live floor view → sign out and in → suspension and reactivation.
+ * serving → a guest calls a waiter and asks for the bill → the live floor view → a waiter takes
+ * an order at a table → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -1011,6 +1012,68 @@ test('the floor shows every table’s status live, worked out by the server', as
   await expect(floor.getByRole('list', { name: 'Tables by status' })).toContainText('1 Closed');
   await context.close();
   await floor.close();
+});
+
+test('the waiter takes an order at a table for guests without phones', async () => {
+  await waiter
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Take order' })
+    .click();
+  await expect(waiter).toHaveURL(/\/take-order\?outlet=/);
+  await expect(waiter.getByRole('heading', { name: 'Take order' })).toBeVisible();
+  // Nothing can be sent until there is a table and a dish.
+  const send = waiter.getByRole('button', { name: 'Send to kitchen' });
+  await expect(send).toBeDisabled();
+
+  const t2 =
+    (await waiter.getByLabel('Table').locator('option', { hasText: 'T2' }).textContent()) ?? '';
+  await waiter.getByLabel('Table').selectOption({ label: t2 });
+  await expect(waiter).toHaveURL(/table=/);
+
+  // A dish with sizes and add-ons asks first; the server's rules decide what is missing.
+  await waiter.getByRole('button', { name: 'Add Paneer Tikka' }).click();
+  const chooser = waiter.getByRole('dialog', { name: /Paneer Tikka/ });
+  await chooser.getByRole('radio', { name: /Full/ }).check();
+  await chooser.getByRole('checkbox', { name: /Cheese dip/ }).check();
+  await chooser.getByRole('button', { name: 'One more' }).click();
+  await chooser.getByLabel('Note for this dish (optional)').fill('Less spicy');
+  await chooser.getByRole('button', { name: 'Add to order' }).click();
+  await expect(chooser).toHaveCount(0);
+
+  const ticket = waiter.getByRole('region', { name: /^Order for T2/ });
+  const lines = ticket.getByRole('list', { name: 'Dishes in this order' });
+  await expect(lines).toContainText('Paneer Tikka (Full)');
+  await expect(lines).toContainText('Cheese dip');
+  await expect(lines).toContainText('Note: Less spicy');
+  await expect(ticket.getByLabel('2 of Paneer Tikka (Full)')).toBeVisible();
+  // ₹320 + ₹30 = ₹350, twice; GST is added on top.
+  await expect(ticket).toContainText('₹700.00');
+  await ticket.getByRole('button', { name: 'One less Paneer Tikka (Full)' }).click();
+  await expect(ticket.getByLabel('1 of Paneer Tikka (Full)')).toBeVisible();
+  await ticket.getByRole('button', { name: 'One more Paneer Tikka (Full)' }).click();
+  await ticket.getByLabel('Note for the kitchen (optional)').fill('Guests in a hurry');
+
+  await send.click();
+  await expect(waiter.getByText(/^Order #\d+ for table T2 is sent to the kitchen\./)).toBeVisible();
+  await expect(lines).toHaveCount(0);
+
+  // The order is confirmed already, in the kitchen, and shows who took it.
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Orders' }).click();
+  await owner.getByRole('button', { name: 'Confirmed' }).click();
+  const card = owner
+    .locator('.order')
+    .filter({ hasText: 'Table T2' })
+    .filter({ hasText: 'Less spicy' });
+  await expect(card).toContainText(`Taken by ${WAITER.name}`);
+  await expect(card).toContainText('Guests in a hurry');
+  await nav.getByRole('link', { name: 'Kitchen', exact: true }).click();
+  await expect(
+    owner
+      .getByRole('listitem', { name: /^Order #\d+$/ })
+      .filter({ hasText: 'Table T2' })
+      .filter({ hasText: '2 × Paneer Tikka (Full)' }),
+  ).toBeVisible();
 });
 
 test('the activity log records what happened', async () => {

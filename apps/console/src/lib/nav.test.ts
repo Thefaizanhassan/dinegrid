@@ -36,6 +36,7 @@ describe('the console navigation', () => {
     expect(labels(groups)).toEqual([
       'Dashboard',
       'Counter',
+      'Take order',
       'Orders',
       'Kitchen',
       'Floor',
@@ -59,6 +60,7 @@ describe('the console navigation', () => {
     const waiter = labels(consoleNav({ ...member('waiter'), isSuperAdmin: false }));
     expect(waiter).toContain('My tables');
     expect(waiter).toContain('Counter');
+    expect(waiter).toContain('Take order');
     expect(waiter).not.toContain('Staff');
     expect(waiter).not.toContain('Menu availability');
     expect(waiter).not.toContain('Subscription');
@@ -67,6 +69,7 @@ describe('the console navigation', () => {
     const cook = labels(consoleNav({ ...member('kitchen_staff'), isSuperAdmin: false }));
     expect(cook).toContain('Kitchen');
     expect(cook).not.toContain('Counter');
+    expect(cook).not.toContain('Take order');
     expect(cook).not.toContain('My tables');
   });
 

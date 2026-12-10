@@ -198,6 +198,43 @@ function selectOrders(tdb: TenantDb) {
     .leftJoin(users, eq(users.id, orders.decidedByUserId));
 }
 
+/**
+ * Inserts an order a member of staff took at the table (Task 4.1): confirmed by them as
+ * they send it, with the outlet's next number.
+ */
+export function insertStaffOrder(
+  tdb: TenantDb,
+  row: Omit<
+    NewOrder,
+    | 'tenantId'
+    | 'number'
+    | 'status'
+    | 'decidedAt'
+    | 'decidedByUserId'
+    | 'autoConfirmed'
+    | 'guestSessionId'
+    | 'guestNumber'
+    | 'guestName'
+    | 'takenByUserId'
+  > & { takenByUserId: string },
+) {
+  return tdb.db.insert(orders).values({
+    ...tdb.row<NewOrder>({
+      ...row,
+      number: 0,
+      status: 'confirmed',
+      decidedAt: row.placedAt,
+      decidedByUserId: row.takenByUserId,
+      autoConfirmed: false,
+      guestSessionId: null,
+      guestNumber: null,
+      guestName: null,
+    }),
+    number: sql`(SELECT coalesce(max(${orders.number}), 0) + 1 FROM ${orders}
+      WHERE ${orders.branchId} = ${row.branchId})`,
+  });
+}
+
 export type OrderRow = NonNullable<Awaited<ReturnType<typeof findOrder>>>;
 
 export function findOrder(tdb: TenantDb, id: string) {

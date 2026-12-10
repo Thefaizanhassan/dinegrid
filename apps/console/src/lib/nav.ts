@@ -49,6 +49,13 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open && can('order.confirm'),
           },
           {
+            to: '/take-order',
+            label: 'Take order',
+            icon: 'clipboard',
+            hint: 'Order for a table',
+            show: open && can('order.create'),
+          },
+          {
             to: '/orders',
             label: 'Orders',
             icon: 'receipt',

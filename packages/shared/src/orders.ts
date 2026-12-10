@@ -76,6 +76,13 @@ export const placeOrderSchema = z.strictObject({
 });
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
 
+/**
+ * Staff take an order at the table (Task 4.1): the same shape as a guest's order. The
+ * total is the one the screen showed; the order is refused (409) if the server's differs.
+ */
+export const takeOrderSchema = placeOrderSchema;
+export type TakeOrderInput = PlaceOrderInput;
+
 export const rejectOrderSchema = z.strictObject({
   reason: z
     .string('Give a reason')
@@ -121,8 +128,10 @@ export type OrderDto = {
   branchId: string;
   diningSessionId: string;
   table: { id: string; code: string };
-  /** Who placed it: the guest's number and first name at the time. */
-  guest: { guestNumber: number; displayName: string | null };
+  /** Who placed it from a phone: the guest's number and first name at the time; null when staff took it. */
+  guest: { guestNumber: number; displayName: string | null } | null;
+  /** The member of staff who took the order at the table (Task 4.1); null for phone orders. */
+  takenBy: { userId: string; displayName: string } | null;
   lines: OrderLineDto[];
   note: string | null;
   subtotalMinor: number;
@@ -142,7 +151,11 @@ export type OrderDto = {
 };
 
 /** The guest's view: every order at their table, theirs marked. */
-export type GuestOrderDto = Omit<OrderDto, 'decidedBy'> & { isYours: boolean };
+export type GuestOrderDto = Omit<OrderDto, 'decidedBy' | 'takenBy'> & {
+  isYours: boolean;
+  /** Taken by a member of staff at the table (their name is not shown to guests). */
+  takenByStaff: boolean;
+};
 export type GuestOrdersDto = { orders: GuestOrderDto[] };
 
 /** The counter screen of one outlet (Task 3.2). */
