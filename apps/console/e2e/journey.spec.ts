@@ -187,7 +187,7 @@ test('the waiter accepts and sees only what a waiter may see', async ({ browser 
   await waiter.getByLabel('Choose a password').fill(WAITER.password);
   await waiter.getByRole('button', { name: 'Create account and join' }).click();
   await expect(waiter.getByRole('heading', { name: RESTAURANT })).toBeVisible();
-  await expect(waiter.getByText('Waiter', { exact: true })).toBeVisible();
+  await expect(waiter.getByRole('main').getByText('Waiter', { exact: true })).toBeVisible();
   const nav = waiter.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: 'Outlets' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Staff' })).toHaveCount(0);

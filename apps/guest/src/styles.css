@@ -642,3 +642,224 @@ img {
   text-align: right;
   font-weight: 600;
 }
+
+/* UI pass: one layer of motion, focus and touch refinements over the rules
+   above. Colours still come from the restaurant's branding variables. */
+.guest {
+  --guest-ring: color-mix(in srgb, var(--guest-primary) 35%, transparent);
+  --guest-shadow: 0 1px 2px rgb(20 16 10 / 0.05), 0 6px 18px rgb(20 16 10 / 0.06);
+}
+@media (min-width: 42rem) {
+  .guest:not(.guest--plain) {
+    box-shadow:
+      0 0 0 1px rgb(20 16 10 / 0.04),
+      0 20px 60px rgb(20 16 10 / 0.08);
+  }
+}
+.button {
+  min-height: 2.75rem;
+  font-weight: 600;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease,
+    filter 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--guest-ink, #1d1b18) 25%, var(--guest-line, #e4dfd8));
+}
+.button--primary:hover:not(:disabled) {
+  border-color: var(--guest-primary);
+  filter: brightness(1.06);
+}
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.button:focus-visible,
+.dish:focus-visible,
+.menu__sections a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--guest-ring, rgb(180 71 31 / 0.35));
+}
+.seat__form input,
+.menu__search,
+.sheet__field input,
+.sheet__field textarea {
+  min-height: 2.75rem;
+  background: var(--guest-card, #fff);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.seat__form input:focus,
+.menu__search:focus,
+.sheet__field input:focus,
+.sheet__field textarea:focus {
+  outline: none;
+  border-color: var(--guest-primary, #b4471f);
+  box-shadow: 0 0 0 3px var(--guest-ring, rgb(180 71 31 / 0.35));
+}
+.guest__head h1 {
+  letter-spacing: -0.015em;
+}
+.guest__table-code {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--guest-primary) 12%, transparent);
+}
+.guest__floor {
+  margin-top: 0.2rem;
+}
+.guest__promo,
+.seat,
+.help__state,
+.order,
+.guest__placed {
+  border-radius: 14px;
+}
+.seat,
+.order {
+  box-shadow: var(--guest-shadow);
+}
+.guest__promo {
+  font-weight: 500;
+}
+.guest__placed {
+  box-shadow: var(--guest-shadow);
+  animation: guest-rise 0.25s ease both;
+}
+.menu__tools {
+  background: color-mix(in srgb, var(--guest-bg) 88%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
+}
+.menu__sections a {
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.menu__sections a:hover,
+.menu__sections a:active {
+  background: var(--guest-primary);
+  color: #fff;
+}
+.menu__section h2 {
+  letter-spacing: -0.01em;
+}
+.dish {
+  margin: 0 -0.5rem;
+  width: calc(100% + 1rem);
+  padding: 0.9rem 0.5rem;
+  border-radius: 12px;
+  border-bottom: 0;
+  transition: background-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.dish:hover,
+.dish:active {
+  background: color-mix(in srgb, var(--guest-primary) 6%, transparent);
+}
+.dishes > li {
+  padding: 0.15rem 0;
+  border-bottom: 1px solid var(--guest-line);
+}
+.dish__price {
+  font-weight: 500;
+}
+.dish__photo {
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(20 16 10 / 0.12);
+}
+.sheet {
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.18);
+}
+.sheet[open] {
+  animation: guest-sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sheet[open]::backdrop {
+  animation: guest-fade 0.2s ease both;
+}
+.sheet::backdrop {
+  background: rgb(10 8 6 / 0.5);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.sheet__body::before {
+  content: '';
+  display: block;
+  width: 2.5rem;
+  height: 0.3rem;
+  margin: -0.25rem auto 0.75rem;
+  border-radius: 999px;
+  background: var(--guest-line, #e4dfd8);
+}
+.sheet__photo {
+  border-radius: 14px;
+}
+.choice {
+  min-height: 2.75rem;
+}
+.stepper .button {
+  min-height: 2.5rem;
+  border-radius: 999px;
+}
+.cart-bar {
+  border-radius: 16px;
+  min-height: 3.25rem;
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--guest-primary) 35%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.12);
+  animation: guest-rise 0.25s ease both;
+}
+.help__ask {
+  border-radius: 12px;
+}
+.guest--plain [role='status']::before {
+  content: '';
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0 auto 0.9rem;
+  border-radius: 50%;
+  border: 3px solid #e4dfd8;
+  border-top-color: #b4471f;
+  animation: guest-spin 0.8s linear infinite;
+}
+@keyframes guest-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes guest-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes guest-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes guest-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  .sheet[open],
+  .sheet[open]::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

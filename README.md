@@ -16,6 +16,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Built with HTML and CSS only (no images or 3D library), self-hosted open-licence fonts, works on phones and respects "reduce motion"
 
 **For restaurant owners and staff** (web console)
+- A calm, consistent interface: navigation grouped by Service, Menu, Restaurant and Account with icons, shortcuts on the dashboard, clear empty and loading states, and a full phone layout with a slide-out menu, so managers and waiters can work from a phone
 - Register a restaurant with a free 14-day trial on one of three plans: Starter, Professional, Enterprise
 - Outlets (branches) with address, GST state and GSTIN validation
 - Staff invitations by link, eight roles (owner, restaurant manager, branch manager, counter, waiter, kitchen manager, kitchen staff, accountant), access limited to chosen outlets

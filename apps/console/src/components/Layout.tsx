@@ -1,93 +1,136 @@
-import { NavLink, Outlet } from 'react-router';
+import { ROLE_LABELS } from '@dinegrid/shared';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { consoleNav, initials } from '../lib/nav';
+import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
+import { Icon } from './Icon';
 
-/** Signed-in frame: navigation by permission, restaurant name, account menu. */
+/**
+ * Signed-in frame: navigation grouped by job and filtered by permission, the restaurant's
+ * name and the account. On small screens the navigation is a drawer opened from the top bar.
+ */
 export function Layout() {
   const { me, active, can, isSuperAdmin, signOut } = useSession();
-  if (!me) return null;
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
 
-  // A restaurant waiting for approval (or suspended) only reaches its dashboard and plan.
-  const open = active?.tenantStatus === 'active';
-  const tenantLinks: [string, string, boolean][] = active
-    ? [
-        ['/dashboard', 'Dashboard', true],
-        ['/branches', 'Outlets', open && can('branch.view')],
-        ['/tables', 'Tables & QR', open && can('branch.view')],
-        ['/counter', 'Counter', open && can('order.confirm')],
-        ['/orders', 'Orders', open && can('branch.view')],
-        ['/kitchen', 'Kitchen', open && (can('kitchen.update') || can('order.serve'))],
-        ['/stations', 'Kitchen stations', open && can('branch.settings.manage')],
-        ['/floor', 'Floor', open && can('branch.view')],
-        ['/open-tables', 'Open tables', open && can('branch.view')],
-        ['/assignments', 'Waiter assignments', open && can('table.assign')],
-        ['/my-tables', 'My tables', open && can('table.handover.own')],
-        ['/menu', 'Menu', open],
-        ['/menu-availability', 'Menu availability', open && can('menu.manage')],
-        ['/staff', 'Staff', open && can('staff.view')],
-        ['/branding', 'Profile & branding', open],
-        ['/subscription', 'Subscription', can('subscription.view')],
-        ['/audit', 'Activity log', open && can('audit.view') && active.allBranches],
-      ]
-    : [];
-  const adminLinks: [string, string][] = isSuperAdmin
-    ? [
-        ['/admin/tenants', 'Restaurants'],
-        ['/admin/plans', 'Plans'],
-        ['/admin/audit', 'Platform activity'],
-      ]
-    : [];
+  // Close the drawer after navigating, and with Escape.
+  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  if (!me) return null;
+  const groups = consoleNav({ active, can, isSuperAdmin });
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">DineGrid</div>
+    <div className={`shell${open ? ' shell--nav-open' : ''}`}>
+      <header className="topbar">
+        <button
+          type="button"
+          className="icon-button"
+          aria-expanded={open}
+          aria-controls="console-sidebar"
+          onClick={() => setOpen((v) => !v)}
+        >
+          <Icon name={open ? 'close' : 'menu'} size={20} />
+          <span className="visually-hidden">{open ? 'Close navigation' : 'Open navigation'}</span>
+        </button>
+        <Link to={CONSOLE_HOME} className="logo">
+          <span className="logo__mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          DineGrid
+        </Link>
+        {active ? <span className="topbar__tenant">{active.tenantName}</span> : null}
+      </header>
+
+      <aside className="sidebar" id="console-sidebar">
+        <Link to={CONSOLE_HOME} className="logo sidebar__logo">
+          <span className="logo__mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          DineGrid
+        </Link>
         {active ? (
           <div className="sidebar__tenant">
-            <strong>{active.tenantName}</strong>
-            {me.memberships.length > 1 ? (
-              <NavLink to="/choose-restaurant" className="small">
-                Switch restaurant
-              </NavLink>
-            ) : null}
+            <span className="sidebar__tenant-mark" aria-hidden="true">
+              {initials(active.tenantName)}
+            </span>
+            <div>
+              <strong>{active.tenantName}</strong>
+              {me.memberships.length > 1 ? (
+                <NavLink to="/choose-restaurant" className="sidebar__switch">
+                  <Icon name="swap" size={13} />
+                  Switch restaurant
+                </NavLink>
+              ) : (
+                <span className="sidebar__role">{ROLE_LABELS[active.role]}</span>
+              )}
+            </div>
           </div>
         ) : null}
-        <nav aria-label="Main">
-          <ul>
-            {tenantLinks
-              .filter(([, , show]) => show)
-              .map(([to, label]) => (
-                <li key={to}>
-                  <NavLink to={to} end={to === '/dashboard'}>
-                    {label}
-                  </NavLink>
-                </li>
-              ))}
-          </ul>
-          {adminLinks.length > 0 ? (
-            <>
-              <p className="sidebar__section">Platform</p>
+        <nav aria-label="Main" className="sidebar__nav">
+          {groups.map((group) => (
+            <div key={group.title ?? 'top'} className="sidebar__group">
+              {group.title ? <p className="sidebar__section">{group.title}</p> : null}
               <ul>
-                {adminLinks.map(([to, label]) => (
-                  <li key={to}>
-                    <NavLink to={to}>{label}</NavLink>
+                {group.links.map((link) => (
+                  <li key={link.to}>
+                    <NavLink to={link.to} end={link.to === CONSOLE_HOME}>
+                      <Icon name={link.icon} />
+                      <span>{link.label}</span>
+                    </NavLink>
                   </li>
                 ))}
               </ul>
-            </>
-          ) : null}
+            </div>
+          ))}
         </nav>
         <div className="sidebar__account">
-          <span className="small">{me.user.displayName}</span>
-          <NavLink to="/account" className="small">
-            Account
-          </NavLink>
-          <button type="button" className="link small" onClick={() => void signOut()}>
-            Sign out
+          <span className="avatar" aria-hidden="true">
+            {initials(me.user.displayName)}
+          </span>
+          <div className="sidebar__who">
+            <span className="sidebar__name">{me.user.displayName}</span>
+            <NavLink to="/account" className="sidebar__account-link">
+              Account
+            </NavLink>
+          </div>
+          <button
+            type="button"
+            className="icon-button icon-button--quiet"
+            onClick={() => void signOut()}
+            title="Sign out"
+          >
+            <Icon name="logout" />
+            <span className="visually-hidden">Sign out</span>
           </button>
         </div>
       </aside>
+      <button
+        type="button"
+        className="shell__scrim"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={() => setOpen(false)}
+      />
       <main className="content">
-        <Outlet />
+        <div className="content__inner" key={location.pathname}>
+          <Outlet />
+        </div>
       </main>
     </div>
   );

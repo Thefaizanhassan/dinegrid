@@ -120,7 +120,7 @@ export function OrdersPage() {
       {data.error ? <Alert>{data.error}</Alert> : null}
       {branch && data.data ? (
         data.data.orders.length === 0 ? (
-          <p className="muted">
+          <p className="empty">
             {filter === 'placed'
               ? 'No new orders. Orders that guests send from their phones appear here.'
               : 'No orders to show.'}

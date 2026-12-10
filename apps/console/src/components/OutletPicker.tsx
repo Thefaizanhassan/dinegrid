@@ -46,7 +46,7 @@ export function useOutlet() {
       {list.loading ? <Loading /> : null}
       {list.error ? <Alert>{list.error}</Alert> : null}
       {list.data && branches.length === 0 ? (
-        <p className="muted">There is no active outlet yet. Add one under Outlets first.</p>
+        <p className="empty">There is no active outlet yet. Add one under Outlets first.</p>
       ) : null}
       {branches.length > 1 ? (
         <div className="toolbar">

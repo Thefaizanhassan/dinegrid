@@ -80,7 +80,7 @@ export function BranchesPage() {
       {list.loading ? <Loading /> : null}
       {list.error ? <Alert>{list.error}</Alert> : null}
       {list.data && list.data.branches.length === 0 ? (
-        <p className="muted">No outlets here yet.</p>
+        <p className="empty">No outlets here yet.</p>
       ) : null}
       {list.data && list.data.branches.length > 0 ? (
         <table className="table">

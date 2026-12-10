@@ -70,6 +70,10 @@ Task breakdown in `architecture.md` §12 (D-135).
 
 - [x] The address `/` is a public marketing page for restaurant owners (D-175 to D-178): what DineGrid does, a 3D restaurant floor whose tables change status like a real service, the scan → order → confirm → cook → serve flow with small product screens, the kitchen display, the live floor, the features, product facts and the three steps to start; **Register your restaurant** and **Sign in** (or **Open console** when signed in). The console's dashboard is now at `/dashboard`. Drawn in HTML and CSS (no images, no 3D library, no new package), self-hosted OFL fonts, works on phones, respects reduced motion. No migration, no API change
 
+## Console and guest app UI/UX pass (owner request, after the home page)
+
+- [x] A visual pass over every page, strictly without behaviour change (D-179 to D-182): one design system for the console (tokens, type scale, buttons, inputs, selects, alerts, badges, tables, cards, empty and loading states, focus rings, motion that respects reduced motion); grouped sidebar navigation with icons, the restaurant and the person's role, and a drawer with a top bar on phones; "Go to" shortcuts on the dashboard; readable tables and touch-sized controls on phones; the guest app refined in the restaurant's own colours. Every page reviewed at desktop and phone width. No migration, no API change, no new package
+
 ## Phases 4–8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
@@ -522,7 +526,9 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/console/src/lib/home.test.ts` | 3 (the hero's table statuses are valid and come back round; every status shows at some point, at least 5 at once, tables inside the floor; scroll progress) | Node | Home page |
 | `apps/console/src/lib/navigation.test.ts` | updated (after sign-in the console opens at `/dashboard`) | Node | Home page |
 | `apps/console/e2e/journey.spec.ts` | +1, updated (a visitor opens `/`, follows the Floor anchor, signs in from the header, comes back from the login page and registers from the hero; after sign-in `/dashboard` is the console and the home page offers Open console; every console visit uses `/dashboard`) | Real Worker, local D1 | Home page |
-| **Total** | **793** unit/integration (219 shared, 499 api, 51 console, 24 guest) + **21** end-to-end | | |
+| `apps/console/src/lib/nav.test.ts` | 7 (an owner's groups and links in order; links per role for a waiter and kitchen staff; the activity log only for staff covering every outlet; a restaurant awaiting approval sees only Dashboard and Subscription; platform pages for a super admin with or without a restaurant; unique addresses and a hint on every link; avatar initials) | Node | UI pass |
+| `apps/console/e2e/journey.spec.ts` | updated (the waiter's role is read in the page, since the sidebar now shows it too) | Real Worker, local D1 | UI pass |
+| **Total** | **800** unit/integration (219 shared, 499 api, 58 console, 24 guest) + **21** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

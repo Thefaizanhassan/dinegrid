@@ -82,7 +82,7 @@ export function FloorPage() {
       {data.error ? <Alert>{data.error}</Alert> : null}
       {branch && view ? (
         view.floors.length === 0 ? (
-          <p className="muted">This outlet has no tables yet. Add them on Tables &amp; QR.</p>
+          <p className="empty">This outlet has no tables yet. Add them on Tables &amp; QR.</p>
         ) : (
           <>
             <ul className="floor-legend" aria-label="Tables by status">

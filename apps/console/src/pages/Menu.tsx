@@ -112,7 +112,7 @@ export function MenuPage() {
             />
           </div>
           {canEdit && !hasActiveCategory ? (
-            <p className="muted">Add a category first; every item belongs to one.</p>
+            <p className="empty">Add a category first; every item belongs to one.</p>
           ) : null}
           {shown.map((c) => (
             <CategoryItems
@@ -126,7 +126,7 @@ export function MenuPage() {
             />
           ))}
           {items.length === 0 && hasActiveCategory ? (
-            <p className="muted">No items to show.</p>
+            <p className="empty">No items to show.</p>
           ) : null}
         </>
       ) : null}
@@ -196,7 +196,7 @@ function CategoriesSection({
   return (
     <section className="panel">
       <h2>Categories</h2>
-      {categories.length === 0 ? <p className="muted">No categories yet.</p> : null}
+      {categories.length === 0 ? <p className="empty">No categories yet.</p> : null}
       {categories.length > 0 ? (
         <ul className="plain floor-list">
           {categories.map((c) => (

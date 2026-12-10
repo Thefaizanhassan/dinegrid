@@ -71,7 +71,7 @@ export function AdminTenantsPage() {
         <button type="submit">Search</button>
       </form>
       <Alert>{error}</Alert>
-      {tenants.length === 0 && !loading ? <p className="muted">No restaurants match.</p> : null}
+      {tenants.length === 0 && !loading ? <p className="empty">No restaurants match.</p> : null}
       {tenants.length > 0 ? (
         <table className="table">
           <thead>

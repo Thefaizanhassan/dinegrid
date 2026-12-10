@@ -83,7 +83,7 @@ function OutletAvailability({ branch }: { branch: BranchDto }) {
         {counts.map(([state, n]) => `${AVAILABILITY_LABELS[state]}: ${n}`).join(' · ')}
       </p>
       {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {items.length === 0 ? <p className="muted">The menu has no items yet.</p> : null}
+      {items.length === 0 ? <p className="empty">The menu has no items yet.</p> : null}
       {menu.data.categories.map((c) => {
         const inCategory = items.filter((i) => i.categoryId === c.id);
         if (inCategory.length === 0) return null;

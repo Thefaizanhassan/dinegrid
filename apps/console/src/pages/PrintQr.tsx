@@ -51,7 +51,7 @@ export function PrintQrPage() {
       {!branchId ? <Alert>Choose an outlet on the Tables page first.</Alert> : null}
       {data.loading ? <Loading /> : null}
       {data.error ? <Alert>{data.error}</Alert> : null}
-      {data.data && cards.length === 0 ? <p className="muted">No active tables to print.</p> : null}
+      {data.data && cards.length === 0 ? <p className="empty">No active tables to print.</p> : null}
       <div className="qr-sheet">
         {cards.map((t) => (
           <figure className="qr-card" key={t.id}>

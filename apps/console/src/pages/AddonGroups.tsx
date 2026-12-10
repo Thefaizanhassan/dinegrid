@@ -129,7 +129,7 @@ export function AddonGroupsPage() {
       ) : null}
       {menu.loading ? <Loading /> : null}
       {menu.error ? <Alert>{menu.error}</Alert> : null}
-      {menu.data && groups.length === 0 ? <p className="muted">No add-on groups yet.</p> : null}
+      {menu.data && groups.length === 0 ? <p className="empty">No add-on groups yet.</p> : null}
       {groups.length > 0 ? (
         <table className="table">
           <thead>

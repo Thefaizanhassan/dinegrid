@@ -277,7 +277,7 @@ export function CounterPage() {
             </Alert>
           ) : null}
           {waiting.length === 0 ? (
-            <p className="muted">
+            <p className="empty">
               {counter.orderConfirmation === 'auto'
                 ? 'Nothing waits: phone orders are confirmed automatically. '
                 : 'No orders are waiting. New phone orders appear here with a chime. '}

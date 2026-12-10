@@ -146,7 +146,7 @@ export function MyTablesPage() {
             <Calls requests={view.requests} now={now} onAnswer={answer} />
           ) : null}
           {view.tables.length === 0 ? (
-            <p className="muted">No tables are assigned to you in this outlet.</p>
+            <p className="empty">No tables are assigned to you in this outlet.</p>
           ) : (
             <>
               <ul className="cards waiter__tables">

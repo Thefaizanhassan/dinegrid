@@ -87,7 +87,7 @@ export function TablesPage() {
             <AddTableForm branchId={branch.id} floors={activeFloors} onDone={done} />
           ) : null}
           {canManage && activeFloors.length === 0 && !floors.loading ? (
-            <p className="muted">Add a floor first; every table belongs to one.</p>
+            <p className="empty">Add a floor first; every table belongs to one.</p>
           ) : null}
           <div className="toolbar">
             <SelectField
@@ -104,7 +104,7 @@ export function TablesPage() {
           {tables.loading ? <Loading /> : null}
           {tables.error ? <Alert>{tables.error}</Alert> : null}
           {tables.data && tables.data.tables.length === 0 ? (
-            <p className="muted">No tables here yet.</p>
+            <p className="empty">No tables here yet.</p>
           ) : null}
           {tables.data && tables.data.tables.length > 0 ? (
             <TablesTable
@@ -186,7 +186,7 @@ function FloorsSection({
       <h2>Floors</h2>
       {loading ? <Loading /> : null}
       {error ? <Alert>{error}</Alert> : null}
-      {floors.length === 0 && !loading ? <p className="muted">No floors yet.</p> : null}
+      {floors.length === 0 && !loading ? <p className="empty">No floors yet.</p> : null}
       {floors.length > 0 ? (
         <ul className="plain floor-list">
           {floors.map((f) => (

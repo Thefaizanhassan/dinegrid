@@ -67,7 +67,7 @@ function OutletStations({ branch }: { branch: BranchDto }) {
       <section aria-labelledby="stations-title">
         <h2 id="stations-title">Stations at {branch.name}</h2>
         {stations.length === 0 ? (
-          <p className="muted">
+          <p className="empty">
             No stations yet. Without one, every dish shows on the kitchen display under “All
             stations”. The first station you add takes every dish that has no route.
           </p>

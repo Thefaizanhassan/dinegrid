@@ -67,7 +67,7 @@ export function OpenTablesPage() {
       {data.error ? <Alert>{data.error}</Alert> : null}
       {branch && data.data ? (
         data.data.sessions.length === 0 ? (
-          <p className="muted">
+          <p className="empty">
             No table is open. A table opens when a guest scans its QR code and joins it.
           </p>
         ) : (

@@ -82,7 +82,7 @@ export function AssignmentsPage() {
             </Alert>
           ) : null}
           {data.data.tables.length === 0 ? (
-            <p className="muted">This outlet has no tables yet. Add them under Tables &amp; QR.</p>
+            <p className="empty">This outlet has no tables yet. Add them under Tables &amp; QR.</p>
           ) : (
             <table className="table">
               <thead>

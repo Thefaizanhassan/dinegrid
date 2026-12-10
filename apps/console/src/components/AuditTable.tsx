@@ -62,9 +62,9 @@ export function AuditTable({
         />
       </div>
       <Alert>{error}</Alert>
-      {entries.length === 0 && !loading ? <p className="muted">No activity yet.</p> : null}
+      {entries.length === 0 && !loading ? <p className="empty">No activity yet.</p> : null}
       {entries.length > 0 ? (
-        <table className="table">
+        <table className="table table--log">
           <thead>
             <tr>
               <th>When</th>

@@ -148,7 +148,7 @@ export function KitchenPage() {
             </Alert>
           ) : null}
           {tickets.length === 0 ? (
-            <p className="muted">
+            <p className="empty">
               Nothing to prepare. Confirmed orders appear here as they come in.
             </p>
           ) : (

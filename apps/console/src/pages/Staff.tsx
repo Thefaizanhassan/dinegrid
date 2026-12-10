@@ -205,7 +205,7 @@ export function StaffPage() {
           </table>
 
           <h2>Invitations</h2>
-          {data.data.invitations.length === 0 ? <p className="muted">No invitations.</p> : null}
+          {data.data.invitations.length === 0 ? <p className="empty">No invitations.</p> : null}
           {data.data.invitations.length > 0 ? (
             <table className="table">
               <thead>
