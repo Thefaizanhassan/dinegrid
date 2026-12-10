@@ -159,6 +159,20 @@ describe('orderStatusText', () => {
     expect(orderStatusText({ ...manual, status: 'rejected' })).toBe('Not accepted');
   });
 
+  it('follows the kitchen once the order is confirmed', () => {
+    const confirmed = {
+      status: 'confirmed',
+      rejectReason: null,
+      confirmedAutomatically: false,
+    } as const;
+    expect(orderStatusText({ ...confirmed, progress: 'queued' })).toBe('Confirmed by the staff');
+    expect(orderStatusText({ ...confirmed, progress: null })).toBe('Confirmed by the staff');
+    expect(orderStatusText({ ...confirmed, progress: 'preparing' })).toBe('Being prepared');
+    expect(orderStatusText({ ...confirmed, progress: 'partially_ready' })).toBe('Partly ready');
+    expect(orderStatusText({ ...confirmed, progress: 'ready' })).toBe('Ready to serve');
+    expect(orderStatusText({ ...confirmed, progress: 'served' })).toBe('Served');
+  });
+
   it('tells the guest whether the order still needs the staff', () => {
     expect(placedNotice({ number: 4, status: 'placed' })).toBe(
       'Order #4 is sent. The staff will confirm it shortly.',

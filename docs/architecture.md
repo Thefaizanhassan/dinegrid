@@ -415,7 +415,9 @@ Default role matrix (abbreviated; the full matrix is written during the RBAC tas
 | Assign tables to waiters / any handover | ✔ | ✔ | ✔ | ✔ | | | | |
 | Hand over own tables | | | | | ✔ | | | |
 | Close a table's guest sitting (2.7) | ✔ | ✔ | ✔ | ✔ | ✔ | | | |
-| Kitchen statuses | ✔ | ✔ | ✔ | | | ✔ | ✔ | |
+| Kitchen statuses: start, ready (3.3, `kitchen.update`) | ✔ | ✔ | ✔ | | | ✔ | ✔ | |
+| Mark items served (3.3, `order.serve`) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | | |
+| Kitchen stations and dish routing (3.3, `branch.settings.manage`) | ✔ | ✔ | own branch | | | | | |
 | Payments (cash) | ✔ | ✔ | ✔ | ✔ | | | | |
 | Refunds/discount approval | ✔ | ✔ | ✔ | | | | | |
 | Financial reports | ✔ | ✔ | own branch | | | | | ✔ |
@@ -554,6 +556,8 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 | 3.5 | Table status engine: free / seated / ordered / served / bill requested / closed, derived on the server from sittings, orders and requests, shown live on a floor view | Status rules tested; live floor view e2e |
 
 **As built in Task 3.2** (D-144 – D-150): `branch_settings` (migration 0015) holds the outlet's `order_confirmation` (`staff` default, or `auto`), read inside the order batch; automatic orders are stored `confirmed` with `auto_confirmed = 1` and no decider. `GET /tenant/branches/:id/counter` feeds the console Counter page (waiting orders, today's counts in IST, open tables) with chime, highlight, tab count and a 5-minute reminder (`apps/console/src/lib/alerts.ts`). Only confirmed orders will be routed to stations in 3.3.
+
+**As built in Task 3.3** (D-151 – D-161): migration 0016 adds `kitchen_stations`, `menu_item_stations` (dish → station per outlet; no row = the default station) and `kitchen_items` (one per order line, keyed by the line id, so a line enters the kitchen once), and rebuilds `outbox_events` for the event `order.kitchen_updated`. Lines are queued in the confirmation's batch (staff or automatic); items move one step at a time with a batch assertion that every item is still where the request says, so concurrent taps make one change. Order progress is derived (`orderProgress`), not stored. Code: `apps/api/src/modules/kitchen/`, `packages/shared/src/kitchen.ts`, console `pages/Kitchen.tsx` and `pages/Stations.tsx`.
 
 ### Later phases (summary)
 

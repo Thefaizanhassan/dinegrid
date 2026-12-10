@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { OrderConfirmationMode } from './branches';
+import type { KitchenItemStatus, OrderProgress } from './kitchen';
 import type { FoodType } from './menu';
 import { ORDER_LINE_QUANTITY_MAX, ORDER_LINES_MAX } from './order-pricing';
 
@@ -108,6 +109,8 @@ export type OrderLineDto = {
   taxMinor: number;
   totalMinor: number;
   note: string | null;
+  /** Where the line stands in the kitchen; null until the order is confirmed (Task 3.3). */
+  kitchenStatus: KitchenItemStatus | null;
 };
 
 export type OrderDto = {
@@ -133,6 +136,8 @@ export type OrderDto = {
   /** Staff only; null in the guest's view, and for orders confirmed automatically. */
   decidedBy: { userId: string; displayName: string } | null;
   rejectReason: string | null;
+  /** Worked out from the lines' kitchen states (`orderProgress`); null outside the kitchen. */
+  progress: OrderProgress | null;
   version: number;
 };
 

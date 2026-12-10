@@ -1,10 +1,11 @@
-import type { OrderStatus } from '@dinegrid/shared';
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import type { KitchenItemStatus, OrderStatus } from '@dinegrid/shared';
+import { and, asc, desc, eq, getTableColumns, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import {
   addonGroups,
   diningTables,
   guestSessions,
   idempotencyKeys,
+  kitchenItems,
   menuItemAddonGroups,
   menuItemOutlets,
   menuItems,
@@ -13,6 +14,8 @@ import {
   orders,
   users,
   type NewOrder,
+  type OrderItem,
+  type OrderItemAddon,
 } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
 
@@ -242,13 +245,26 @@ export function branchOrders(
  * Lines and add-ons of the given orders. Ids go in a JSON array (one bound value), so any
  * number of orders stays within D1's limit of 100 bound values per statement.
  */
-export async function linesOf(tdb: TenantDb, orderIds: string[]) {
+/** An order line with where it stands in the kitchen (null until the order is confirmed). */
+export type LineWithKitchen = OrderItem & { kitchenStatus: KitchenItemStatus | null };
+
+export async function linesOf(
+  tdb: TenantDb,
+  orderIds: string[],
+): Promise<{ lines: LineWithKitchen[]; addons: OrderItemAddon[] }> {
   if (orderIds.length === 0) return { lines: [], addons: [] };
   const ids = sql`(SELECT value FROM json_each(${JSON.stringify(orderIds)}))`;
   const [lines, addons] = await Promise.all([
     tdb.db
-      .select()
+      .select({ ...getTableColumns(orderItems), kitchenStatus: kitchenItems.status })
       .from(orderItems)
+      .leftJoin(
+        kitchenItems,
+        and(
+          eq(kitchenItems.orderItemId, orderItems.id),
+          eq(kitchenItems.tenantId, orderItems.tenantId),
+        ),
+      )
       .where(tdb.scope(orderItems.tenantId, sql`${orderItems.orderId} IN ${ids}`))
       .orderBy(asc(orderItems.orderId), asc(orderItems.lineNumber))
       .all(),

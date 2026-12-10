@@ -96,10 +96,12 @@ export function CounterPage() {
     const unlock = () => {
       void player.current?.unlock().then(setSoundReady);
     };
-    document.addEventListener('pointerdown', unlock, { once: true });
+    // On `click`, not `pointerdown`: unlocking hides the hint above, and doing that before
+    // the click lands would move the button under the pointer (the click would miss).
+    document.addEventListener('click', unlock, { once: true });
     document.addEventListener('keydown', unlock, { once: true });
     return () => {
-      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('click', unlock);
       document.removeEventListener('keydown', unlock);
     };
   }, [soundWanted, soundReady]);

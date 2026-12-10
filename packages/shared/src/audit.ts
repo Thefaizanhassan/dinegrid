@@ -59,6 +59,10 @@ export const AUDIT_ACTIONS = [
   'dining_session.closed',
   'order.confirmed',
   'order.rejected',
+  'station.created',
+  'station.updated',
+  'station.archived',
+  'station.routes_updated',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -77,6 +81,7 @@ export const AUDIT_ENTITY_TYPES = [
   'addon_group',
   'dining_session',
   'order',
+  'station',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

@@ -12,6 +12,8 @@ export const REALTIME_EVENT_TYPES = [
   'order.placed',
   'order.confirmed',
   'order.rejected',
+  /** Items of the order moved in the kitchen (Task 3.3). */
+  'order.kitchen_updated',
   'dining.guest_joined',
   'dining.guest_left',
   'dining.guest_updated',
@@ -66,6 +68,7 @@ export const ORDER_EVENTS: readonly RealtimeEventType[] = [
   'order.placed',
   'order.confirmed',
   'order.rejected',
+  'order.kitchen_updated',
 ];
 export const DINING_EVENTS: readonly RealtimeEventType[] = [
   'dining.guest_joined',

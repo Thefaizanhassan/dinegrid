@@ -11,6 +11,7 @@ import { Alert, Loading, PageHeader, TextField } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatInr, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { KITCHEN_STATUS_TEXT, ORDER_PROGRESS_TEXT } from '../lib/kitchen';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 
@@ -201,6 +202,11 @@ export function OrderCard({
             <span className="badge badge--overdue">Waiting {formatSince(o.placedAt, now)}</span>
           ) : null}
           <span className={`badge badge--order-${o.status}`}>{STATUS_TEXT[o.status]}</span>
+          {o.progress ? (
+            <span className={`badge badge--progress-${o.progress}`}>
+              {ORDER_PROGRESS_TEXT[o.progress]}
+            </span>
+          ) : null}
         </span>
       </div>
       <p className="small muted">
@@ -218,7 +224,14 @@ export function OrderCard({
               ) : null}
               {l.note ? <span className="order__note">Note: {l.note}</span> : null}
             </span>
-            <span>{formatInr(l.totalMinor)}</span>
+            <span>
+              {l.kitchenStatus ? (
+                <span className={`badge badge--kitchen-${l.kitchenStatus}`}>
+                  {KITCHEN_STATUS_TEXT[l.kitchenStatus]}
+                </span>
+              ) : null}{' '}
+              {formatInr(l.totalMinor)}
+            </span>
           </li>
         ))}
       </ul>

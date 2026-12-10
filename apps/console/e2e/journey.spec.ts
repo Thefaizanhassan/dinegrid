@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
  * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
- * counter screen's alerts and automatic confirmation → sign out and in → suspension and reactivation.
+ * counter screen's alerts and automatic confirmation → kitchen stations, the kitchen display and
+ * serving → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -654,6 +655,132 @@ test('the counter chimes for a new order, and the owner lets orders confirm them
   await context.close();
 });
 
+test('the kitchen prepares an order at its stations and the waiter serves it', async ({
+  browser,
+}) => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  const waiterNav = waiter.getByRole('navigation', { name: 'Main' });
+  // A waiter serves food but does not run the kitchen or set up its stations.
+  await waiter.goto('/');
+  await expect(waiterNav.getByRole('link', { name: 'Kitchen', exact: true })).toBeVisible();
+  await expect(waiterNav.getByRole('link', { name: 'Kitchen stations' })).toHaveCount(0);
+
+  // The owner adds two stations: the first takes every dish without a route, and the
+  // wings go to the fryer.
+  await nav.getByRole('link', { name: 'Kitchen stations' }).click();
+  await expect(owner.getByText(/No stations yet/)).toBeVisible();
+  await owner.getByLabel('First station').fill('Tandoor');
+  await owner.getByRole('button', { name: 'Add station' }).click();
+  await expect(
+    owner.getByText('Tandoor is added and takes every dish without a route.'),
+  ).toBeVisible();
+  await owner.getByLabel('New station').fill('Tandoor');
+  await owner.getByRole('button', { name: 'Add station' }).click();
+  await expect(owner.getByText('Another station of this outlet has this name')).toBeVisible();
+  await owner.getByLabel('New station').fill('Fryer');
+  await owner.getByRole('button', { name: 'Add station' }).click();
+  await expect(owner.getByText('Fryer is added. Route dishes to it below.')).toBeVisible();
+  await expect(owner.getByRole('listitem', { name: 'Station Tandoor' })).toContainText('Default');
+  const wingsRoute = owner.getByLabel('Chicken Wings', { exact: true });
+  await expect(wingsRoute).toHaveValue('');
+  await wingsRoute.selectOption({ label: 'Fryer' });
+  await expect(owner.getByText('1 dish changed')).toBeVisible();
+  await owner.getByRole('button', { name: 'Save routes' }).click();
+  await expect(owner.getByText(/Routes are saved for 1 dish/)).toBeVisible();
+  await expect(owner.getByRole('listitem', { name: 'Station Fryer' })).toContainText(
+    '1 dish routed here',
+  );
+
+  // A guest orders a tikka and the wings; the owner confirms at the counter.
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone = await context.newPage();
+  await phone.goto(qrPath);
+  await phone.getByRole('button', { name: 'Join table' }).click();
+  await expect(phone.getByRole('heading', { name: 'You are at table T1' })).toBeVisible();
+  const starters = phone.getByRole('region', { name: 'Starters' });
+  await starters.getByRole('button', { name: /Paneer Tikka/ }).click();
+  const tikka = phone.getByRole('dialog', { name: /Paneer Tikka/ });
+  await tikka.getByRole('radio', { name: /Half/ }).check();
+  await tikka.getByRole('button', { name: /Add to order/ }).click();
+  await expect(tikka).toHaveCount(0);
+  await starters.getByRole('button', { name: /Chicken Wings/ }).click();
+  await phone
+    .getByRole('dialog', { name: /Chicken Wings/ })
+    .getByRole('button', { name: /Add to order/ })
+    .click();
+  await phone.getByRole('button', { name: /View order · 2 items/ }).click();
+  await phone
+    .getByRole('dialog', { name: 'Your order' })
+    .getByRole('button', { name: /Place order/ })
+    .click();
+  await expect(
+    phone.getByText('Order #4 is sent. The staff will confirm it shortly.'),
+  ).toBeVisible();
+  const phoneOrder = phone
+    .getByRole('region', { name: 'Orders at this table' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Order #4' });
+
+  await nav.getByRole('link', { name: 'Counter' }).click();
+  await owner
+    .getByRole('listitem', { name: 'Order #4' })
+    .getByRole('button', { name: 'Confirm order #4' })
+    .click();
+  await expect(owner.getByText('Order #4 for table T1 is confirmed.')).toBeVisible();
+  await expect(phoneOrder).toContainText('Confirmed by the staff');
+
+  // The kitchen display: each station sees only its own dishes. Orders confirmed before
+  // the stations existed wait under "No station".
+  await nav.getByRole('link', { name: 'Kitchen', exact: true }).click();
+  await expect(owner).toHaveURL(/\/kitchen\?outlet=/);
+  await expect(owner.getByText('Live', { exact: true })).toBeVisible();
+  const ticket = owner.getByRole('listitem', { name: 'Order #4' });
+  await expect(ticket).toContainText('1 × Paneer Tikka (Half)');
+  await expect(ticket).toContainText('1 × Chicken Wings');
+  await owner.getByRole('button', { name: 'Tandoor' }).click();
+  await expect(owner).toHaveURL(/station=/);
+  await expect(ticket).toContainText('Paneer Tikka');
+  await expect(ticket).not.toContainText('Chicken Wings');
+  await owner.getByRole('button', { name: 'Fryer' }).click();
+  await expect(ticket).toContainText('Chicken Wings');
+  await expect(ticket).not.toContainText('Paneer Tikka');
+  await owner.getByRole('button', { name: 'No station' }).click();
+  await expect(owner.getByRole('listitem', { name: 'Order #1' })).toBeVisible();
+  await expect(ticket).toHaveCount(0);
+  await owner.getByRole('button', { name: 'All stations' }).click();
+
+  // One step at a time; the guest's phone follows along live.
+  await ticket.getByRole('button', { name: 'Start all' }).click();
+  await expect(ticket.getByText('Preparing')).toHaveCount(2);
+  await expect(phoneOrder).toContainText('Being prepared');
+  await ticket.getByRole('button', { name: 'All ready' }).click();
+  await expect(phoneOrder).toContainText('Ready to serve');
+  // A tap by mistake is undone with one step back.
+  await ticket.getByRole('button', { name: 'Undo: 1 × Chicken Wings' }).click();
+  await expect(phoneOrder).toContainText('Partly ready');
+  await ticket.getByRole('button', { name: 'Ready: 1 × Chicken Wings' }).click();
+  await expect(phoneOrder).toContainText('Ready to serve');
+
+  // The waiter's kitchen screen offers only serving, and the ticket leaves once served.
+  await waiterNav.getByRole('link', { name: 'Kitchen', exact: true }).click();
+  const waiterTicket = waiter.getByRole('listitem', { name: 'Order #4' });
+  await expect(waiterTicket).toContainText('Ready');
+  await expect(waiter.getByRole('button', { name: /^Start/ })).toHaveCount(0);
+  await waiterTicket.getByRole('button', { name: 'Served: 1 × Paneer Tikka (Half)' }).click();
+  await expect(waiterTicket).not.toContainText('Paneer Tikka');
+  await waiterTicket.getByRole('button', { name: 'Served: 1 × Chicken Wings' }).click();
+  await expect(waiterTicket).toHaveCount(0);
+  await expect(phoneOrder).toContainText('Served');
+  // The owner's display drops it live too.
+  await expect(ticket).toHaveCount(0);
+
+  await waiterNav.getByRole('link', { name: 'Orders' }).click();
+  await waiter.getByRole('button', { name: 'Confirmed', exact: true }).click();
+  const served = waiter.getByRole('listitem', { name: 'Order #4' });
+  await expect(served.locator('.order__badges')).toContainText('Served');
+  await context.close();
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -677,6 +804,8 @@ test('the activity log records what happened', async () => {
     'menu.item_availability_set',
     'order.confirmed',
     'branch.settings_updated',
+    'station.created',
+    'station.routes_updated',
     'dining_session.closed',
   ]) {
     await expect(owner.getByRole('cell', { name: action, exact: true }).first()).toBeVisible();

@@ -65,6 +65,8 @@ export const orders = sqliteTable(
   (t) => [
     uniqueIndex('orders_branch_number_unique').on(t.branchId, t.number),
     uniqueIndex('orders_id_tenant_unique').on(t.id, t.tenantId),
+    // Target of kitchen items' key: an item's outlet is its order's outlet (Task 3.3).
+    uniqueIndex('orders_id_branch_tenant_unique').on(t.id, t.branchId, t.tenantId),
     // New orders of an outlet; a table's orders; orders this month (plan limit).
     index('orders_branch_status_idx').on(t.tenantId, t.branchId, t.status, t.placedAt),
     index('orders_dining_idx').on(t.tenantId, t.diningSessionId, t.placedAt),

@@ -2,6 +2,7 @@ import {
   dayStartIst,
   IDEMPOTENCY_KEY_PATTERN,
   IDEMPOTENCY_KEY_TTL_MS,
+  orderProgress,
   priceOrder,
   type CounterDto,
   type GuestOrderDto,
@@ -15,7 +16,7 @@ import {
 import { batchAssertion, isBatchAssertionFailure } from '../../db/assert';
 import { runBatch, type Database } from '../../db/client';
 import { isUniqueViolation } from '../../db/errors';
-import type { OrderItem, OrderItemAddon } from '../../db/schema';
+import type { OrderItemAddon } from '../../db/schema';
 import { TenantDb } from '../../db/tenant';
 import type { TenantContext } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
@@ -32,6 +33,7 @@ import * as subscriptions from '../subscriptions/service';
 import { activeBranch } from '../tables/service';
 import * as branchRepo from '../branches/repo';
 import { settingsOf } from '../branches/settings';
+import * as kitchenRepo from '../kitchen/repo';
 import * as realtime from '../realtime/repo';
 import * as repo from './repo';
 
@@ -48,7 +50,7 @@ export const ORDER_LIST_LIMIT = 100;
 
 type OrderLines = Awaited<ReturnType<typeof repo.linesOf>>;
 
-function toLineDto(line: OrderItem, addons: OrderItemAddon[]): OrderLineDto {
+function toLineDto(line: repo.LineWithKitchen, addons: OrderItemAddon[]): OrderLineDto {
   return {
     id: line.id,
     itemId: line.menuItemId,
@@ -68,6 +70,7 @@ function toLineDto(line: OrderItem, addons: OrderItemAddon[]): OrderLineDto {
     taxMinor: line.taxMinor,
     totalMinor: line.totalMinor,
     note: line.note,
+    kitchenStatus: line.kitchenStatus,
   };
 }
 
@@ -81,30 +84,34 @@ function toOrderDtos(rows: repo.OrderRow[], { lines, addons }: OrderLines): Orde
       toLineDto(l, addonsOf.get(l.id) ?? []),
     ]);
   }
-  return rows.map(({ order: o, tableCode, decidedByName }) => ({
-    id: o.id,
-    number: o.number,
-    status: o.status,
-    branchId: o.branchId,
-    diningSessionId: o.diningSessionId,
-    table: { id: o.tableId, code: tableCode },
-    guest: { guestNumber: o.guestNumber, displayName: o.guestName },
-    lines: linesOf.get(o.id) ?? [],
-    note: o.note,
-    subtotalMinor: o.subtotalMinor,
-    taxMinor: o.taxMinor,
-    totalMinor: o.totalMinor,
-    taxInclusive: o.taxInclusive,
-    placedAt: o.placedAt,
-    decidedAt: o.decidedAt,
-    confirmedAutomatically: o.autoConfirmed,
-    decidedBy:
-      o.decidedByUserId && decidedByName !== null
-        ? { userId: o.decidedByUserId, displayName: decidedByName }
-        : null,
-    rejectReason: o.rejectReason,
-    version: o.version,
-  }));
+  return rows.map(({ order: o, tableCode, decidedByName }) => {
+    const lines = linesOf.get(o.id) ?? [];
+    return {
+      id: o.id,
+      number: o.number,
+      status: o.status,
+      branchId: o.branchId,
+      diningSessionId: o.diningSessionId,
+      table: { id: o.tableId, code: tableCode },
+      guest: { guestNumber: o.guestNumber, displayName: o.guestName },
+      lines,
+      note: o.note,
+      subtotalMinor: o.subtotalMinor,
+      taxMinor: o.taxMinor,
+      totalMinor: o.totalMinor,
+      taxInclusive: o.taxInclusive,
+      placedAt: o.placedAt,
+      decidedAt: o.decidedAt,
+      confirmedAutomatically: o.autoConfirmed,
+      decidedBy:
+        o.decidedByUserId && decidedByName !== null
+          ? { userId: o.decidedByUserId, displayName: decidedByName }
+          : null,
+      rejectReason: o.rejectReason,
+      progress: orderProgress(lines.map((l) => l.kitchenStatus)),
+      version: o.version,
+    };
+  });
 }
 
 async function loadOrders(tdb: TenantDb, rows: repo.OrderRow[]): Promise<OrderDto[]> {
@@ -137,6 +144,7 @@ function forGuest(order: OrderDto, isYours: boolean): GuestOrderDto {
     decidedAt: order.decidedAt,
     confirmedAutomatically: order.confirmedAutomatically,
     rejectReason: order.rejectReason,
+    progress: order.progress,
     version: order.version,
     isYours,
   };
@@ -300,6 +308,8 @@ export async function placeOrder(
       ),
       repo.insertLines(tdb, lineRows),
       ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
+      // Confirmed automatically (Task 3.2): straight to the kitchen; otherwise selects nothing.
+      kitchenRepo.queueOrder(tdb, orderId, now),
       diningRepo.touchSession(tdb, row.dining.id, now),
       realtime.outboxEvent(
         tdb,
@@ -472,6 +482,8 @@ export async function decideOrder(
           ? { status: 'confirmed', userId, now }
           : { status: 'rejected', userId, now, reason: decision.reason },
       ),
+      // A confirmed order goes to the kitchen in the same batch (Task 3.3).
+      ...(decision.status === 'confirmed' ? [kitchenRepo.queueOrder(tdb, id, now)] : []),
       auditEntry(
         tdb.db,
         actor,

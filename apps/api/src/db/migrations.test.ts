@@ -350,6 +350,52 @@ describe('migrations', () => {
     }
   });
 
+  it('create kitchen stations, routes and items, and allow the kitchen event (0016)', async () => {
+    expect(Object.keys(await columns('kitchen_stations')).sort()).toEqual(
+      [
+        'archived_at',
+        'branch_id',
+        'created_at',
+        'id',
+        'is_default',
+        'name',
+        'status',
+        'tenant_id',
+        'updated_at',
+      ].sort(),
+    );
+    expect(Object.keys(await columns('menu_item_stations')).sort()).toEqual(
+      ['branch_id', 'menu_item_id', 'station_id', 'tenant_id', 'updated_at'].sort(),
+    );
+    expect(await columns('kitchen_items')).toMatchObject({
+      order_item_id: { type: 'TEXT', notNull: true, pk: true },
+      station_id: { type: 'TEXT', notNull: false, pk: false },
+      status: { type: 'TEXT', notNull: true, pk: false },
+    });
+    const fks = (
+      await env.DB.prepare(
+        'SELECT DISTINCT "table" FROM pragma_foreign_key_list(\'kitchen_items\') ORDER BY 1',
+      ).all<{ table: string }>()
+    ).results.map((r) => r.table);
+    expect(fks).toEqual(['kitchen_stations', 'order_items', 'orders', 'tenants', 'users']);
+    for (const index of [
+      'orders_id_branch_tenant_unique',
+      'kitchen_stations_branch_name_unique',
+      'kitchen_stations_branch_default_unique',
+      'kitchen_items_branch_status_idx',
+      'outbox_events_due_idx',
+    ]) {
+      const row = await env.DB.prepare('SELECT name FROM sqlite_schema WHERE name = ?')
+        .bind(index)
+        .first();
+      expect(row).not.toBeNull();
+    }
+    const outbox = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'outbox_events'",
+    ).first<{ sql: string }>();
+    expect(outbox?.sql).toContain("'order.kitchen_updated'");
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

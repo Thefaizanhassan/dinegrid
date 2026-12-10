@@ -207,11 +207,16 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0014_outbox.sql` | `outbox_events` | Live-update events (Task 3.1), written in the same batch as the change they announce: outlet, sitting (if any), type (`order.placed`, `dining.closed`, `assignment.changed`, …), what changed (entity type and id), a few words for staff notices (JSON), and delivery state (delivered time, tries, next try, failed time, last error). Delivered rows are deleted after 24 hours and failed ones after 7 days by the minute cron | Yes |
 | `0015_counter.sql` | `branch_settings` | Settings of one outlet (Task 3.2), one row created the first time a manager changes them; no row means the defaults. `order_confirmation`: `staff` (default; staff confirm each phone order) or `auto` (orders are confirmed when placed), when it was changed and by whom | Yes |
 | | `orders`, `order_items`, `order_item_addons` | **Rebuilt, data kept**: `orders` gains `auto_confirmed` (1 when the outlet confirmed the order automatically; then nobody is named as the decider and the decision time equals the placing time, enforced by a CHECK). SQLite cannot change a CHECK in place, and the two tables under `orders` reference it, so the migration copies all three, drops the old ones and renames the copies (`docs/database.md`). Existing orders get `auto_confirmed = 0`. Apply it when no orders are being placed (seconds on a small database) | (as above) |
+| `0016_kitchen.sql` | `orders` | **New index only**: unique `(id, branch_id, tenant_id)`, so a kitchen item's outlet is always its order's outlet | (as above) |
+| | `kitchen_stations` | Kitchen stations of an outlet (Task 3.3): name (unique among the outlet's active stations), whether it is the default (takes dishes with no route; at most one per outlet), active or archived | Yes |
+| | `menu_item_stations` | Which station makes a dish in an outlet (one row per dish and outlet); no row means the default station | Yes |
+| | `kitchen_items` | One row per order line once the order is confirmed: its station, status (`queued`, `preparing`, `ready`, `served`), the time of each step, who made the last one, version. Orders confirmed before this migration have none | Yes |
+| | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `order.kitchen_updated`. Nothing references it, so it is copied, dropped and renamed in one step | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0015_counter.sql` (Task 3.2). Later tasks add new files (`0016_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0016_kitchen.sql` (Task 3.3). Later tasks add new files (`0017_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -444,6 +449,9 @@ Cron trigger: `* * * * *` (every minute) in every environment: delivers live-upd
 | Order confirmation per outlet | Console **Counter** page (stored in `branch_settings`) | `staff` by default | Whether staff confirm each phone order or orders are confirmed automatically. Not an environment setting: each outlet's managers choose it |
 | `ORDER_WAIT_ALERT_MS` | `packages/shared/src/orders.ts` | 5 min | After this an order waiting for confirmation is flagged on the Counter page and a reminder chime sounds |
 | `REMINDER_INTERVAL_MS`, `FRESH_HIGHLIGHT_MS` | `apps/console/src/lib/alerts.ts` | 1 min, 8 s | How often the reminder chime may sound; how long a new order stays highlighted |
+| Kitchen stations and routes per outlet | Console **Kitchen stations** page (stored in `kitchen_stations`, `menu_item_stations`) | none | Which station makes each dish; the first station added is the default. Not an environment setting: each outlet's managers set it up |
+| `STATIONS_PER_BRANCH_MAX`, `STATION_NAME_MAX_LENGTH`, `STATION_ROUTES_MAX` | `packages/shared/src/kitchen.ts` | 20, 40, 100 | Active stations per outlet; name length; dishes routed in one request (the console splits bigger saves) |
+| `KITCHEN_ITEMS_PER_CHANGE_MAX`, `KITCHEN_VIEW_LIMIT` | same | 50, 300 | Items moved by one tap (a ticket); open items the kitchen display reads at once |
 | `PRICES_INCLUDE_TAX` | `apps/api/src/lib/config.ts` | `false` | Whether menu prices already include GST. `false` (assumed until the owner decides, D-125): GST is added on top of each line from the item's GST rate, and guests see "Prices do not include GST". `true`: GST is worked out from inside the price. Changing it needs a deployment; orders already placed keep the way they were priced (`orders.tax_inclusive`) |
 
 ### Console build settings (`apps/console/.env.<mode>`)
@@ -495,6 +503,12 @@ Outlets that confirm phone orders automatically (Task 3.2; outlets without a row
 
 ```bash
 pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT s.branch_id, b.name, s.order_confirmation, s.updated_at FROM branch_settings s JOIN branches b ON b.id = s.branch_id WHERE s.order_confirmation = 'auto'"
+```
+
+Kitchen items not yet served per outlet and state (Task 3.3):
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler d1 execute DB --remote --env production --command "SELECT branch_id, status, COUNT(*) AS n, MIN(queued_at) AS oldest FROM kitchen_items WHERE status <> 'served' GROUP BY branch_id, status"
 ```
 
 Plans and prices (paise):

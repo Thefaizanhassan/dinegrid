@@ -889,3 +889,114 @@ form > fieldset[disabled] {
 .counter__setting {
   max-width: 34rem;
 }
+
+/* Kitchen stations and the kitchen display (Task 3.3). */
+.stations {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+.stations .card {
+  margin: 0;
+}
+.station__head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+.badge--default {
+  background: var(--ok-bg);
+  color: var(--accent);
+}
+.routing {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.routing legend {
+  font-weight: 600;
+  padding: 0 0.35rem;
+}
+.routing__dishes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 0 1rem;
+}
+.routing__dishes li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.routing__dishes .field {
+  flex: 1;
+}
+.tickets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+}
+.tickets .card {
+  margin: 0;
+}
+.ticket__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.ticket__head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.ticket__items {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+.ticket__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.ticket__item--ready {
+  background: var(--ok-bg);
+}
+.ticket__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.badge--kitchen-queued,
+.badge--progress-queued {
+  background: var(--warn-bg);
+}
+.badge--kitchen-preparing,
+.badge--progress-preparing {
+  background: var(--info-bg);
+}
+.badge--kitchen-ready,
+.badge--progress-ready,
+.badge--progress-partially_ready {
+  background: var(--ok-bg);
+  color: var(--accent);
+  font-weight: 600;
+}
+.badge--kitchen-served,
+.badge--progress-served {
+  background: var(--line);
+}

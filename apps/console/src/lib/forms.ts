@@ -56,3 +56,8 @@ export function useSubmit() {
 
   return { busy, errors, message, setMessage, submit };
 }
+
+/** The server's field errors in an API error, `{ path: message }`; empty for any other error. */
+export function fieldErrors(error: unknown): FieldErrors {
+  return error instanceof ApiError ? toFieldErrors(error.fields) : {};
+}
