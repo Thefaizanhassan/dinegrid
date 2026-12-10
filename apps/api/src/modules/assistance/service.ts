@@ -80,8 +80,8 @@ function toGuestDto(q: AssistanceRequest, guestId: string): GuestAssistanceDto {
 /**
  * The events of one change to a request: `assistance.*` for the table's waiter (or the whole
  * outlet when it has none; `audience` is read when the batch runs) and the guests at the
- * table; and, when a bill request opens or closes, `table.updated` for every staff screen of
- * the outlet (the floor view shows "bill requested").
+ * table; and, when a request opens or closes, `table.updated` for every staff screen of the
+ * outlet (the floor view shows calls and bill requests, Task 3.5).
  */
 function events(
   tdb: TenantDb,
@@ -109,7 +109,8 @@ function events(
       now,
     ),
   ];
-  if (q.kind === 'bill' && status !== 'acknowledged') {
+  // The floor view (Task 3.5) shows open calls and bill requests on every staff screen.
+  if (status !== 'acknowledged') {
     list.push(
       realtime.outboxEvent(
         tdb,

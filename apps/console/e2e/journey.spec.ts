@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
  * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
  * counter screen's alerts and automatic confirmation → kitchen stations, the kitchen display and
- * serving → a guest calls a waiter and asks for the bill → sign out and in → suspension and reactivation.
+ * serving → a guest calls a waiter and asks for the bill → the live floor view → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -854,6 +854,89 @@ test('a guest calls a waiter and asks for the bill; only the table’s waiter an
   await help.getByRole('button', { name: 'Cancel the call' }).click();
   await expect(again).toHaveCount(0);
   await context.close();
+});
+
+test('the floor shows every table’s status live, worked out by the server', async ({ browser }) => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  // The floor in its own tab, next to the owner's other screens.
+  const floor = await owner.context().newPage();
+  await floor.goto('/tables');
+  await floor.getByRole('button', { name: 'QR code of table T2' }).click();
+  const href = await floor.getByRole('link', { name: /\/t\// }).getAttribute('href');
+  const t2Path = new URL(href ?? '').pathname;
+  await floor
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Floor' })
+    .click();
+  await expect(floor).toHaveURL(/\/floor\?outlet=/);
+  await expect(floor.getByText('Live', { exact: true })).toBeVisible();
+  await expect(floor.getByRole('heading', { name: 'Ground floor' })).toBeVisible();
+  const t2 = floor.getByRole('listitem', { name: /^Table T2:/ });
+  await expect(t2).toHaveAccessibleName('Table T2: Free');
+  await expect(t2).toContainText('No waiter');
+  // T1 still has guests and orders from earlier in the day.
+  await expect(floor.getByRole('listitem', { name: /^Table T1:/ })).not.toHaveAccessibleName(
+    'Table T1: Free',
+  );
+
+  // A guest sits down at T2: seated.
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone = await context.newPage();
+  await phone.goto(t2Path);
+  await phone.getByRole('button', { name: 'Join table' }).click();
+  await expect(phone.getByRole('heading', { name: 'You are at table T2' })).toBeVisible();
+  await expect(t2).toHaveAccessibleName('Table T2: Seated');
+  await expect(t2).toContainText('1 guest');
+
+  // They order: ordered, waiting for the staff, then in the kitchen once confirmed.
+  const starters = phone.getByRole('region', { name: 'Starters' });
+  await starters.getByRole('button', { name: /Paneer Tikka/ }).click();
+  const tikka = phone.getByRole('dialog', { name: /Paneer Tikka/ });
+  await tikka.getByRole('radio', { name: /Half/ }).check();
+  await tikka.getByRole('button', { name: /Add to order/ }).click();
+  await phone.getByRole('button', { name: /View order · 1 item/ }).click();
+  await phone
+    .getByRole('dialog', { name: 'Your order' })
+    .getByRole('button', { name: /Place order/ })
+    .click();
+  await expect(phone.getByText(/is sent\. The staff will confirm it shortly\./)).toBeVisible();
+  await expect(t2).toHaveAccessibleName('Table T2: Ordered');
+  await expect(t2).toContainText('1 waiting');
+  await nav.getByRole('link', { name: 'Counter' }).click();
+  await owner.getByRole('button', { name: /^Confirm order #/ }).click();
+  await expect(owner.getByText(/for table T2 is confirmed\./)).toBeVisible();
+  await expect(t2).toContainText('1 in the kitchen');
+
+  // The kitchen prepares it and it is served: served.
+  await nav.getByRole('link', { name: 'Kitchen', exact: true }).click();
+  const ticket = owner
+    .getByRole('listitem', { name: /^Order #\d+$/ })
+    .filter({ hasText: 'Table T2' });
+  const dish = '1 × Paneer Tikka (Half)';
+  await ticket.getByRole('button', { name: `Start: ${dish}` }).click();
+  await ticket.getByRole('button', { name: `Ready: ${dish}` }).click();
+  await expect(t2).toContainText('1 ready');
+  await ticket.getByRole('button', { name: `Served: ${dish}` }).click();
+  await expect(t2).toHaveAccessibleName('Table T2: Served');
+
+  // The guest asks for the bill: it shows on every floor screen.
+  await phone
+    .getByRole('region', { name: 'Need anything?' })
+    .getByRole('button', { name: 'Ask for the bill' })
+    .click();
+  await expect(t2).toHaveAccessibleName('Table T2: Bill requested');
+
+  // Staff close the table: closed while it is cleared, then free again.
+  await nav.getByRole('link', { name: 'Open tables' }).click();
+  const row = owner.getByRole('row').filter({ hasText: 'T2' });
+  await row.getByRole('button', { name: 'Close table T2' }).click();
+  await row.getByRole('button', { name: 'Close T2' }).click();
+  await expect(owner.getByText('Table T2 is closed and free for the next guests.')).toBeVisible();
+  await expect(t2).toHaveAccessibleName('Table T2: Closed');
+  await expect(t2).toContainText('Free again in 5 min');
+  await expect(floor.getByRole('list', { name: 'Tables by status' })).toContainText('1 Closed');
+  await context.close();
+  await floor.close();
 });
 
 test('the activity log records what happened', async () => {

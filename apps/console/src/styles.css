@@ -1076,3 +1076,79 @@ form > fieldset[disabled] {
     flex: 1;
   }
 }
+
+/* The floor view (Task 3.5) */
+.floor-legend {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.floor-legend__item {
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+}
+.floor h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+.floor__tables {
+  list-style: none;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+.floor-tile {
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left-width: 6px;
+  background: var(--card);
+}
+.floor-tile p {
+  margin: 0.25rem 0 0;
+}
+.floor-tile__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.floor-tile__code {
+  font-size: 1.25rem;
+}
+.floor-tile__status {
+  font-weight: 600;
+}
+.floor-tile--free {
+  border-left-color: #9aa5b1;
+}
+.floor-tile--seated {
+  border-left-color: #2b6cb0;
+}
+.floor-tile--ordered {
+  border-left-color: #c77700;
+  background: var(--warn-bg);
+}
+.floor-tile--served {
+  border-left-color: #1b7f3b;
+  background: var(--ok-bg);
+}
+.floor-tile--bill_requested {
+  border-left-color: #8e24aa;
+  background: #f6eafa;
+}
+.floor-tile--closed {
+  border-left-color: #5f6b7a;
+  background: #eef0f3;
+}
+.floor-legend__item.floor-tile--free,
+.floor-legend__item.floor-tile--seated {
+  background: var(--card);
+}

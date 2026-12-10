@@ -23,7 +23,7 @@ export const REALTIME_EVENT_TYPES = [
   'assistance.requested',
   /** A request was answered, done or taken back (same audience). */
   'assistance.updated',
-  /** Something every floor screen shows changed at a table, e.g. the bill was asked for. */
+  /** Something every floor screen shows changed at a table: a call or bill request opened or closed. */
   'table.updated',
 ] as const;
 export type RealtimeEventType = (typeof REALTIME_EVENT_TYPES)[number];

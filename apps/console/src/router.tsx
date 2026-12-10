@@ -19,6 +19,7 @@ import { CounterPage } from './pages/Counter';
 import { KitchenPage } from './pages/Kitchen';
 import { StationsPage } from './pages/Stations';
 import { OrdersPage } from './pages/Orders';
+import { FloorPage } from './pages/Floor';
 import { OpenTablesPage } from './pages/OpenTables';
 import { PrintQrPage } from './pages/PrintQr';
 import { RegisterPage } from './pages/Register';
@@ -66,6 +67,7 @@ export const router = createBrowserRouter([
               { path: '/orders', element: <OrdersPage /> },
               { path: '/kitchen', element: <KitchenPage /> },
               { path: '/stations', element: <StationsPage /> },
+              { path: '/floor', element: <FloorPage /> },
               { path: '/open-tables', element: <OpenTablesPage /> },
               { path: '/menu', element: <MenuPage /> },
               { path: '/menu/items/new', element: <MenuItemPage /> },

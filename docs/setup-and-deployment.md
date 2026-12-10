@@ -218,7 +218,7 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0017_assistance.sql` (Task 3.4). Later tasks add new files (`0018_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0017_assistance.sql` (Task 3.4; Task 3.5 added none: table statuses are worked out, not stored). Later tasks add new files (`0018_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -455,6 +455,7 @@ Cron trigger: `* * * * *` (every minute) in every environment: delivers live-upd
 | `STATIONS_PER_BRANCH_MAX`, `STATION_NAME_MAX_LENGTH`, `STATION_ROUTES_MAX` | `packages/shared/src/kitchen.ts` | 20, 40, 100 | Active stations per outlet; name length; dishes routed in one request (the console splits bigger saves) |
 | `KITCHEN_ITEMS_PER_CHANGE_MAX`, `KITCHEN_VIEW_LIMIT` | same | 50, 300 | Items moved by one tap (a ticket); open items the kitchen display reads at once |
 | `ASSISTANCE_GUEST_RULE`, `ASSISTANCE_IP_RULE` | `apps/api/src/modules/assistance/service.ts` | 30 per guest place, 600 per IP per hour | Calls for a waiter and bill requests (asking again for an open request also counts) |
+| `TABLE_CLOSED_HOLD_MS` | `packages/shared/src/floor.ts` | 5 min | How long a table shows "Closed" on the floor after its sitting closes, before it shows "Free" |
 | `PRICES_INCLUDE_TAX` | `apps/api/src/lib/config.ts` | `false` | Whether menu prices already include GST. `false` (assumed until the owner decides, D-125): GST is added on top of each line from the item's GST rate, and guests see "Prices do not include GST". `true`: GST is worked out from inside the price. Changing it needs a deployment; orders already placed keep the way they were priced (`orders.tax_inclusive`) |
 
 ### Console build settings (`apps/console/.env.<mode>`)

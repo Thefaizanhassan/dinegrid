@@ -6,6 +6,7 @@ export * from './auth';
 export * from './branches';
 export * from './customers';
 export * from './dining';
+export * from './floor';
 export * from './kitchen';
 export * from './menu';
 export * from './money';

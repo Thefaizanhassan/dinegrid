@@ -4,7 +4,7 @@ DineGrid is a multi-restaurant (multi-tenant) software service for restaurants i
 
 It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database, R2 for images and Durable Objects for live updates. Later phases add Queues (background work) and KV.
 
-**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is under way: live updates, counter verification, the kitchen display and the waiter screen with guests' calls are done (Tasks 3.1–3.4); table status comes next. See the [implementation checklist](docs/checklist.md) for exactly what works.
+**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. Phase 4 (billing and payments) is next. See the [implementation checklist](docs/checklist.md) for exactly what works.
 
 ---
 
@@ -34,6 +34,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - **Counter verification (Phase 3):** the **Counter** page shows the orders waiting for confirmation, oldest first, with today's numbers (orders, confirmed by staff, confirmed automatically, turned down) and open tables. A new order chimes and is highlighted, the browser tab shows how many wait, and an order left waiting for 5 minutes is flagged with a reminder chime. Sound is switched on with one click (browsers require it) and remembered. Each outlet's managers choose whether staff confirm every phone order (the default) or orders are confirmed automatically when placed; the server applies the choice, so guests then see their order confirmed at once and nothing waits at the counter
 - **Kitchen display (Phase 3):** each outlet sets up its kitchen stations (Tandoor, Bar, Desserts, …) on the **Kitchen stations** page and chooses which station makes each dish (one dish at a time or a whole category); the first station takes every dish without a route. When an order is confirmed, its dishes appear on the **Kitchen** page at their stations, oldest first, live. The kitchen taps Start and Ready (per dish or per order), front-of-house staff tap Served, and a mistaken tap is undone one step back. Dishes never skip a step, and two people tapping the same button at once change it only once. The Orders page shows how far each order has got, and the guest's phone says "Being prepared", "Partly ready", "Ready to serve" and "Served" as it happens
 - **Calling a waiter and the waiter's phone (Phase 3):** a guest at the table taps **Call a waiter** or **Ask for the bill**; tapping again, or another phone at the table asking, does not make a second request, and the guest sees "Waiter called", "A waiter is on the way" or "Bill requested" and can cancel. The call reaches only that table's waiter, instantly, or everyone who answers calls when the table has no waiter, and it moves with the table when the waiter hands it over. The waiter's **My tables** page works on a phone: calls first ("On my way", "Done"), then each of their tables with its guests, its orders and how far the kitchen has got, a **Served** button for dishes waiting at the pass, and handover to a colleague; a new call shows a notice and vibrates the phone where the browser allows
+- **Floor view (Phase 3):** the **Floor** page shows every table of an outlet, floor by floor, as **Free**, **Seated**, **Ordered**, **Served**, **Bill requested** or **Closed**, with the number of guests and how long they have been there, orders still waiting or in the kitchen, a "Waiter called" mark and the table's waiter, plus a count of tables in each state. The server works the status out from the table's guests, orders, kitchen and requests every time (it is never typed in or stored, so it is always right), and the page changes by itself as things happen. A table shows Closed for 5 minutes after staff close it, while it is cleared, then Free
 - Waiter table assignments: one waiter per table, many tables per waiter; managers assign, waiters hand their tables to a colleague (one or all at shift end) from "My tables", with full history
 
 **Menu (Phase 2)**
@@ -57,7 +58,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 |---|---|---|
 | 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
 | 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
-| 3 | Live updates, counter verification, kitchen display, waiter app, table status | In progress (3.1 live updates, 3.2 counter, 3.3 kitchen display, 3.4 waiter screen and calls done) |
+| 3 | Live updates, counter verification, kitchen display, waiter app, table status | Done |
 | 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Planned |
 | 5 | Inventory, recipes, suppliers, purchase orders | Planned |
 | 6 | Customers, loyalty, coupons, reviews | Planned |
@@ -159,7 +160,7 @@ pnpm dev:guest
 ## Testing
 
 - **Unit and integration tests** run inside the real Workers runtime (`workerd`) with a fresh D1 database per test file, via `@cloudflare/vitest-plugin`. They cover permissions, tenant isolation, concurrency (duplicate and simultaneous requests), database constraints and audit entries.
-- **Browser tests** (Playwright) run a restaurant's first day end to end: register, approval, outlet, invitation, a waiter joining, branding upload, menu, guests joining a table and ordering, the waiter confirming live, closing the table, suspension.
+- **Browser tests** (Playwright) run a restaurant's first day end to end: register, approval, outlet, invitation, a waiter joining, branding upload, menu, guests joining a table and ordering, the waiter confirming live, closing the table, the counter's alerts, the kitchen display, calling a waiter and asking for the bill, the live floor view, suspension.
 - **CI** (GitHub Actions) runs both on every pull request and on `main`.
 
 ## Documentation

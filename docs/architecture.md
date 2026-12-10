@@ -561,6 +561,8 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 
 **As built in Task 3.4** (D-162 – D-169): migration 0017 adds `assistance_requests` (one open request per kind and sitting, by a partial unique index) and rebuilds `outbox_events` for `assistance.requested`, `assistance.updated` and `table.updated`. Who sees a request is decided when it is read, from the table's active assignment (the waiter, or everyone with `assistance.handle` when the table has none), so it follows handovers. Live events carry the waiter as `audience`, and the outlet hub sends them only to that member's connections. The console's My tables page is the phone-first waiter screen (`GET /tenant/branches/:id/waiter`). Code: `apps/api/src/modules/assistance/`, `packages/shared/src/assistance.ts`, console `pages/MyTables.tsx`, guest `HelpPanel.tsx`.
 
+**As built in Task 3.5** (D-170 – D-174): no migration. `floorTableStatus` in `packages/shared/src/floor.ts` derives free / seated / ordered / served / bill requested / closed from the open sitting, its orders' stages (from kitchen items) and open requests, or from when the last sitting closed (closed for 5 minutes, then free). `GET /tenant/branches/:id/floor` reads each fact once for the whole outlet and returns tiles by floor with counts and the next time-based change; the console Floor page is live on dining, order, assignment and `table.updated` events. Code: `apps/api/src/modules/floor/`, console `pages/Floor.tsx`. Phase 3 is complete.
+
 ### Later phases (summary)
 
 - **Phase 2**: tables/floors/QR + waiter table assignments → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.

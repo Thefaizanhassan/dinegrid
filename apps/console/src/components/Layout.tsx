@@ -17,6 +17,7 @@ export function Layout() {
         ['/orders', 'Orders', open && can('branch.view')],
         ['/kitchen', 'Kitchen', open && (can('kitchen.update') || can('order.serve'))],
         ['/stations', 'Kitchen stations', open && can('branch.settings.manage')],
+        ['/floor', 'Floor', open && can('branch.view')],
         ['/open-tables', 'Open tables', open && can('branch.view')],
         ['/assignments', 'Waiter assignments', open && can('table.assign')],
         ['/my-tables', 'My tables', open && can('table.handover.own')],

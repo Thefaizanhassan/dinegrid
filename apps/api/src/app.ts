@@ -20,6 +20,7 @@ import { mediaRoutes } from './modules/media/routes';
 import { menuRoutes } from './modules/menu/routes';
 import { guestOrderRoutes, orderRoutes } from './modules/orders/routes';
 import { assistanceRoutes, guestAssistanceRoutes } from './modules/assistance/routes';
+import { floorRoutes } from './modules/floor/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
 import { planRoutes } from './modules/plans/routes';
 import { profileRoutes } from './modules/profile/routes';
@@ -76,6 +77,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant', orderRoutes);
   app.route('/api/v1/tenant', kitchenRoutes);
   app.route('/api/v1/tenant', assistanceRoutes);
+  app.route('/api/v1/tenant', floorRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);

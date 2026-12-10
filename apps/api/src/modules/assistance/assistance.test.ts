@@ -102,7 +102,8 @@ describe('guests ask for help', () => {
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.branchId === branchId)).toBe(true);
 
-    // Events: the request for the waiter (none here: the outlet), and the bill for the floor.
+    // Events: the request for the waiter (none here: the outlet), and each new request for the
+    // floor view of every staff screen.
     const events = await db
       .select()
       .from(outboxEvents)
@@ -112,7 +113,7 @@ describe('guests ask for help', () => {
     expect(call).toMatchObject({ type: 'assistance.requested', entityType: 'assistance_request' });
     expect(call?.data).toMatchObject({ tableCode: 'T1', kind: 'call_waiter', audience: null });
     expect(call?.diningSessionId).not.toBeNull();
-    expect(events.filter((e) => e.type === 'table.updated')).toHaveLength(1);
+    expect(events.filter((e) => e.type === 'table.updated')).toHaveLength(2);
   });
 
   it('needs a guest at an open table and a known kind', async () => {
