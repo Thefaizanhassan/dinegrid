@@ -15,6 +15,7 @@ import {
   PhoneMock,
   TicketCard,
 } from '../components/home/Scenes';
+import { Pricing } from '../components/home/Pricing';
 import { changedTable, scrollProgress, sceneStatuses } from '../lib/home';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
@@ -23,7 +24,8 @@ import '../home.css';
 /**
  * The public homepage at `/`: what DineGrid is, for restaurant owners deciding whether to use
  * it. It needs no sign-in; staff reach the console through "Sign in" (or "Open console" when
- * they are already signed in). Everything it describes is a feature DineGrid has today.
+ * they are already signed in). Everything it describes is a feature DineGrid has today; the
+ * price list shows the plans offered for sign-up, straight from the API.
  */
 
 const STEP_MS = 1400;
@@ -194,6 +196,7 @@ export function HomePage() {
           <a href="#kitchen">Kitchen</a>
           <a href="#floor">Floor</a>
           <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
         </nav>
         <div className="mk-head__cta">
           {me ? (
@@ -517,6 +520,9 @@ export function HomePage() {
           ))}
         </section>
 
+        {/* ───────────── Pricing ───────────── */}
+        <Pricing />
+
         {/* ───────────── Start ───────────── */}
         <section className="mk-start" id="start">
           <div className="mk-start__inner" data-reveal>
@@ -563,6 +569,7 @@ export function HomePage() {
         <nav aria-label="Footer">
           <a href="#flow">How it works</a>
           <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
           <Link to="/register">Register</Link>
           <Link to="/login">Sign in</Link>
         </nav>

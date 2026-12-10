@@ -4,7 +4,7 @@ DineGrid is a multi-restaurant (multi-tenant) software service for restaurants i
 
 It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database, R2 for images and Durable Objects for live updates. Later phases add Queues (background work) and KV.
 
-**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. The address `/` is now a public home page for restaurant owners, and the console's dashboard is at `/dashboard`. Phase 4 (billing and payments) is next. See the [implementation checklist](docs/checklist.md) for exactly what works.
+**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. The address `/` is now a public home page for restaurant owners, with a price list, and the console's dashboard is at `/dashboard`. Phase 4 (billing and payments) has started: Task 4.0 (price list and plan choice at sign-up) is done; the next tasks wait on a few billing and payment decisions. See the [implementation checklist](docs/checklist.md) for exactly what works.
 
 ---
 
@@ -12,12 +12,13 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 
 **Public home page** (`/`, no sign-in)
 - A product page for restaurant owners: what DineGrid does and how a service flows through it, shown with drawn product screens in 3D (a restaurant floor whose tables change status, the guest's phone menu, kitchen tickets by station, the console's Floor page), the features, and the three steps to start
+- A **Pricing** section with every plan open for sign-up (Starter, Professional, Enterprise): monthly, quarterly and yearly prices with the saving, limits and features, straight from the live price list the Super Admin manages. **Start free trial** opens registration with that plan already chosen
 - **Register your restaurant** and **Sign in** buttons; a signed-in visitor gets **Open console**. The console itself starts at `/dashboard`
 - Built with HTML and CSS only (no images or 3D library), self-hosted open-licence fonts, works on phones and respects "reduce motion"
 
 **For restaurant owners and staff** (web console)
 - A calm, consistent interface: navigation grouped by Service, Menu, Restaurant and Account with icons, shortcuts on the dashboard, clear empty and loading states, and a full phone layout with a slide-out menu, so managers and waiters can work from a phone
-- Register a restaurant with a free 14-day trial on one of three plans: Starter, Professional, Enterprise
+- Register a restaurant with a free 14-day trial on one of three plans: Starter, Professional, Enterprise. The plan can be chosen on the price list or on the form, is kept if the page reloads, and becomes the account's subscription
 - Outlets (branches) with address, GST state and GSTIN validation
 - Staff invitations by link, eight roles (owner, restaurant manager, branch manager, counter, waiter, kitchen manager, kitchen staff, accountant), access limited to chosen outlets
 - Restaurant profile and branding: logo, banner, colours, font, theme, promotion message
@@ -65,7 +66,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
 | 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
 | 3 | Live updates, counter verification, kitchen display, waiter app, table status | Done |
-| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Planned |
+| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | In progress (4.0 done) |
 | 5 | Inventory, recipes, suppliers, purchase orders | Planned |
 | 6 | Customers, loyalty, coupons, reviews | Planned |
 | 7 | Takeaway, delivery, reservations, analytics | Planned |

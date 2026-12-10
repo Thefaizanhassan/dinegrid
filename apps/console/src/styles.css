@@ -741,6 +741,66 @@ form > fieldset[disabled] {
   top: 0.85rem;
   right: 0.85rem;
 }
+.plans__period,
+.plans__wide,
+.plans__error,
+.plans > .loading,
+.plans > .alert {
+  grid-column: 1 / -1;
+}
+.plans__period {
+  justify-self: start;
+  margin-bottom: 0.15rem;
+}
+.plans__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.plans__error .alert {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.plan-option__save {
+  align-self: flex-start;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-weight: 600;
+}
+.plan-summary {
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
+  font-size: 0.9rem;
+}
+.plan-summary p {
+  margin: 0 0 0.5rem;
+}
+.plan-summary__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-summary__list li::before {
+  content: '✓';
+  margin-right: 0.45rem;
+  color: var(--ok);
+  font-weight: 700;
+}
+.plan-confirm {
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-left: 3px solid var(--brand);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--card);
+  font-size: 0.9rem;
+}
 .choice-list {
   list-style: none;
   padding: 0;

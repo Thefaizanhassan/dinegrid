@@ -74,7 +74,21 @@ Task breakdown in `architecture.md` §12 (D-135).
 
 - [x] A visual pass over every page, strictly without behaviour change (D-179 to D-182): one design system for the console (tokens, type scale, buttons, inputs, selects, alerts, badges, tables, cards, empty and loading states, focus rings, motion that respects reduced motion); grouped sidebar navigation with icons, the restaurant and the person's role, and a drawer with a top bar on phones; "Go to" shortcuts on the dashboard; readable tables and touch-sized controls on phones; the guest app refined in the restaurant's own colours. Every page reviewed at desktop and phone width. No migration, no API change, no new package
 
-## Phases 4–8
+## Phase 4 — Billing and payments (in progress)
+
+Task breakdown in `architecture.md` §12 (D-185).
+
+- [x] 4.0 Price list and plan choice (owner request): the public home page has a **Pricing** section with every plan offered for sign-up, read from `GET /plans` (prices for monthly, quarterly and yearly billing with the saving, limits, features, features not built yet marked "later"), each linking to the sign-up form with the plan and period chosen (D-183). Registration plan selection fixed and hardened: the choice comes from and stays in the address, only offered plans can be chosen, a refused plan is shown at the picker, loading and failure states, and the plan is named before the trial starts (D-184). The new account's subscription is the chosen plan, identical to the price list (tested). Plan wording shared by the price list, sign-up, the Subscription page and the Super Admin's Plans page (`lib/plans.ts`). No migration, no API change
+- [ ] 4.1 Staff order entry (POS) — needs D-017
+- [ ] 4.2 Bill engine (GST, discounts, service charge, rounding)
+- [ ] 4.3 Invoices with GST numbering
+- [ ] 4.4 Payments: cash, card and UPI recorded by staff
+- [ ] 4.5 Online payments through a gateway — needs D-016 and gateway test keys
+- [ ] 4.6 Split and partial payments
+- [ ] 4.7 Refunds and credit notes
+- [ ] 4.8 Receipts
+
+## Phases 5–8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
 
@@ -225,7 +239,7 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | Route / component | What it does | Who |
 |---|---|---|
 | `/login` (`pages/Login.tsx`) | Sign in; returns to the page asked for (`?next=`, same-site only) | Public |
-| `/register` (`pages/Register.tsx`) | Plan choice from `/plans`, live address check, Turnstile widget (when a site key is set), field errors from the shared schema and the server | Public |
+| `/register` (`pages/Register.tsx`) | Plan choice from `/plans` (`?plan=` / `?period=` from the price list, kept in the address; prices per period, the chosen plan's limits and features, a refused plan shown at the picker), live address check, Turnstile widget (when a site key is set), field errors from the shared schema and the server | Public |
 | `/accept-invite#token=…` (`pages/AcceptInvite.tsx`) | Shows the invitation; new account (name + password) or sign in as the invited email; wrong-account warning | Public |
 | `/choose-restaurant` | Switch between restaurants (server checks the membership) | Signed in |
 | `/` (`pages/Dashboard.tsx`) | Role, pending/suspended/expired notices, plan and usage, next steps | Member |
@@ -340,6 +354,8 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `useLoad`, `useSubmit` (shared zod schema first, server field errors mapped back) | `apps/console/src/lib/hooks.ts`, `forms.ts` | 1.12 |
 | `inputToMinor` / `minorToInput` (₹ text ↔ integer paise, no floating point), IST date helpers | `apps/console/src/lib/format.ts` | 1.12 |
 | `safeNext`, `homeFor` | `apps/console/src/lib/navigation.ts` | 1.12 |
+| Plan wording: `FEATURE_LABELS`, `planPrice`, `monthlyEquivalent`, `savingPercent`, `limitLines`, `featureLines`, `chosenPlan`, `registerHref`; `formatInrShort`; price list `components/home/Pricing.tsx` | `apps/console/src/lib/plans.ts`, `lib/format.ts` | 4.0 |
+| `RELEASED_PLAN_FEATURES` (plan features DineGrid delivers today) | `packages/shared/src/subscriptions.ts` | 4.0 |
 | `qrMatrix` (QR modules, error correction M, byte mode) and `qrPath` (SVG path with a 4-module quiet zone) | `apps/console/src/lib/qr.ts` | 2.3 |
 | `useOutlet()` — active outlets, `?outlet=` in the URL, picker only when there is more than one | `apps/console/src/components/OutletPicker.tsx` | 2.3 |
 | E2E stack: fresh local D1 + migrations + Super Admin + `wrangler dev` serving the built console | `apps/console/e2e/server.mjs` | 1.12 |
@@ -528,7 +544,10 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/console/e2e/journey.spec.ts` | +1, updated (a visitor opens `/`, follows the Floor anchor, signs in from the header, comes back from the login page and registers from the hero; after sign-in `/dashboard` is the console and the home page offers Open console; every console visit uses `/dashboard`) | Real Worker, local D1 | Home page |
 | `apps/console/src/lib/nav.test.ts` | 7 (an owner's groups and links in order; links per role for a waiter and kitchen staff; the activity log only for staff covering every outlet; a restaurant awaiting approval sees only Dashboard and Subscription; platform pages for a super admin with or without a restaurant; unique addresses and a hint on every link; avatar initials) | Node | UI pass |
 | `apps/console/e2e/journey.spec.ts` | updated (the waiter's role is read in the page, since the sidebar now shows it too) | Real Worker, local D1 | UI pass |
-| **Total** | **800** unit/integration (219 shared, 499 api, 58 console, 24 guest) + **21** end-to-end | | |
+| `apps/console/src/lib/plans.test.ts` | 8 (price per period, monthly equivalent; saving rounded down and never negative; whole-rupee price text; every limit singular, plural and unlimited; every feature with included and built-yet flags; only known plan codes and periods read from the address; the plan asked for, else the default, else the first offered; sign-up links) | Node | 4.0 |
+| `apps/api/src/modules/registration/registration.test.ts` | +3 (each plan on the price list becomes the new account's trial with exactly the listed prices, limits and features; no plan → the default; an unknown plan and a plan taken off the price list are refused at `planCode` and nothing is created) | workerd | 4.0 |
+| `apps/console/e2e/journey.spec.ts` | updated (the home page's Pricing link and section list every plan from the API with its yearly price; Start free trial opens sign-up with the plan and period chosen; the owner arrives with Enterprise, switches to Professional, the choice survives a reload, and the account's subscription is Professional) | Real Worker, local D1 | 4.0 |
+| **Total** | **811** unit/integration (219 shared, 502 api, 66 console, 24 guest) + **21** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
@@ -570,5 +589,7 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 - Trial length (assumed 14 days), grace period after expiry (assumed 7 days), and the default sign-up plan (assumed Starter).
 
 ### Open decisions awaiting the owner
-- D-016 Payment funds flow (before Phase 4)
-- D-017 Offline POS (before Phase 4)
+- D-016 Payment funds flow: each restaurant's own gateway account (recommended) or DineGrid's (before 4.5)
+- D-017 Offline POS: online-first (recommended) or an offline mode (before 4.1)
+- Phase 4 billing rules (before 4.2/4.3): whether menu prices include GST (D-125), service charge (none by default; optional and removable by the guest if used), rounding of the bill total to the rupee, and the invoice number format per outlet and financial year
+- Payment gateway provider (Razorpay or Cashfree) and its test keys (before 4.5)

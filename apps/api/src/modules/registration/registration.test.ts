@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
+import { TRIAL_DAYS, type PlanDto } from '@dinegrid/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDb } from '../../db/client';
-import { authSessions, memberships, tenants, users } from '../../db/schema';
+import { authSessions, memberships, subscriptionPlans, tenants, users } from '../../db/schema';
 import { AppError } from '../../lib/errors';
 import { SITEVERIFY_URL } from '../../lib/turnstile';
 import { testClient } from '../../../test/helpers/http';
@@ -195,6 +196,70 @@ describe('POST /api/v1/registration', () => {
     expect(Number(blocked.res.headers.get('retry-after'))).toBeGreaterThan(0);
     // Another address is unaffected.
     expect((await testClient().post('/api/v1/registration', signup())).status).toBe(201);
+  });
+});
+
+describe('registration with a chosen plan', () => {
+  async function publicPlans(): Promise<PlanDto[]> {
+    const res = await testClient().get('/api/v1/plans');
+    expect(res.status).toBe(200);
+    return res.body?.data.plans;
+  }
+
+  it('starts a trial of whichever public plan was chosen, exactly as the price list shows it', async () => {
+    const plans = await publicPlans();
+    expect(plans.map((p) => p.code)).toEqual(['starter', 'professional', 'enterprise']);
+    for (const plan of plans) {
+      const client = testClient();
+      const before = Date.now();
+      const res = await client.post('/api/v1/registration', signup({ planCode: plan.code }));
+      expect(res.status).toBe(201);
+      const view = await client.get('/api/v1/tenant/subscription');
+      expect(view.status).toBe(200);
+      const sub = view.body?.data.subscription;
+      // The account's plan is the one on the price list: same prices, limits and features.
+      expect(sub.plan).toEqual(plan);
+      expect(sub).toMatchObject({ storedStatus: 'trialing', billingPeriod: null });
+      expect(sub.trialEndsAt).toBeGreaterThanOrEqual(before + TRIAL_DAYS * 86_400_000 - 60_000);
+    }
+  });
+
+  it('uses the default plan when none is sent', async () => {
+    const client = testClient();
+    expect((await client.post('/api/v1/registration', signup())).status).toBe(201);
+    const view = await client.get('/api/v1/tenant/subscription');
+    expect(view.body?.data.subscription.plan.code).toBe('starter');
+  });
+
+  it('refuses an unknown plan and a plan taken off the price list, creating nothing', async () => {
+    const unknown = signup({ planCode: 'gold' });
+    const res = await testClient().post('/api/v1/registration', unknown);
+    expect(res.status).toBe(422);
+    expect(res.body?.error.details.fields.map((f: { path: string }) => f.path)).toEqual([
+      'planCode',
+    ]);
+    expect(await tenantBySlug(unknown.slug)).toBeUndefined();
+
+    await db
+      .update(subscriptionPlans)
+      .set({ isPublic: false })
+      .where(eq(subscriptionPlans.code, 'enterprise'));
+    try {
+      expect((await publicPlans()).map((p) => p.code)).toEqual(['starter', 'professional']);
+      const hidden = signup({ planCode: 'enterprise' });
+      const refused = await testClient().post('/api/v1/registration', hidden);
+      expect(refused.status).toBe(422);
+      expect(refused.body?.error.details.fields).toEqual([
+        { path: 'planCode', message: 'This plan is not available' },
+      ]);
+      expect(await tenantBySlug(hidden.slug)).toBeUndefined();
+      expect(await userByEmail(hidden.email)).toBeUndefined();
+    } finally {
+      await db
+        .update(subscriptionPlans)
+        .set({ isPublic: true })
+        .where(eq(subscriptionPlans.code, 'enterprise'));
+    }
   });
 });
 

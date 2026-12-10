@@ -1,23 +1,9 @@
-import { PLAN_FEATURES, type PlanFeature } from '@dinegrid/shared';
 import { Alert, Loading, PageHeader, StatusBadge } from '../components/ui';
 import { api } from '../lib/api';
 import { formatDate, formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { featureLines } from '../lib/plans';
 import { limitText, SUBSCRIPTION_STATUS_TEXT, type SubscriptionView } from '../lib/subscription';
-
-export const FEATURE_LABELS: Record<PlanFeature, string> = {
-  qr_ordering: 'QR table ordering',
-  waiter_app: 'Waiter app',
-  kitchen_display: 'Kitchen display',
-  online_payments: 'Online payments',
-  inventory: 'Inventory',
-  advanced_reports: 'Advanced reports',
-  multi_branch_reports: 'Multi-outlet reports',
-  whatsapp_notifications: 'WhatsApp notifications',
-  api_access: 'API access',
-  custom_domain: 'Custom domain',
-  priority_support: 'Priority support',
-};
 
 export function SubscriptionPage() {
   const load = useLoad((signal) => api.get<SubscriptionView>('/tenant/subscription', signal));
@@ -102,9 +88,10 @@ export function SubscriptionPage() {
           <section className="card">
             <h2>Included</h2>
             <ul className="features">
-              {PLAN_FEATURES.map((f) => (
-                <li key={f} className={plan.features.includes(f) ? 'is-on' : 'is-off'}>
-                  {plan.features.includes(f) ? '✓' : '–'} {FEATURE_LABELS[f]}
+              {featureLines(plan).map((f) => (
+                <li key={f.feature} className={f.included ? 'is-on' : 'is-off'}>
+                  {f.included ? '✓' : '–'} {f.label}
+                  {f.included && !f.released ? <span className="small muted"> · later</span> : null}
                 </li>
               ))}
             </ul>

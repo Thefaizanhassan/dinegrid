@@ -32,6 +32,17 @@ export const PLAN_FEATURES = [
 ] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 
+/**
+ * Plan features that DineGrid actually delivers today. The others are recorded on plans
+ * but arrive in later phases; screens that list a plan's features (the public price list,
+ * sign-up, the subscription page) mark them as coming later instead of promising them.
+ */
+export const RELEASED_PLAN_FEATURES: readonly PlanFeature[] = [
+  'qr_ordering',
+  'waiter_app',
+  'kitchen_display',
+];
+
 /** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables, monthly orders. */
 export const PLAN_LIMITS = [
   'maxBranches',

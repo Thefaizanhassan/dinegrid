@@ -11,6 +11,17 @@ export function formatInr(minor: number): string {
   return inr.format(minor / 100);
 }
 
+const inrWhole = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+});
+
+/** Integer paise → "₹2,499" when whole rupees, else "₹2,499.50". For price lists. */
+export function formatInrShort(minor: number): string {
+  return minor % 100 === 0 ? inrWhole.format(minor / 100) : inr.format(minor / 100);
+}
+
 export function formatDateTime(ms: number | null | undefined): string {
   return ms == null ? '—' : dateTime.format(new Date(ms));
 }

@@ -563,6 +563,22 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 
 **As built in Task 3.5** (D-170 – D-174): no migration. `floorTableStatus` in `packages/shared/src/floor.ts` derives free / seated / ordered / served / bill requested / closed from the open sitting, its orders' stages (from kitchen items) and open requests, or from when the last sitting closed (closed for 5 minutes, then free). `GET /tenant/branches/:id/floor` reads each fact once for the whole outlet and returns tiles by floor with counts and the next time-based change; the console Floor page is live on dining, order, assignment and `table.updated` events. Code: `apps/api/src/modules/floor/`, console `pages/Floor.tsx`. Phase 3 is complete.
 
+### Phase 4 — Billing and payments (task sequence)
+
+| Task | Scope | Acceptance |
+|---|---|---|
+| 4.0 | Price list on the public home page and plan choice at sign-up, both from `GET /plans` | Each plan on the list becomes the account's trial unchanged; hidden plans refused; e2e price list → sign-up → subscription |
+| 4.1 | Staff order entry (POS): counter and waiters add orders to a table or a takeaway ticket, priced by the server like guest orders | Same pricing and idempotency as guest orders; permission tests; e2e |
+| 4.2 | Bill engine: one bill per sitting from its confirmed orders; GST per rate (CGST/SGST), discounts with a reason and permission, optional service charge, rounding; open → final | Pure, tested calculation in `packages/shared`; totals in integer paise; a final bill cannot change |
+| 4.3 | Invoices with GST numbering: a gapless series per outlet and financial year, an immutable copy of the bill | Concurrent finalising never repeats or skips a number |
+| 4.4 | Payment abstraction; cash (tendered and change) and card/UPI recorded by staff with a reference | Idempotent; a bill is settled only when payments cover it; `payment.cash` |
+| 4.5 | Online payments through the gateway: server-created payment, guest pays from the phone, confirmed only by a verified webhook or server-side check | Never trusts the browser; signed-webhook and replay tests with a test adapter; live only with keys (D-016) |
+| 4.6 | Split and partial payments: by amount, equally or by items, several payers per bill | Sum rules and concurrency tested |
+| 4.7 | Refunds and credit notes (`refund.approve`), full or partial, cash and gateway | Never more than paid; audited |
+| 4.8 | Receipts: printable receipt (browser print), a receipt link for the guest; email/WhatsApp when providers are connected | e2e print view |
+
+**As built in Task 4.0** (D-183, D-184): no migration or API change. `apps/console/src/lib/plans.ts` holds every plan text and figure used by the home page's price list (`components/home/Pricing.tsx`), the sign-up form, the Subscription page and the Super Admin's Plans page. `RELEASED_PLAN_FEATURES` in `packages/shared` names the features that exist today.
+
 ### Later phases (summary)
 
 - **Phase 2**: tables/floors/QR + waiter table assignments → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.

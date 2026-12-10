@@ -1,17 +1,30 @@
 import {
-  DEFAULT_SIGNUP_PLAN,
+  BILLING_PERIODS,
   registerRestaurantSchema,
+  TRIAL_DAYS,
+  type BillingPeriod,
   type PlanCode,
   type PlanDto,
 } from '@dinegrid/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
-import { Alert, TextField } from '../components/ui';
-import { api } from '../lib/api';
-import { formatInr } from '../lib/format';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { Alert, Loading, TextField } from '../components/ui';
+import { api, ApiError } from '../lib/api';
+import { formatInrShort } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { CONSOLE_HOME } from '../lib/navigation';
+import {
+  chosenPlan,
+  featureLines,
+  limitLines,
+  parsePeriod,
+  parsePlanCode,
+  PERIOD_LABELS,
+  PERIOD_UNIT,
+  planPrice,
+  savingPercent,
+} from '../lib/plans';
 import { useSession } from '../lib/session';
 import { Turnstile, TURNSTILE_SITE_KEY } from '../lib/turnstile';
 
@@ -30,6 +43,17 @@ export function RegisterPage() {
   const { me, refresh } = useSession();
   const navigate = useNavigate();
   const plans = useLoad((signal) => api.get<{ plans: PlanDto[] }>('/plans', signal));
+  // The plan and billing period live in the address (`?plan=professional&period=yearly`),
+  // so a choice made on the home page's price list arrives here, and survives a reload or
+  // going back. Only plans the API offers can be chosen.
+  // The choice is also kept in state so the radio changes at once (the address updates a
+  // moment later).
+  const [params, setParams] = useSearchParams();
+  const [picked, setPicked] = useState(() => parsePlanCode(params.get('plan')));
+  const [period, setPeriod] = useState(() => parsePeriod(params.get('period')));
+  const publicPlans = plans.data?.plans ?? [];
+  const planCode = chosenPlan(publicPlans, picked);
+  const plan = publicPlans.find((p) => p.code === planCode) ?? null;
   const [values, setValues] = useState({
     restaurantName: '',
     slug: '',
@@ -37,7 +61,6 @@ export function RegisterPage() {
     email: '',
     password: '',
     phone: '',
-    planCode: DEFAULT_SIGNUP_PLAN as PlanCode,
   });
   const [slugEdited, setSlugEdited] = useState(false);
   const [slugCheck, setSlugCheck] = useState<SlugCheck | null>(null);
@@ -78,25 +101,48 @@ export function RegisterPage() {
     });
   }
 
+  function choose(next: { plan?: PlanCode; period?: BillingPeriod }) {
+    if (next.plan) setPicked(next.plan);
+    if (next.period) setPeriod(next.period);
+    const p = new URLSearchParams(params);
+    if (next.plan) p.set('plan', next.plan);
+    if (next.period) {
+      if (next.period === 'monthly') p.delete('period');
+      else p.set('period', next.period);
+    }
+    setParams(p, { replace: true });
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!planCode) {
+      setMessage('Choose a plan to start your free trial.');
+      return;
+    }
     if (TURNSTILE_SITE_KEY && !token) {
       setMessage('Please complete the security check.');
       return;
     }
     const body = {
       ...values,
+      planCode,
       phone: values.phone.trim() || undefined,
       ...(token ? { turnstileToken: token } : {}),
     };
     await submit(registerRestaurantSchema, body, async (input) => {
-      await api.post('/registration', input);
+      try {
+        await api.post('/registration', input);
+      } catch (error) {
+        // The plan was taken off the price list meanwhile: show the current list.
+        if (error instanceof ApiError && error.fields.some((f) => f.path === 'planCode'))
+          plans.reload();
+        throw error;
+      }
       await refresh();
       navigate(CONSOLE_HOME, { replace: true });
     });
   }
 
-  const publicPlans = plans.data?.plans ?? [];
   return (
     <div className="auth-page">
       <form className="auth-card auth-card--wide" onSubmit={onSubmit} noValidate>
@@ -108,35 +154,84 @@ export function RegisterPage() {
         </p>
         <Alert>{message}</Alert>
 
-        <fieldset className="plans">
+        <fieldset className="plans" aria-describedby={plan ? 'plan-summary' : undefined}>
           <legend>Plan</legend>
-          {plans.error ? <Alert>{plans.error}</Alert> : null}
-          {publicPlans.map((plan) => (
-            <label
-              key={plan.code}
-              className={`plan-option${values.planCode === plan.code ? ' is-selected' : ''}`}
-            >
-              <input
-                type="radio"
-                name="planCode"
-                value={plan.code}
-                checked={values.planCode === plan.code}
-                onChange={() => set('planCode', plan.code)}
-              />
-              <strong>{plan.name}</strong>
-              <span>{formatInr(plan.priceMonthlyMinor)} / month</span>
-              <span className="small">
-                {plan.limits.maxBranches === null
-                  ? 'Unlimited outlets'
-                  : `${plan.limits.maxBranches} outlet(s)`}{' '}
-                ·{' '}
-                {plan.limits.maxStaff === null
-                  ? 'unlimited staff'
-                  : `${plan.limits.maxStaff} staff`}
-              </span>
-              {plan.isPlaceholder ? <span className="small muted">Indicative price</span> : null}
-            </label>
-          ))}
+          <div className="plans__period segmented" role="group" aria-label="Show prices">
+            {BILLING_PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={period === p}
+                onClick={() => choose({ period: p })}
+              >
+                {PERIOD_LABELS[p]}
+              </button>
+            ))}
+          </div>
+          {plans.loading && !plans.data ? <Loading label="Loading plans…" /> : null}
+          {plans.error ? (
+            <div className="plans__error">
+              <Alert>The plans could not be loaded. {plans.error}</Alert>
+              <button type="button" onClick={plans.reload}>
+                Try again
+              </button>
+            </div>
+          ) : null}
+          {plans.data && publicPlans.length === 0 ? (
+            <Alert kind="warning">No plan is open for sign-up right now. Please try later.</Alert>
+          ) : null}
+          {publicPlans.map((p) => {
+            const save = savingPercent(p, period);
+            const [outlets, staff] = limitLines(p);
+            return (
+              <label
+                key={p.code}
+                className={`plan-option${planCode === p.code ? ' is-selected' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="planCode"
+                  value={p.code}
+                  checked={planCode === p.code}
+                  onChange={() => choose({ plan: p.code })}
+                />
+                <strong>{p.name}</strong>
+                <span>
+                  {formatInrShort(planPrice(p, period))} / {PERIOD_UNIT[period]}
+                </span>
+                <span className="small">
+                  {outlets} · {staff}
+                </span>
+                {save > 0 ? <span className="small plan-option__save">Save {save}%</span> : null}
+                {p.isPlaceholder ? <span className="small muted">Indicative price</span> : null}
+              </label>
+            );
+          })}
+          {errors.planCode ? (
+            <p className="field__error plans__wide" role="alert">
+              {errors.planCode}
+            </p>
+          ) : null}
+          {plan ? (
+            <div className="plan-summary plans__wide" id="plan-summary">
+              <p>
+                <strong>{plan.name}</strong>: {plan.description}
+              </p>
+              <ul className="plan-summary__list">
+                {limitLines(plan).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+                {featureLines(plan)
+                  .filter((f) => f.included)
+                  .map((f) => (
+                    <li key={f.feature}>
+                      {f.label}
+                      {f.released ? null : <span className="muted"> (later)</span>}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ) : null}
         </fieldset>
 
         <TextField
@@ -193,7 +288,13 @@ export function RegisterPage() {
           onChange={(e) => set('phone', e.target.value)}
         />
         <Turnstile onToken={onToken} />
-        <button type="submit" className="primary" disabled={busy}>
+        {plan ? (
+          <p className="plan-confirm">
+            You are starting a {TRIAL_DAYS}-day free trial of <strong>{plan.name}</strong>. No
+            payment now; you choose monthly, quarterly or yearly billing when the trial ends.
+          </p>
+        ) : null}
+        <button type="submit" className="primary" disabled={busy || !plan}>
           {busy ? 'Creating…' : 'Create restaurant'}
         </button>
         <p className="small">

@@ -12,7 +12,7 @@ import { api } from '../../lib/api';
 import { formatInr, inputToMinor, minorToInput } from '../../lib/format';
 import { useSubmit } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
-import { FEATURE_LABELS } from '../Subscription';
+import { FEATURE_LABELS } from '../../lib/plans';
 
 const LIMIT_LABELS: Record<PlanLimit, string> = {
   maxBranches: 'Outlets',

@@ -83,6 +83,50 @@ test('a visitor reads the public home page and finds sign-in and registration', 
   await owner.getByRole('link', { name: 'Register your restaurant' }).first().click();
   await expect(owner).toHaveURL(/\/register$/);
   await expect(owner.getByRole('heading', { name: 'Register your restaurant' })).toBeVisible();
+
+  // The price list shows the plans offered for sign-up, straight from the API.
+  const offered = (await (await owner.request.get('/api/v1/plans')).json()).data.plans as {
+    code: string;
+    name: string;
+    priceYearlyMinor: number;
+  }[];
+  expect(offered.length).toBeGreaterThan(0);
+  const rupees = (minor: number) =>
+    new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: minor % 100 === 0 ? 0 : 2,
+    }).format(minor / 100);
+  await owner.goto('/');
+  await owner
+    .getByRole('navigation', { name: 'On this page' })
+    .getByRole('link', { name: 'Pricing' })
+    .click();
+  await expect(owner).toHaveURL(/#pricing$/);
+  const pricing = owner.getByRole('region', { name: /Pick a plan/ });
+  const plans = pricing.getByRole('list', { name: /^Plans/ }).getByRole('listitem', {
+    name: /./,
+  });
+  await expect(plans).toHaveCount(offered.length);
+  await pricing.getByRole('button', { name: /^Yearly/ }).click();
+  await expect(pricing.getByRole('button', { name: /^Yearly/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  for (const plan of offered) {
+    const card = pricing.getByRole('listitem', { name: plan.name, exact: true });
+    const price = rupees(plan.priceYearlyMinor).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await expect(card).toContainText(new RegExp(`${price}\\s*/ year`));
+  }
+  // Choosing a plan opens the sign-up form with that plan and period already chosen.
+  await pricing.getByRole('link', { name: 'Start a free trial of Professional' }).click();
+  await expect(owner).toHaveURL(/\/register\?plan=professional&period=yearly$/);
+  await expect(owner.getByRole('radio', { name: /Professional/ })).toBeChecked();
+  await expect(owner.getByRole('button', { name: 'Yearly' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(owner.getByText(/free trial of Professional/)).toBeVisible();
 });
 
 test('a visitor is sent to sign in, and wrong passwords are refused', async () => {
@@ -93,8 +137,15 @@ test('a visitor is sent to sign in, and wrong passwords are refused', async () =
 });
 
 test('an owner registers a restaurant and waits for approval', async () => {
-  await owner.goto('/register');
+  // Arriving with another plan chosen, the owner switches to Professional; the choice is
+  // kept in the address, so a reload keeps it.
+  await owner.goto('/register?plan=enterprise');
+  await expect(owner.getByRole('radio', { name: /Enterprise/ })).toBeChecked();
   await owner.getByRole('radio', { name: /Professional/ }).check();
+  await expect(owner).toHaveURL(/plan=professional/);
+  await owner.reload();
+  await expect(owner.getByRole('radio', { name: /Professional/ })).toBeChecked();
+  await expect(owner.getByText(/free trial of Professional/)).toBeVisible();
   await owner.getByLabel('Restaurant name').fill(RESTAURANT);
   await expect(owner.getByLabel(/Restaurant address/)).toHaveValue(SLUG);
   await expect(owner.getByText(`${SLUG} is available`)).toBeVisible();
