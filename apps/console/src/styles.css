@@ -298,6 +298,7 @@ button.link:hover:not(:disabled) {
   min-width: 0;
 }
 .field label,
+.field__label,
 legend {
   font-weight: 600;
   font-size: 0.85rem;
@@ -2554,4 +2555,118 @@ button.pos__dish:hover:not(:disabled) {
   justify-self: start;
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+/* ───────────── Bills (Tasks 4.2, 4.3) ───────────── */
+
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bills {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+  margin-bottom: 1.5rem;
+}
+.bills h2,
+.bill-view h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+.bills__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.bills__table {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.75rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+}
+.bills__table:hover {
+  border-color: var(--line-strong);
+}
+.bills__table.is-current {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+.bills__table > .small {
+  grid-column: 1;
+}
+.bills__amounts {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.bill-view {
+  display: grid;
+  gap: 1rem;
+}
+.bill-card {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+.bill-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.bill-card p {
+  margin: 0;
+}
+.bill-card > .table {
+  margin: 0;
+  box-shadow: none;
+}
+.bill-card .primary {
+  justify-self: start;
+}
+.radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+.bill-totals {
+  max-width: 24rem;
+  justify-self: end;
+  width: 100%;
+}
+.billing-settings {
+  max-width: 40rem;
+}
+@media (max-width: 900px) {
+  .bills {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  /* A bill fits a phone without scrolling: the rate is left out, the amount stays. */
+  .table.bill-lines {
+    display: table;
+  }
+  .bill-lines th,
+  .bill-lines td {
+    min-width: 0;
+    padding: 0.55rem 0.6rem;
+  }
+  .bill-lines th:nth-child(3),
+  .bill-lines td:nth-child(3) {
+    display: none;
+  }
 }

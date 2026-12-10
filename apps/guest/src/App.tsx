@@ -1,4 +1,5 @@
 import {
+  chargesNote,
   FONT_STACKS,
   type GuestStateDto,
   type OutletMenuDto,
@@ -178,9 +179,7 @@ export function App() {
         }
       />
       <footer className="guest__note">
-        {state.menu.pricesIncludeTax
-          ? 'Prices include GST.'
-          : 'Prices do not include GST; it is added to your order.'}{' '}
+        {chargesNote(state.menu)}{' '}
         {joinedHere
           ? 'Tap a dish to add it to your order.'
           : 'Join the table above to order from your phone, or order with a member of staff.'}

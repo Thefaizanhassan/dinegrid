@@ -12,7 +12,7 @@ import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextField } from 
 import { api, errorMessage } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
-import { bpsToPercent, outletSummary, priceSummary } from '../lib/menu';
+import { outletSummary, priceSummary } from '../lib/menu';
 import { useSession } from '../lib/session';
 
 type Filter = 'active' | 'archived' | 'all';
@@ -341,7 +341,6 @@ function CategoryItems({
             <tr>
               <th>Item</th>
               <th>Prices</th>
-              <th>GST</th>
               <th>Add-ons</th>
               <th>Status</th>
               {canEdit ? <th aria-label="Actions" /> : null}
@@ -364,7 +363,6 @@ function CategoryItems({
                   </div>
                 </td>
                 <td>{priceSummary(item.variants)}</td>
-                <td>{bpsToPercent(item.taxRateBps)} %</td>
                 <td className="small">
                   {item.addonGroupIds.map((id) => groupName.get(id) ?? '—').join(', ') || '—'}
                 </td>

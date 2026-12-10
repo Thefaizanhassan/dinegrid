@@ -115,7 +115,7 @@ describe('staff take an order at a table', () => {
 
     const res = await take(counter.client, t1, {
       lines: [{ itemId: menu.lassi, variantId: menu.lassiRegular, quantity: 2 }],
-      expectedTotalMinor: 2 * 9900 + 2 * 1782,
+      expectedTotalMinor: 2 * 9900 + 990,
     });
     expect(res.status).toBe(201);
     const order = res.body?.data.order;

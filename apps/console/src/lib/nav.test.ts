@@ -37,6 +37,7 @@ describe('the console navigation', () => {
       'Dashboard',
       'Counter',
       'Take order',
+      'Bills',
       'Orders',
       'Kitchen',
       'Floor',
@@ -49,6 +50,7 @@ describe('the console navigation', () => {
       'Kitchen stations',
       'Waiter assignments',
       'Staff',
+      'Billing settings',
       'Profile & branding',
       'Subscription',
       'Activity log',
@@ -61,6 +63,7 @@ describe('the console navigation', () => {
     expect(waiter).toContain('My tables');
     expect(waiter).toContain('Counter');
     expect(waiter).toContain('Take order');
+    expect(waiter).toContain('Bills');
     expect(waiter).not.toContain('Staff');
     expect(waiter).not.toContain('Menu availability');
     expect(waiter).not.toContain('Subscription');
@@ -70,6 +73,7 @@ describe('the console navigation', () => {
     expect(cook).toContain('Kitchen');
     expect(cook).not.toContain('Counter');
     expect(cook).not.toContain('Take order');
+    expect(cook).not.toContain('Bills');
     expect(cook).not.toContain('My tables');
   });
 

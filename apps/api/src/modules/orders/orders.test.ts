@@ -44,8 +44,8 @@ describe('guests placing orders', () => {
       table: { code: 'T1' },
       guest: { guestNumber: 1, displayName: 'Meera' },
       subtotalMinor: 79_900,
-      taxMinor: 3_500 + 1_782,
-      totalMinor: 85_182,
+      taxMinor: 3_500 + 495,
+      totalMinor: 83_895,
       taxInclusive: false,
       isYours: true,
       rejectReason: null,
@@ -67,7 +67,7 @@ describe('guests placing orders', () => {
         { groupName: 'Extras', name: 'Cheese', priceMinor: 3_000 },
       ],
     });
-    expect(order.lines[1]).toMatchObject({ itemName: 'Lassi', taxRateBps: 1800, taxMinor: 1_782 });
+    expect(order.lines[1]).toMatchObject({ itemName: 'Lassi', taxRateBps: 500, taxMinor: 495 });
     expect(JSON.stringify(res.body)).not.toContain(tenant.id);
 
     // Rows in the database.
@@ -103,7 +103,7 @@ describe('guests placing orders', () => {
     // The outlet numbers its orders.
     const second = await place(meera, {
       lines: [{ itemId: menu.lassi, variantId: menu.lassiRegular, quantity: 2 }],
-      expectedTotalMinor: 2 * 9900 + 3_564,
+      expectedTotalMinor: 2 * 9900 + 990,
     });
     expect(second.body?.data.order.number).toBe(2);
   });
@@ -136,7 +136,7 @@ describe('guests placing orders', () => {
     const res = await place(phone, { ...sampleOrder(menu), expectedTotalMinor: 1 });
     expect(res.status).toBe(409);
     expect(res.body?.error.message).toMatch(/Prices have changed/);
-    expect(res.body?.error.details).toMatchObject({ totalMinor: 85_182 });
+    expect(res.body?.error.details).toMatchObject({ totalMinor: 83_895 });
     expect((await phone.get(`${G}/orders`)).body?.data.orders).toEqual([]);
   });
 
@@ -183,7 +183,7 @@ describe('guests placing orders', () => {
     await owner.put(availability, { availability: 'sold_out' });
     const lassi = {
       lines: [{ itemId: menu.lassi, variantId: menu.lassiRegular, quantity: 1 }],
-      expectedTotalMinor: 11_682,
+      expectedTotalMinor: 10_395,
     };
     expect(await fields(lassi)).toEqual([{ path: 'lines.0.itemId', message: 'Lassi is sold out' }]);
     await owner.put(availability, { availability: 'hidden' });

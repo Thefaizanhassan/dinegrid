@@ -315,6 +315,10 @@ export type OutletMenuDto = {
   branchId: string;
   /** Whether the prices include GST (otherwise GST is added to an order; D-125). */
   pricesIncludeTax: boolean;
+  /** The restaurant's GST rate, 0 when it charges none (D-186); every dish has it. */
+  gstRateBps: number;
+  /** Service charge a bill starts with, 0 when there is none (D-187). */
+  serviceChargeBps: number;
   categories: {
     id: string;
     name: string;

@@ -24,14 +24,8 @@ export function percentToBps(value: string): number | null {
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
-/** Basis points → "5", "5.25", "18.5" for an input box or a label. */
-export function bpsToPercent(bps: number): string {
-  const whole = Math.trunc(bps / 100);
-  const fraction = String(bps % 100)
-    .padStart(2, '0')
-    .replace(/0+$/, '');
-  return fraction ? `${whole}.${fraction}` : String(whole);
-}
+/** Basis points → "5", "5.25", "18.5" (now shared, kept here for the menu pages). */
+export { bpsToPercent } from '@dinegrid/shared';
 
 /** "Half ₹180.00 · Full ₹320.00", or just "₹150.00" for a single "Regular" price. */
 export function priceSummary(variants: Pick<MenuVariantDto, 'name' | 'priceMinor'>[]): string {

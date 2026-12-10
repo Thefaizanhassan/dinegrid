@@ -1076,6 +1076,56 @@ test('the waiter takes an order at a table for guests without phones', async () 
   ).toBeVisible();
 });
 
+test('the owner adds a service charge and bills table T2 with a discount', async () => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Billing settings' }).click();
+  await expect(owner.getByRole('heading', { name: 'Billing settings' })).toBeVisible();
+  await expect(owner.getByRole('checkbox', { name: 'Charge GST on bills' })).toBeChecked();
+  await expect(owner.getByLabel('GST rate (%)')).toHaveValue('5');
+  await owner.getByRole('checkbox', { name: 'Add a service charge to bills' }).check();
+  // The shared rules check the rate before anything is sent.
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.getByText('Enter the service charge rate')).toBeVisible();
+  await owner.getByLabel('Service charge (%)').fill('10');
+  await owner.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.getByText('Billing settings saved.')).toBeVisible();
+
+  // The waiter may bill, but not give a discount.
+  await waiter
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Bills' })
+    .click();
+  await waiter.getByRole('button', { name: /^T2/ }).click();
+  const waiterBill = waiter.getByRole('region', { name: 'Bill', exact: true });
+  await expect(waiterBill.getByRole('heading', { name: 'Table T2' })).toBeVisible();
+  await expect(waiterBill).toContainText('Paneer Tikka (Full) · Cheese dip');
+  await expect(waiterBill).toContainText('Service charge 10 %');
+  await expect(waiterBill.getByRole('group', { name: 'Discount' })).toHaveCount(0);
+
+  await nav.getByRole('link', { name: 'Bills' }).click();
+  await owner.getByRole('button', { name: /^T2/ }).click();
+  const bill = owner.getByRole('region', { name: 'Bill', exact: true });
+  await expect(bill).toContainText('CGST 2.5 %');
+  await bill.getByRole('radio', { name: 'Percent' }).check();
+  await bill.getByLabel('Discount (%)').fill('10');
+  await bill.getByLabel('Reason').fill('Regular guests');
+  await expect(bill).toContainText('Discount 10 %');
+  await expect(bill).toContainText('Round off');
+  await bill.getByRole('button', { name: /^Issue bill for ₹/ }).click();
+  // The outlet has no GSTIN, so this is a bill rather than a tax invoice; numbers start at 1.
+  await expect(bill.getByText(/^Bill BLR01\/1 · \d{4}-\d{2} is issued for ₹/)).toBeVisible();
+  const issued = bill.getByRole('article', { name: /^Bill BLR01\/1/ });
+  await expect(issued).toContainText('Discount: Regular guests');
+  await expect(issued).toContainText(/Due ₹/);
+  await expect(bill).toContainText('Every order of this table is billed.');
+  await expect(
+    owner.getByRole('region', { name: 'Issued today' }).getByRole('button', { name: 'BLR01/1' }),
+  ).toBeVisible();
+
+  // The waiter's screen follows along.
+  await expect(waiterBill.getByRole('article', { name: /^Bill BLR01\/1/ })).toBeVisible();
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -1095,6 +1145,8 @@ test('the activity log records what happened', async () => {
     'menu.addon_group_created',
     'menu.item_created',
     'menu.item_image_set',
+    'billing.settings_updated',
+    'bill.issued',
     'menu.item_updated',
     'menu.item_availability_set',
     'order.confirmed',

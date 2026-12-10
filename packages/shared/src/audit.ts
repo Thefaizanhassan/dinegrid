@@ -61,6 +61,10 @@ export const AUDIT_ACTIONS = [
   'order.rejected',
   /** Taken at the table by a member of staff (Task 4.1). */
   'order.taken',
+  /** GST or service charge settings changed (Task 4.2). */
+  'billing.settings_updated',
+  /** A bill was issued with its invoice number (Task 4.3). */
+  'bill.issued',
   'station.created',
   'station.updated',
   'station.archived',
@@ -84,6 +88,7 @@ export const AUDIT_ENTITY_TYPES = [
   'dining_session',
   'order',
   'station',
+  'bill',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

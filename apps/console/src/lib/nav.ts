@@ -56,6 +56,13 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open && can('order.create'),
           },
           {
+            to: '/bills',
+            label: 'Bills',
+            icon: 'card',
+            hint: 'Prepare and issue bills',
+            show: open && can('bill.manage'),
+          },
+          {
             to: '/orders',
             label: 'Orders',
             icon: 'receipt',
@@ -142,6 +149,13 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             icon: 'user',
             hint: 'Invite and manage staff',
             show: open && can('staff.view'),
+          },
+          {
+            to: '/billing-settings',
+            label: 'Billing settings',
+            icon: 'settings',
+            hint: 'GST and service charge',
+            show: open,
           },
           {
             to: '/branding',

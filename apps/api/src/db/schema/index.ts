@@ -16,3 +16,4 @@ export * from './outbox';
 export * from './branch-settings';
 export * from './kitchen';
 export * from './assistance';
+export * from './billing';

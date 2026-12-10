@@ -15,6 +15,8 @@ const ids = {
 const menu: OutletMenuDto = {
   branchId: 'b',
   pricesIncludeTax: false,
+  gstRateBps: 500,
+  serviceChargeBps: 0,
   categories: [
     {
       id: 'c1',

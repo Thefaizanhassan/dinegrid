@@ -81,6 +81,25 @@ export function taxIncludedIn(amount: number, basisPoints: number): number {
   return toSafeNumber(BigInt(amount) - net, 'taxIncludedIn');
 }
 
+/**
+ * `amount × numerator ÷ denominator`, rounded once, half away from zero. For shares that
+ * basis points cannot express exactly, e.g. half of a 2.5 % GST rate (CGST at 1.25 %):
+ * `fractionOf(10_000, 250, 20_000)` → 125.
+ */
+export function fractionOf(amount: number, numerator: number, denominator: number): number {
+  assertMinorUnits(amount);
+  if (!Number.isSafeInteger(numerator) || numerator < 0) {
+    throw new RangeError(`numerator must be a non-negative integer, got ${String(numerator)}`);
+  }
+  if (!Number.isSafeInteger(denominator) || denominator <= 0) {
+    throw new RangeError(`denominator must be a positive integer, got ${String(denominator)}`);
+  }
+  return toSafeNumber(
+    divideRounded(BigInt(amount) * BigInt(numerator), BigInt(denominator)),
+    'fractionOf',
+  );
+}
+
 /** Unit price × quantity, e.g. a line total. Quantity must be a non-negative integer. */
 export function multiplyMinor(unitAmount: number, quantity: number): number {
   assertMinorUnits(unitAmount, 'unitAmount');
@@ -162,4 +181,14 @@ export function allocate(amount: number, weights: readonly number[]): number[] {
   }
 
   return parts.map((part) => Number(sign * part.base));
+}
+
+/** Basis points → "5", "5.25", "18.5" (per cent, without the sign) for labels and inputs. */
+export function bpsToPercent(bps: number): string {
+  assertBasisPoints(bps);
+  const whole = Math.trunc(bps / 100);
+  const fraction = String(bps % 100)
+    .padStart(2, '0')
+    .replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : String(whole);
 }

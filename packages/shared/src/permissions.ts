@@ -28,6 +28,12 @@ export const PERMISSIONS = [
   /** Answer guests' calls and bill requests: their tables' calls, or any table without a waiter (Task 3.4). */
   'assistance.handle',
   'kitchen.update',
+  /** Restaurant-wide GST and service charge settings (Task 4.2). */
+  'billing.settings.manage',
+  /** Prepare and issue a table's bill; take the service charge off at the guest's request (Task 4.2). */
+  'bill.manage',
+  /** Give a discount on a bill, with a reason (Task 4.2). */
+  'bill.discount',
   'payment.cash',
   'refund.approve',
   'report.financial.view',
@@ -54,6 +60,8 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'table.session.close',
     'assistance.handle',
     'kitchen.update',
+    'bill.manage',
+    'bill.discount',
     'payment.cash',
     'refund.approve',
     'report.financial.view',
@@ -66,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'table.assign',
     'table.session.close',
     'assistance.handle',
+    'bill.manage',
     'payment.cash',
   ],
   waiter: [
@@ -76,6 +85,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'table.handover.own',
     'table.session.close',
     'assistance.handle',
+    'bill.manage',
   ],
   kitchen_manager: ['branch.view', 'order.serve', 'kitchen.update'],
   kitchen_staff: ['branch.view', 'kitchen.update'],

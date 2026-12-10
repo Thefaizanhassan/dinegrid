@@ -1,5 +1,7 @@
 import {
   ADDON_GROUPS_MAX,
+  effectiveGstRateBps,
+  effectiveServiceChargeBps,
   MEDIA_LABELS,
   MEDIA_RULES,
   MENU_CATEGORIES_MAX,
@@ -37,6 +39,7 @@ import type {
 import type { TenantDb } from '../../db/tenant';
 import type { TenantContext } from '../../env';
 import { PRICES_INCLUDE_TAX } from '../../lib/config';
+import { billingSettingsOf } from '../billing/service';
 import { sha256HexBytes } from '../../lib/crypto';
 import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
@@ -230,7 +233,7 @@ async function getCategoryRow(tdb: TenantDb, id: string) {
  * groups and options are offered. Guests (Task 2.6) and order pricing (Task 2.9) use this.
  */
 export async function buildOutletMenu(tdb: TenantDb, branchId: string): Promise<OutletMenuDto> {
-  const [categories, items, variants, links, groups, options, states] = await Promise.all([
+  const [categories, items, variants, links, groups, options, states, billing] = await Promise.all([
     repo.listCategories(tdb, 'active'),
     repo.listItems(tdb, 'active'),
     repo.listVariants(tdb),
@@ -238,7 +241,10 @@ export async function buildOutletMenu(tdb: TenantDb, branchId: string): Promise<
     repo.listGroups(tdb, 'active'),
     repo.listOptions(tdb),
     repo.listOutletStates(tdb, { branchId }),
+    billingSettingsOf(tdb),
   ]);
+  // Every dish carries the restaurant's GST rate (D-186); the per-dish rate is not used.
+  const gstRateBps = effectiveGstRateBps(billing);
   const variantsOf = groupBy(variants, (v) => v.itemId);
   const linksOf = groupBy(links, (l) => l.itemId);
   const optionsOf = groupBy(options, (o) => o.groupId);
@@ -252,6 +258,8 @@ export async function buildOutletMenu(tdb: TenantDb, branchId: string): Promise<
   return {
     branchId,
     pricesIncludeTax: PRICES_INCLUDE_TAX,
+    gstRateBps,
+    serviceChargeBps: effectiveServiceChargeBps(billing),
     categories: categories
       .map((c) => ({
         id: c.id,
@@ -266,7 +274,7 @@ export async function buildOutletMenu(tdb: TenantDb, branchId: string): Promise<
               name: item.name,
               description: item.description,
               foodType: item.foodType,
-              taxRateBps: item.taxRateBps,
+              taxRateBps: gstRateBps,
               imageUrl: image ? mediaUrl(image.id) : null,
               availability:
                 stateOf.get(item.id) === 'sold_out'

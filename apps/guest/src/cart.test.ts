@@ -13,6 +13,8 @@ import {
 const MENU: OutletMenuDto = {
   branchId: 'b1',
   pricesIncludeTax: false,
+  gstRateBps: 500,
+  serviceChargeBps: 0,
   categories: [
     {
       id: 'mains',

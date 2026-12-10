@@ -125,7 +125,7 @@ export async function guest(token: string, name?: string) {
   return phone;
 }
 
-/** Full tikka, hot, with cheese, ×2 (₹700 + 5 %) and a lassi (₹99 + 18 %). */
+/** Full tikka, hot, with cheese, ×2 (₹700 + 5 %) and a lassi (₹99 + 5 %). */
 export function sampleOrder(m: Menu) {
   return {
     lines: [
@@ -139,7 +139,8 @@ export function sampleOrder(m: Menu) {
       { itemId: m.lassi, variantId: m.lassiRegular, quantity: 1 },
     ],
     note: null,
-    expectedTotalMinor: 73_500 + 11_682,
+    // The lassi is set to 18 % in the menu, but every dish is priced at the restaurant's 5 % (D-186).
+    expectedTotalMinor: 73_500 + 10_395,
   };
 }
 

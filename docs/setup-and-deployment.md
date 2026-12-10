@@ -214,12 +214,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `order.kitchen_updated`. Nothing references it, so it is copied, dropped and renamed in one step | (as above) |
 | `0017_assistance.sql` | `assistance_requests` | A guest's call for a waiter or request for the bill (Task 3.4): outlet, table, sitting, the guest place that asked, kind (`call_waiter`, `bill`), status (`open`, `acknowledged`, `resolved`, `cancelled`), when it was asked, acknowledged (and by whom) and closed (and by whom, when resolved by staff), version. At most one open request of each kind per sitting | Yes |
 | `0018_staff_orders.sql` | rebuilds `orders`, `order_items`, `order_item_addons`, `kitchen_items` | Orders taken by staff at the table (Task 4.1): `orders.guest_session_id` and `guest_number` become optional and `taken_by_user_id` is added; each order comes from exactly one of a phone or a member of staff, who confirms it as they send it. Every table pointing at `orders` is rebuilt with it (D1 enforces foreign keys); existing rows are copied unchanged | Yes |
+| `0019_billing.sql` | creates `billing_settings`, `invoice_series`, `bills`, `bill_lines` | Billing (Tasks 4.2, 4.3): the restaurant's GST and service charge settings, issued bills with their amounts and invoice numbers, the order lines each bill charges (each at most once) and the last invoice number per outlet and financial year. New tables only | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0018_staff_orders.sql` (Task 4.1; Task 3.5, the public home page and Task 4.0 added none). Later tasks add new files (`0019_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0019_billing.sql` (Tasks 4.2 and 4.3; Task 3.5, the public home page and Task 4.0 added none). Later tasks add new files (`0020_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 

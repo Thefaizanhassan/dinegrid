@@ -283,14 +283,13 @@ function ItemEditor({
                 options={FOOD_TYPES.map((t) => [t, FOOD_TYPE_LABELS[t]] as const)}
                 onChange={(e) => setValues({ ...values, foodType: e.target.value as FoodType })}
               />
-              <TextField
-                label="GST rate (%)"
-                inputMode="decimal"
-                hint="Most restaurant food is 5 %"
-                value={values.tax}
-                error={errors.taxRateBps}
-                onChange={set('tax')}
-              />
+              <div className="field">
+                <span className="field__label">GST</span>
+                <p className="field__hint">
+                  Set once for the whole restaurant in{' '}
+                  <Link to="/billing-settings">Billing settings</Link>.
+                </p>
+              </div>
             </div>
             <TextArea
               label="Description"
