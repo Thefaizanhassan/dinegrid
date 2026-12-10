@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
  * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
  * counter screen's alerts and automatic confirmation → kitchen stations, the kitchen display and
- * serving → sign out and in → suspension and reactivation.
+ * serving → a guest calls a waiter and asks for the bill → sign out and in → suspension and reactivation.
  */
 
 const ADMIN = {
@@ -778,6 +778,81 @@ test('the kitchen prepares an order at its stations and the waiter serves it', a
   await waiter.getByRole('button', { name: 'Confirmed', exact: true }).click();
   const served = waiter.getByRole('listitem', { name: 'Order #4' });
   await expect(served.locator('.order__badges')).toContainText('Served');
+  await context.close();
+});
+
+test('a guest calls a waiter and asks for the bill; only the table’s waiter answers', async ({
+  browser,
+}) => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  const waiterNav = waiter.getByRole('navigation', { name: 'Main' });
+  // The owner hands table T1 back to the waiter.
+  await nav.getByRole('link', { name: 'Waiter assignments' }).click();
+  await owner
+    .getByLabel('Waiter for table T1')
+    .selectOption({ label: `${WAITER.name} (0 tables)` });
+  await owner.getByRole('button', { name: 'Hand over table T1', exact: true }).click();
+  await expect(owner.getByText(`Table T1 is now served by ${WAITER.name}.`)).toBeVisible();
+
+  // The waiter's phone: their table with its guests and orders, and no calls yet.
+  await waiterNav.getByRole('link', { name: 'My tables' }).click();
+  await expect(waiter.getByText('Live', { exact: true })).toBeVisible();
+  const card = waiter.getByRole('listitem', { name: 'Table T1' });
+  await expect(card).toContainText('Order #4');
+  await expect(card).toContainText('Served');
+  const calls = waiter.getByRole('region', { name: /^Calls/ });
+  await expect(calls).toContainText('No one is waiting for you.');
+  // The owner answers calls too, but not at another waiter's table.
+  await nav.getByRole('link', { name: 'My tables' }).click();
+  await expect(owner.getByText('Live', { exact: true })).toBeVisible();
+  const ownerCalls = owner.getByRole('region', { name: /^Calls/ });
+  await expect(ownerCalls).toContainText('No one is waiting for you.');
+
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone = await context.newPage();
+  await phone.goto(qrPath);
+  await phone.getByRole('button', { name: 'Join table' }).click();
+  await expect(phone.getByRole('heading', { name: 'You are at table T1' })).toBeVisible();
+  const help = phone.getByRole('region', { name: 'Need anything?' });
+  await help.getByRole('button', { name: 'Call a waiter' }).click();
+  await expect(help).toContainText('Waiter called. Someone will be with you shortly.');
+
+  // It reaches the waiter live, and nobody else.
+  await expect(waiter.getByText('New: Table T1 calls a waiter')).toBeVisible();
+  const call = calls.getByRole('listitem', { name: 'Table T1 calls a waiter' });
+  await expect(call).toBeVisible();
+  await expect(card.locator('.order__badges')).toContainText('Calling');
+  await expect(ownerCalls).toContainText('No one is waiting for you.');
+
+  await call.getByRole('button', { name: 'On my way' }).click();
+  await expect(help).toContainText('A waiter is on the way.');
+  await expect(call).toContainText(`${WAITER.name} is on the way`);
+
+  await help.getByRole('button', { name: 'Ask for the bill' }).click();
+  await expect(help).toContainText('Bill requested.');
+  const bill = calls.getByRole('listitem', { name: 'Table T1 asks for the bill' });
+  await expect(bill).toBeVisible();
+  await call.getByRole('button', { name: 'Done' }).click();
+  await expect(call).toHaveCount(0);
+  await expect(help.getByRole('button', { name: 'Call a waiter' })).toBeVisible();
+
+  // Handing the table over hands over its open bill request too.
+  await card.getByLabel('Hand table T1 to').selectOption({ label: `${OWNER.name} (0 tables)` });
+  await card.getByRole('button', { name: 'Hand over', exact: true }).click();
+  await expect(waiter.getByText(`Table T1 handed over to ${OWNER.name}.`)).toBeVisible();
+  await expect(calls).toContainText('No one is waiting for you.');
+  const ownerBill = ownerCalls.getByRole('listitem', { name: 'Table T1 asks for the bill' });
+  await expect(ownerBill).toBeVisible();
+  await ownerBill.getByRole('button', { name: 'Done' }).click();
+  await expect(ownerBill).toHaveCount(0);
+  await expect(help.getByRole('button', { name: 'Ask for the bill' })).toBeVisible();
+
+  // A call taken back by the guest leaves the waiter's list.
+  await help.getByRole('button', { name: 'Call a waiter' }).click();
+  const again = ownerCalls.getByRole('listitem', { name: 'Table T1 calls a waiter' });
+  await expect(again).toBeVisible();
+  await help.getByRole('button', { name: 'Cancel the call' }).click();
+  await expect(again).toHaveCount(0);
   await context.close();
 });
 

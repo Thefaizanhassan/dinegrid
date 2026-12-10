@@ -166,5 +166,5 @@ export async function staff(
       .insert(membershipBranches)
       .values({ membershipId: m.id, branchId, tenantId, createdAt: Date.now() });
   }
-  return { userId: user.id, client: await signIn(user.email, user.password) };
+  return { userId: user.id, membershipId: m.id, client: await signIn(user.email, user.password) };
 }

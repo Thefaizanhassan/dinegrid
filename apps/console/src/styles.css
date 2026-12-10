@@ -1000,3 +1000,79 @@ form > fieldset[disabled] {
 .badge--progress-served {
   background: var(--line);
 }
+
+/* The waiter's phone: calls and tables (Task 3.4) */
+.call-notice {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  border: 1px solid #e2b33c;
+  font-weight: 600;
+}
+.calls h2 {
+  margin-top: 0;
+}
+.calls__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.call {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #e2b33c;
+}
+.call--acknowledged {
+  border-left-color: #1b7f3b;
+}
+.call__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.call__actions button {
+  min-height: 2.75rem;
+  min-width: 6rem;
+}
+.badge--call-call_waiter,
+.badge--call-bill {
+  background: var(--warn-bg);
+  color: #7a5200;
+}
+.waiter-table__orders {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.waiter-table__orders .order__lines {
+  margin: 0.25rem 0 0;
+}
+.waiter-table > button.primary {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0.25rem 0 0.75rem;
+}
+@media (max-width: 600px) {
+  .waiter__tables {
+    grid-template-columns: 1fr;
+  }
+  .call__actions {
+    width: 100%;
+  }
+  .call__actions button {
+    flex: 1;
+  }
+}

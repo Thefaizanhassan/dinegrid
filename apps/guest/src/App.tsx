@@ -18,6 +18,7 @@ import {
 import { CartSheet } from './CartSheet';
 import { formatInr, tokenFromPath } from './menu';
 import { useTableLive } from './live';
+import { HelpPanel } from './HelpPanel';
 import { MenuView } from './MenuView';
 import { OrdersPanel } from './OrdersPanel';
 import { TablePanel } from './TablePanel';
@@ -31,7 +32,8 @@ type State =
 /**
  * What a table's QR code opens (Task 2.6): the restaurant's branding, the table, the
  * guest's place at it (Task 2.7), the menu of its outlet as the server offers it now, and,
- * once the guest has joined the table, their order (Task 2.9), kept up to date live (Task 3.1).
+ * once the guest has joined the table, their order (Task 2.9), kept up to date live (Task 3.1),
+ * and buttons to call a waiter or ask for the bill (Task 3.4).
  */
 export function App() {
   const [token] = useState(() => tokenFromPath(window.location.pathname));
@@ -42,6 +44,7 @@ export function App() {
   const [ordersVersion, setOrdersVersion] = useState(0);
   const [placed, setPlaced] = useState<string | null>(null);
   const [tableVersion, setTableVersion] = useState(0);
+  const [helpVersion, setHelpVersion] = useState(0);
 
   useEffect(() => {
     if (token) saveCart(token, cart);
@@ -57,6 +60,7 @@ export function App() {
   const live = useTableLive(joinedHere, (change) => {
     if (change.table) setTableVersion((v) => v + 1);
     if (change.orders) setOrdersVersion((v) => v + 1);
+    if (change.help) setHelpVersion((v) => v + 1);
   });
 
   /** `quietly`: a refresh in the background keeps the menu on screen if it fails. */
@@ -163,6 +167,7 @@ export function App() {
           {placed}
         </p>
       ) : null}
+      {joinedHere ? <HelpPanel version={helpVersion} live={live === 'live'} /> : null}
       {joinedHere ? <OrdersPanel version={ordersVersion} live={live === 'live'} /> : null}
       <MenuView
         menu={state.menu}

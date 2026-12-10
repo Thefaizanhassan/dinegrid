@@ -522,3 +522,17 @@ export async function decideOrder(
   }
   return getOrder(tdb, ctx, id);
 }
+
+/** The orders of some sittings (staff view), turned-down ones left out (waiter screen, Task 3.4). */
+export async function sittingOrders(
+  tdb: TenantDb,
+  diningSessionIds: readonly string[],
+): Promise<OrderDto[]> {
+  const rows = (
+    await Promise.all(diningSessionIds.map((id) => repo.sessionOrders(tdb, id)))
+  ).flat();
+  return loadOrders(
+    tdb,
+    rows.filter((r) => r.order.status !== 'rejected'),
+  );
+}

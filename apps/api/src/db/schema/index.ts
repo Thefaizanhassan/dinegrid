@@ -15,3 +15,4 @@ export * from './orders';
 export * from './outbox';
 export * from './branch-settings';
 export * from './kitchen';
+export * from './assistance';

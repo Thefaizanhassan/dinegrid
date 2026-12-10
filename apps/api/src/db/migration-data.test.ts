@@ -63,7 +63,7 @@ async function copyRows(tables: string[]) {
 
 const rows = async (db: D1Database, sql: string) => (await db.prepare(sql).all()).results;
 
-describe('0015 rebuilds the order tables and 0016 the outbox', () => {
+describe('0015 rebuilds the order tables, 0016 and 0017 the outbox', () => {
   it('keeps every order, line and add-on and the links between them', async () => {
     const { owner, tokens, menu } = await setup();
     const meera = await guest(tokens[0], 'Meera');
@@ -126,5 +126,13 @@ describe('0015 rebuilds the order tables and 0016 the outbox', () => {
     expect(await snapshot(mdb())).toEqual(copied);
     expect(await rows(mdb(), 'PRAGMA foreign_key_check')).toEqual([]);
     expect(await rows(mdb(), 'SELECT count(*) AS n FROM kitchen_items')).toEqual([{ n: 0 }]);
+
+    // 0017 rebuilds outbox_events again (assistance and table events): still every event.
+    await applyD1Migrations(mdb(), env.TEST_MIGRATIONS.slice(0, before + 3));
+    expect(env.TEST_MIGRATIONS[before + 2]?.name).toMatch(/^0017_/);
+    expect(await rows(mdb(), 'SELECT * FROM outbox_events ORDER BY id')).toEqual(events);
+    expect(await snapshot(mdb())).toEqual(copied);
+    expect(await rows(mdb(), 'PRAGMA foreign_key_check')).toEqual([]);
+    expect(await rows(mdb(), 'SELECT count(*) AS n FROM assistance_requests')).toEqual([{ n: 0 }]);
   });
 });

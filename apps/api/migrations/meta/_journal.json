@@ -120,6 +120,13 @@
       "when": 1796889358411,
       "tag": "0016_kitchen",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796908039019,
+      "tag": "0017_assistance",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 export * from './api';
 export * from './assignments';
+export * from './assistance';
 export * from './audit';
 export * from './auth';
 export * from './branches';

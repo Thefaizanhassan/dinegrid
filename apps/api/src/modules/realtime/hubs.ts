@@ -68,7 +68,7 @@ abstract class Hub extends DurableObject<Env> {
   async publish(event: HubEvent, now: number): Promise<number> {
     const message: RealtimeServerMessage = { type: 'event', event: this.view(event) };
     let sent = 0;
-    for (const ws of this.ctx.getWebSockets()) {
+    for (const ws of this.recipients(event)) {
       const connection = ws.deserializeAttachment() as HubConnection;
       if (connection.expiresAt <= now) {
         safeClose(ws, REALTIME_CLOSE.REAUTHENTICATE, 'Reconnect');
@@ -86,6 +86,10 @@ abstract class Hub extends DurableObject<Env> {
   }
 
   protected abstract view(event: HubEvent): RealtimeEventDto;
+  /** The connections an event goes to; all of them unless a hub narrows it. */
+  protected recipients(_event: HubEvent): WebSocket[] {
+    return this.ctx.getWebSockets();
+  }
   protected afterPublish(_event: HubEvent): void {}
 
   protected closeExpired(now: number) {
@@ -104,13 +108,30 @@ abstract class Hub extends DurableObject<Env> {
   }
 }
 
+/**
+ * The key in an event's data that limits it to one member's screens (Task 3.4): a guest's
+ * call reaches the table's waiter only. Absent or null: every staff screen of the outlet.
+ * Never sent to screens.
+ */
+export const AUDIENCE_KEY = 'audience';
+
 /** One per outlet (named by its branch id): the outlet's staff screens. */
 export class BranchHub extends Hub {
   protected readonly maxConnections = 200;
 
   protected view(event: HubEvent): RealtimeEventDto {
-    const { id, type, entity, at, data } = event;
+    const { id, type, entity, at } = event;
+    const data = Object.fromEntries(
+      Object.entries(event.data).filter(([key]) => key !== AUDIENCE_KEY),
+    );
     return { id, type, entity, at, data };
+  }
+
+  protected override recipients(event: HubEvent): WebSocket[] {
+    const audience = event.data[AUDIENCE_KEY];
+    return typeof audience === 'string'
+      ? this.ctx.getWebSockets(`member:${audience}`)
+      : this.ctx.getWebSockets();
   }
 }
 

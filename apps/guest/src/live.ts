@@ -10,13 +10,17 @@ import { useEffect, useRef, useState } from 'react';
 /** Events that arrive close together cause one refresh. */
 const COALESCE_MS = 250;
 
-export type LiveChange = { table: boolean; orders: boolean };
+export type LiveChange = { table: boolean; orders: boolean; help: boolean };
+
+const NOTHING: LiveChange = { table: false, orders: false, help: false };
+const EVERYTHING: LiveChange = { table: true, orders: true, help: true };
 
 /** Which part of the page an event concerns. */
 export function changeFor(type: RealtimeEventType): LiveChange {
-  return type.startsWith('order.')
-    ? { table: false, orders: true }
-    : { table: true, orders: false };
+  if (type.startsWith('order.')) return { ...NOTHING, orders: true };
+  if (type.startsWith('assistance.')) return { ...NOTHING, help: true };
+  // A closed table also ends its requests.
+  return { ...NOTHING, table: true, help: type === 'dining.closed' };
 }
 
 /**
@@ -45,6 +49,7 @@ export function useTableLive(
       pending = {
         table: change.table || (pending?.table ?? false),
         orders: change.orders || (pending?.orders ?? false),
+        help: change.help || (pending?.help ?? false),
       };
       timer ??= setTimeout(() => {
         timer = null;
@@ -65,13 +70,11 @@ export function useTableLive(
       timers: { set: (run, ms) => setTimeout(run, ms), clear: (id) => clearTimeout(id as number) },
       onStatus: setStatus,
       onMessage: (message) =>
-        queue(
-          message.type === 'hello' ? { table: true, orders: true } : changeFor(message.event.type),
-        ),
+        queue(message.type === 'hello' ? EVERYTHING : changeFor(message.event.type)),
       shouldReconnect: (code) => {
         if (code === REALTIME_CLOSE.LEFT || code === REALTIME_CLOSE.CLOSED) {
           // No longer at this table: the table panel reads the guest's place again.
-          queue({ table: true, orders: false });
+          queue({ ...NOTHING, table: true });
           return false;
         }
         return true;

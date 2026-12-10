@@ -23,6 +23,8 @@ export const PERMISSIONS = [
   'table.assign',
   'table.handover.own',
   'table.session.close',
+  /** Answer guests' calls and bill requests: their tables' calls, or any table without a waiter (Task 3.4). */
+  'assistance.handle',
   'kitchen.update',
   'payment.cash',
   'refund.approve',
@@ -47,6 +49,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'order.serve',
     'table.assign',
     'table.session.close',
+    'assistance.handle',
     'kitchen.update',
     'payment.cash',
     'refund.approve',
@@ -58,6 +61,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'order.serve',
     'table.assign',
     'table.session.close',
+    'assistance.handle',
     'payment.cash',
   ],
   waiter: [
@@ -66,6 +70,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'order.serve',
     'table.handover.own',
     'table.session.close',
+    'assistance.handle',
   ],
   kitchen_manager: ['branch.view', 'order.serve', 'kitchen.update'],
   kitchen_staff: ['branch.view', 'kitchen.update'],

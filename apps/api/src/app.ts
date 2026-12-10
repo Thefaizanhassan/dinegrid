@@ -19,6 +19,7 @@ import { registrationRoutes } from './modules/registration/routes';
 import { mediaRoutes } from './modules/media/routes';
 import { menuRoutes } from './modules/menu/routes';
 import { guestOrderRoutes, orderRoutes } from './modules/orders/routes';
+import { assistanceRoutes, guestAssistanceRoutes } from './modules/assistance/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
 import { planRoutes } from './modules/plans/routes';
 import { profileRoutes } from './modules/profile/routes';
@@ -74,6 +75,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant', diningRoutes);
   app.route('/api/v1/tenant', orderRoutes);
   app.route('/api/v1/tenant', kitchenRoutes);
+  app.route('/api/v1/tenant', assistanceRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);
@@ -81,6 +83,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/public', publicRoutes);
   app.route('/api/v1/guest', guestSessionRoutes);
   app.route('/api/v1/guest', guestOrderRoutes);
+  app.route('/api/v1/guest', guestAssistanceRoutes);
   app.route('/api/v1/realtime', realtimeRoutes);
   // A table's QR address: the guest app's page (wrangler.jsonc runs the Worker first for /t/*).
   app.route('/t', guestAppRoutes);

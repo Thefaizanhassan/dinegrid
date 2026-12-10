@@ -212,11 +212,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `menu_item_stations` | Which station makes a dish in an outlet (one row per dish and outlet); no row means the default station | Yes |
 | | `kitchen_items` | One row per order line once the order is confirmed: its station, status (`queued`, `preparing`, `ready`, `served`), the time of each step, who made the last one, version. Orders confirmed before this migration have none | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `order.kitchen_updated`. Nothing references it, so it is copied, dropped and renamed in one step | (as above) |
+| `0017_assistance.sql` | `assistance_requests` | A guest's call for a waiter or request for the bill (Task 3.4): outlet, table, sitting, the guest place that asked, kind (`call_waiter`, `bill`), status (`open`, `acknowledged`, `resolved`, `cancelled`), when it was asked, acknowledged (and by whom) and closed (and by whom, when resolved by staff), version. At most one open request of each kind per sitting | Yes |
+| | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0016_kitchen.sql` (Task 3.3). Later tasks add new files (`0017_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0017_assistance.sql` (Task 3.4). Later tasks add new files (`0018_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -452,6 +454,7 @@ Cron trigger: `* * * * *` (every minute) in every environment: delivers live-upd
 | Kitchen stations and routes per outlet | Console **Kitchen stations** page (stored in `kitchen_stations`, `menu_item_stations`) | none | Which station makes each dish; the first station added is the default. Not an environment setting: each outlet's managers set it up |
 | `STATIONS_PER_BRANCH_MAX`, `STATION_NAME_MAX_LENGTH`, `STATION_ROUTES_MAX` | `packages/shared/src/kitchen.ts` | 20, 40, 100 | Active stations per outlet; name length; dishes routed in one request (the console splits bigger saves) |
 | `KITCHEN_ITEMS_PER_CHANGE_MAX`, `KITCHEN_VIEW_LIMIT` | same | 50, 300 | Items moved by one tap (a ticket); open items the kitchen display reads at once |
+| `ASSISTANCE_GUEST_RULE`, `ASSISTANCE_IP_RULE` | `apps/api/src/modules/assistance/service.ts` | 30 per guest place, 600 per IP per hour | Calls for a waiter and bill requests (asking again for an open request also counts) |
 | `PRICES_INCLUDE_TAX` | `apps/api/src/lib/config.ts` | `false` | Whether menu prices already include GST. `false` (assumed until the owner decides, D-125): GST is added on top of each line from the item's GST rate, and guests see "Prices do not include GST". `true`: GST is worked out from inside the price. Changing it needs a deployment; orders already placed keep the way they were priced (`orders.tax_inclusive`) |
 
 ### Console build settings (`apps/console/.env.<mode>`)

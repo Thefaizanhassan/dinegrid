@@ -559,6 +559,38 @@ img {
   border-left: 4px solid var(--guest-accent);
   background: var(--guest-card);
 }
+.help {
+  margin: 1rem 1.25rem 0;
+}
+.help h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.help__buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+}
+.help__ask {
+  min-height: 3rem;
+}
+.help__state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--guest-line);
+  border-left: 4px solid var(--guest-accent);
+  background: var(--guest-card);
+}
+.help__state p {
+  margin: 0;
+}
+.help__state--acknowledged {
+  border-left-color: #1b7f3b;
+}
 .orders {
   margin: 1rem 1.25rem 0;
 }

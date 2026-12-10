@@ -559,6 +559,8 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 
 **As built in Task 3.3** (D-151 – D-161): migration 0016 adds `kitchen_stations`, `menu_item_stations` (dish → station per outlet; no row = the default station) and `kitchen_items` (one per order line, keyed by the line id, so a line enters the kitchen once), and rebuilds `outbox_events` for the event `order.kitchen_updated`. Lines are queued in the confirmation's batch (staff or automatic); items move one step at a time with a batch assertion that every item is still where the request says, so concurrent taps make one change. Order progress is derived (`orderProgress`), not stored. Code: `apps/api/src/modules/kitchen/`, `packages/shared/src/kitchen.ts`, console `pages/Kitchen.tsx` and `pages/Stations.tsx`.
 
+**As built in Task 3.4** (D-162 – D-169): migration 0017 adds `assistance_requests` (one open request per kind and sitting, by a partial unique index) and rebuilds `outbox_events` for `assistance.requested`, `assistance.updated` and `table.updated`. Who sees a request is decided when it is read, from the table's active assignment (the waiter, or everyone with `assistance.handle` when the table has none), so it follows handovers. Live events carry the waiter as `audience`, and the outlet hub sends them only to that member's connections. The console's My tables page is the phone-first waiter screen (`GET /tenant/branches/:id/waiter`). Code: `apps/api/src/modules/assistance/`, `packages/shared/src/assistance.ts`, console `pages/MyTables.tsx`, guest `HelpPanel.tsx`.
+
 ### Later phases (summary)
 
 - **Phase 2**: tables/floors/QR + waiter table assignments → menu catalogue → guest app → dining & guest sessions → multi-guest → OTP → order placement with server pricing and idempotency.

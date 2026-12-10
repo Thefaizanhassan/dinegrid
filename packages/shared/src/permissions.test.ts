@@ -29,6 +29,7 @@ const EXPECTED: Record<Permission, MembershipRole[]> = {
   'table.assign': ['owner', 'restaurant_manager', 'branch_manager', 'counter'],
   'table.handover.own': ['owner', 'restaurant_manager', 'waiter'],
   'table.session.close': ['owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter'],
+  'assistance.handle': ['owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter'],
   'kitchen.update': [
     'owner',
     'restaurant_manager',

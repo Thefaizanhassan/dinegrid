@@ -396,6 +396,48 @@ describe('migrations', () => {
     expect(outbox?.sql).toContain("'order.kitchen_updated'");
   });
 
+  it('create assistance requests and allow their events (0017)', async () => {
+    expect(Object.keys(await columns('assistance_requests')).sort()).toEqual(
+      [
+        'acknowledged_at',
+        'acknowledged_by_user_id',
+        'branch_id',
+        'closed_at',
+        'closed_by_user_id',
+        'created_at',
+        'dining_session_id',
+        'guest_session_id',
+        'id',
+        'kind',
+        'status',
+        'table_id',
+        'tenant_id',
+        'updated_at',
+        'version',
+      ].sort(),
+    );
+    const fks = (
+      await env.DB.prepare(
+        'SELECT DISTINCT "table" FROM pragma_foreign_key_list(\'assistance_requests\') ORDER BY 1',
+      ).all<{ table: string }>()
+    ).results.map((r) => r.table);
+    expect(fks).toEqual(['dining_sessions', 'guest_sessions', 'tenants', 'users']);
+    const open = await env.DB.prepare(
+      "SELECT sql FROM sqlite_schema WHERE name = 'assistance_requests_open_unique'",
+    ).first<{ sql: string }>();
+    expect(open?.sql).toMatch(/WHERE .*'open'.*'acknowledged'/s);
+    const outbox = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'outbox_events'",
+    ).first<{ sql: string }>();
+    for (const value of ["'assistance.requested'", "'table.updated'", "'assistance_request'"]) {
+      expect(outbox?.sql).toContain(value);
+    }
+    const due = await env.DB.prepare(
+      "SELECT name FROM sqlite_schema WHERE name = 'outbox_events_due_idx'",
+    ).first();
+    expect(due).not.toBeNull();
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

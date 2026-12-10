@@ -4,12 +4,7 @@ import {
   createScheduledController,
   waitOnExecutionContext,
 } from 'cloudflare:test';
-import {
-  REALTIME_CLOSE,
-  type MembershipRole,
-  type RealtimeEventType,
-  type RealtimeServerMessage,
-} from '@dinegrid/shared';
+import { REALTIME_CLOSE, type MembershipRole } from '@dinegrid/shared';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
@@ -18,6 +13,7 @@ import { TenantDb } from '../../db/tenant';
 import worker from '../../index';
 import { manualClock } from '../../../test/helpers/clock';
 import { testClient, type TestClient } from '../../../test/helpers/http';
+import { connect, open, received, settle, types, until } from '../../../test/helpers/live';
 import { addMember, signIn, tenantWithMember } from '../../../test/helpers/tenants';
 import { createUser } from '../../../test/helpers/users';
 import { deliverDue, OUTBOX_MAX_ATTEMPTS, retryDelay, sweep } from './delivery';
@@ -33,58 +29,6 @@ let seq = 0;
 // ---------------------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------------------
-
-type Live = {
-  ws: WebSocket;
-  messages: RealtimeServerMessage[];
-  closed: { code: number; reason: string } | null;
-};
-
-/** Opens a live connection with `client`'s cookie and collects what arrives. */
-async function connect(client: TestClient, path: string, headers: Record<string, string> = {}) {
-  const res = await client.request('GET', path, undefined, { upgrade: 'websocket', ...headers });
-  if (res.status !== 101) return { status: res.status, body: res.body, live: null };
-  const ws = res.res.webSocket;
-  if (!ws) throw new Error('no socket');
-  const live: Live = { ws, messages: [], closed: null };
-  ws.addEventListener('message', (e) => {
-    if (typeof e.data === 'string' && e.data !== 'pong') {
-      live.messages.push(JSON.parse(e.data) as RealtimeServerMessage);
-    }
-  });
-  ws.addEventListener('close', (e) => {
-    live.closed = { code: e.code, reason: e.reason };
-  });
-  ws.accept();
-  return { status: res.status, body: res.body, live };
-}
-
-async function open(client: TestClient, path: string) {
-  const c = await connect(client, path);
-  expect(c.status).toBe(101);
-  if (!c.live) throw new Error('not connected');
-  await until(() => c.live?.messages.some((m) => m.type === 'hello') ?? false);
-  return c.live;
-}
-
-async function until(check: () => boolean, what = 'condition') {
-  for (let i = 0; i < 200; i++) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error(`timed out waiting for ${what}`);
-}
-
-const events = (live: Live) => live.messages.flatMap((m) => (m.type === 'event' ? [m.event] : []));
-const types = (live: Live) => events(live).map((e) => e.type);
-
-async function received(live: Live, type: RealtimeEventType) {
-  await until(() => types(live).includes(type), type);
-  return events(live).find((e) => e.type === type);
-}
-
-/** Lets in-flight messages arrive, so a "nothing arrived" check means something. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 async function outlet(client: TestClient) {
   seq++;

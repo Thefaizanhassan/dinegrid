@@ -19,10 +19,22 @@ export const REALTIME_EVENT_TYPES = [
   'dining.guest_updated',
   'dining.closed',
   'assignment.changed',
+  /** A guest called a waiter or asked for the bill; only the table's waiter hears it (Task 3.4). */
+  'assistance.requested',
+  /** A request was answered, done or taken back (same audience). */
+  'assistance.updated',
+  /** Something every floor screen shows changed at a table, e.g. the bill was asked for. */
+  'table.updated',
 ] as const;
 export type RealtimeEventType = (typeof REALTIME_EVENT_TYPES)[number];
 
-export const REALTIME_ENTITY_TYPES = ['order', 'dining_session', 'guest_session', 'table'] as const;
+export const REALTIME_ENTITY_TYPES = [
+  'order',
+  'dining_session',
+  'guest_session',
+  'table',
+  'assistance_request',
+] as const;
 export type RealtimeEntityType = (typeof REALTIME_ENTITY_TYPES)[number];
 
 /** What a screen receives about one change. */
@@ -69,6 +81,10 @@ export const ORDER_EVENTS: readonly RealtimeEventType[] = [
   'order.confirmed',
   'order.rejected',
   'order.kitchen_updated',
+];
+export const ASSISTANCE_EVENTS: readonly RealtimeEventType[] = [
+  'assistance.requested',
+  'assistance.updated',
 ];
 export const DINING_EVENTS: readonly RealtimeEventType[] = [
   'dining.guest_joined',
