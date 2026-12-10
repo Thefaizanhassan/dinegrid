@@ -11,6 +11,7 @@ import { api } from '../lib/api';
 import { formatInr } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
+import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 import { Turnstile, TURNSTILE_SITE_KEY } from '../lib/turnstile';
 
@@ -67,7 +68,7 @@ export function RegisterPage() {
     };
   }, [values.slug]);
 
-  if (me) return <Navigate to="/" replace />;
+  if (me) return <Navigate to={CONSOLE_HOME} replace />;
 
   function set<K extends keyof typeof values>(key: K, value: (typeof values)[K]) {
     setValues((v) => {
@@ -91,7 +92,7 @@ export function RegisterPage() {
     await submit(registerRestaurantSchema, body, async (input) => {
       await api.post('/registration', input);
       await refresh();
-      navigate('/', { replace: true });
+      navigate(CONSOLE_HOME, { replace: true });
     });
   }
 
@@ -197,6 +198,9 @@ export function RegisterPage() {
         </button>
         <p className="small">
           Already registered? <Link to="/login">Sign in</Link>
+        </p>
+        <p className="small">
+          <Link to="/">← Back to the DineGrid home page</Link>
         </p>
       </form>
     </div>

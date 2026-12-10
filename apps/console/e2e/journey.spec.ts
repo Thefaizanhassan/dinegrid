@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * One restaurant's first day, through the real UI and API:
- * register → Super Admin approves and sets the plan → outlet → invite → staff member joins
+ * the public home page → register → Super Admin approves and sets the plan → outlet → invite → staff member joins
  * → floors, tables and QR codes → a guest scans a code → waiter assignment and handover
  * → branding with a logo → the menu, add-ons and outlet availability → a guest browses the
  * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
@@ -62,6 +62,29 @@ test.afterAll(async () => {
   await admin.context().close();
 });
 
+test('a visitor reads the public home page and finds sign-in and registration', async () => {
+  await owner.goto('/');
+  await expect(owner).toHaveURL(/\/$/);
+  await expect(owner.getByRole('heading', { level: 1 })).toContainText('Run every table');
+  await expect(owner).toHaveTitle(/DineGrid/);
+  // The page's anchors lead to its own sections.
+  await owner
+    .getByRole('navigation', { name: 'On this page' })
+    .getByRole('link', { name: 'Floor' })
+    .click();
+  await expect(owner).toHaveURL(/#floor$/);
+  await expect(owner.getByRole('heading', { name: /Know every table/ })).toBeInViewport();
+  // Staff sign in from the header; the login page leads back home.
+  await owner.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
+  await expect(owner).toHaveURL(/\/login$/);
+  await owner.getByRole('link', { name: /Back to the DineGrid home page/ }).click();
+  await expect(owner).toHaveURL(/\/$/);
+  // Restaurant owners register from the hero.
+  await owner.getByRole('link', { name: 'Register your restaurant' }).first().click();
+  await expect(owner).toHaveURL(/\/register$/);
+  await expect(owner.getByRole('heading', { name: 'Register your restaurant' })).toBeVisible();
+});
+
 test('a visitor is sent to sign in, and wrong passwords are refused', async () => {
   await owner.goto('/branches');
   await expect(owner).toHaveURL(/\/login\?next=%2Fbranches/);
@@ -118,7 +141,7 @@ test('the Super Admin approves the restaurant and records a paid plan', async ()
 });
 
 test('the owner adds an outlet', async () => {
-  await owner.goto('/');
+  await owner.goto('/dashboard');
   const nav = owner.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('link', { name: 'Outlets' }).click();
   await owner.getByRole('button', { name: 'Add outlet' }).click();
@@ -238,7 +261,7 @@ test('a guest scanning the QR code sees the restaurant and the table', async ({ 
 });
 
 test('the owner gives a table to the waiter, who hands it back', async () => {
-  await owner.goto('/');
+  await owner.goto('/dashboard');
   await owner
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Waiter assignments' })
@@ -250,7 +273,7 @@ test('the owner gives a table to the waiter, who hands it back', async () => {
   await expect(owner.getByText(`Table T1 is now served by ${WAITER.name}.`)).toBeVisible();
 
   const nav = waiter.getByRole('navigation', { name: 'Main' });
-  await waiter.goto('/');
+  await waiter.goto('/dashboard');
   await expect(nav.getByRole('link', { name: 'Waiter assignments' })).toHaveCount(0);
   await nav.getByRole('link', { name: 'My tables' }).click();
   await expect(waiter.getByRole('heading', { name: 'Table T1' })).toBeVisible();
@@ -357,7 +380,7 @@ test('the owner builds the menu with add-ons, a photo and outlet availability', 
 
   // The waiter reads the menu but cannot change it.
   const waiterNav = waiter.getByRole('navigation', { name: 'Main' });
-  await waiter.goto('/');
+  await waiter.goto('/dashboard');
   await waiterNav.getByRole('link', { name: 'Menu', exact: true }).click();
   await expect(waiter.getByText('Paneer Tikka')).toBeVisible();
   await expect(waiter.getByRole('link', { name: 'Add item' })).toHaveCount(0);
@@ -566,7 +589,7 @@ test('the counter chimes for a new order, and the owner lets orders confirm them
   const tones = () =>
     owner.evaluate(() => (window as unknown as { __tones: number[] }).__tones.length);
 
-  await owner.goto('/');
+  await owner.goto('/dashboard');
   await owner
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Counter' })
@@ -661,7 +684,7 @@ test('the kitchen prepares an order at its stations and the waiter serves it', a
   const nav = owner.getByRole('navigation', { name: 'Main' });
   const waiterNav = waiter.getByRole('navigation', { name: 'Main' });
   // A waiter serves food but does not run the kitchen or set up its stations.
-  await waiter.goto('/');
+  await waiter.goto('/dashboard');
   await expect(waiterNav.getByRole('link', { name: 'Kitchen', exact: true })).toBeVisible();
   await expect(waiterNav.getByRole('link', { name: 'Kitchen stations' })).toHaveCount(0);
 
@@ -973,9 +996,17 @@ test('the activity log records what happened', async () => {
 test('the owner signs out and back in', async () => {
   await owner.getByRole('button', { name: 'Sign out' }).click();
   await expect(owner).toHaveURL(/\/login$/);
-  await owner.goto('/');
+  await owner.goto('/dashboard');
   await expect(owner).toHaveURL(/\/login/);
   await signIn(owner, OWNER.email, OWNER.password);
+  await expect(owner.getByRole('heading', { name: RESTAURANT })).toBeVisible();
+  await expect(owner).toHaveURL(/\/dashboard$/);
+  // Signed in, the home page offers the console instead of sign-in.
+  await owner.goto('/');
+  const header = owner.getByRole('banner');
+  await expect(header.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await header.getByRole('link', { name: 'Open console' }).click();
+  await expect(owner).toHaveURL(/\/dashboard$/);
   await expect(owner.getByRole('heading', { name: RESTAURANT })).toBeVisible();
 });
 

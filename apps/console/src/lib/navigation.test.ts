@@ -38,11 +38,13 @@ describe('homeFor', () => {
     );
   });
   it('then the dashboard, restaurant chooser or platform pages', () => {
-    expect(homeFor(me({ activeTenantId: 't', memberships: [membership] }), null)).toBe('/');
+    expect(homeFor(me({ activeTenantId: 't', memberships: [membership] }), null)).toBe(
+      '/dashboard',
+    );
     expect(homeFor(me({ memberships: [membership] }), null)).toBe('/choose-restaurant');
     expect(homeFor(me({ user: { ...user, platformRole: 'super_admin' } }), null)).toBe(
       '/admin/tenants',
     );
-    expect(homeFor(me({}), null)).toBe('/');
+    expect(homeFor(me({}), null)).toBe('/dashboard');
   });
 });

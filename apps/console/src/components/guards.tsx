@@ -1,4 +1,5 @@
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
+import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 import { Loading } from './ui';
 
@@ -35,6 +36,6 @@ export function RequireTenant() {
 /** Platform pages. The API checks the role on every call; this only hides the screens. */
 export function RequireSuperAdmin() {
   const { isSuperAdmin } = useSession();
-  if (!isSuperAdmin) return <Navigate to="/" replace />;
+  if (!isSuperAdmin) return <Navigate to={CONSOLE_HOME} replace />;
   return <Outlet />;
 }

@@ -1,6 +1,7 @@
 import { createBrowserRouter, Link } from 'react-router';
 import { Layout } from './components/Layout';
 import { RequireAuth, RequireSuperAdmin, RequireTenant } from './components/guards';
+import { CONSOLE_HOME } from './lib/navigation';
 import { AccountPage } from './pages/Account';
 import { AcceptInvitePage } from './pages/AcceptInvite';
 import { AddonGroupsPage } from './pages/AddonGroups';
@@ -10,6 +11,7 @@ import { BranchesPage } from './pages/Branches';
 import { BrandingPage } from './pages/Branding';
 import { ChooseRestaurantPage } from './pages/ChooseRestaurant';
 import { DashboardPage } from './pages/Dashboard';
+import { HomePage } from './pages/Home';
 import { LoginPage } from './pages/Login';
 import { MenuPage } from './pages/Menu';
 import { MenuAvailabilityPage } from './pages/MenuAvailability';
@@ -36,13 +38,14 @@ function NotFound() {
     <div className="center-page">
       <h1>Page not found</h1>
       <p>
-        <Link to="/">Go to the dashboard</Link>
+        <Link to={CONSOLE_HOME}>Go to the dashboard</Link> · <Link to="/">DineGrid home</Link>
       </p>
     </div>
   );
 }
 
 export const router = createBrowserRouter([
+  { path: '/', element: <HomePage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/accept-invite', element: <AcceptInvitePage /> },
@@ -57,7 +60,7 @@ export const router = createBrowserRouter([
           {
             element: <RequireTenant />,
             children: [
-              { path: '/', element: <DashboardPage /> },
+              { path: CONSOLE_HOME, element: <DashboardPage /> },
               { path: '/branches', element: <BranchesPage /> },
               { path: '/tables', element: <TablesPage /> },
               { path: '/tables/print', element: <PrintQrPage /> },

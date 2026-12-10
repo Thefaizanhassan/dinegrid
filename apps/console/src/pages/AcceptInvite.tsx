@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
+import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 
 type Lookup = {
@@ -35,7 +36,7 @@ export function AcceptInvitePage() {
     await submit(acceptInvitationSchema, body, async (input) => {
       await api.post('/invitations/accept', input);
       await refresh();
-      navigate('/', { replace: true });
+      navigate(CONSOLE_HOME, { replace: true });
     });
   }
 

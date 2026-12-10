@@ -10,7 +10,7 @@ export function Layout() {
   const open = active?.tenantStatus === 'active';
   const tenantLinks: [string, string, boolean][] = active
     ? [
-        ['/', 'Dashboard', true],
+        ['/dashboard', 'Dashboard', true],
         ['/branches', 'Outlets', open && can('branch.view')],
         ['/tables', 'Tables & QR', open && can('branch.view')],
         ['/counter', 'Counter', open && can('order.confirm')],
@@ -57,7 +57,7 @@ export function Layout() {
               .filter(([, , show]) => show)
               .map(([to, label]) => (
                 <li key={to}>
-                  <NavLink to={to} end={to === '/'}>
+                  <NavLink to={to} end={to === '/dashboard'}>
                     {label}
                   </NavLink>
                 </li>

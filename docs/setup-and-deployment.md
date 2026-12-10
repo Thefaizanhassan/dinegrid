@@ -87,7 +87,7 @@ In a second terminal:
 pnpm dev:console
 ```
 
-Open <http://localhost:5173>. Vite forwards `/api` requests to the API on port 8787.
+Open <http://localhost:5173>: `/` is the public home page, `/login` and `/register` the sign-in and sign-up pages, and the console starts at `/dashboard`. Vite forwards `/api` requests to the API on port 8787. The home page's fonts are plain files in `apps/console/public/fonts` (with their licences) and are deployed with the console; nothing to configure.
 
 **The guest app** (what a table's QR code opens on a phone) runs separately, in a third terminal:
 
@@ -218,7 +218,7 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0017_assistance.sql` (Task 3.4; Task 3.5 added none: table statuses are worked out, not stored). Later tasks add new files (`0018_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0017_assistance.sql` (Task 3.4; Task 3.5 and the public home page added none: table statuses are worked out, not stored). Later tasks add new files (`0018_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 

@@ -4,11 +4,16 @@ DineGrid is a multi-restaurant (multi-tenant) software service for restaurants i
 
 It runs entirely on **Cloudflare**: a single Worker serves the API and the web console, with D1 (SQLite) as the database, R2 for images and Durable Objects for live updates. Later phases add Queues (background work) and KV.
 
-**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. Phase 4 (billing and payments) is next. See the [implementation checklist](docs/checklist.md) for exactly what works.
+**Status:** Phase 1 (SaaS foundation) and Phase 2 (tables, QR codes, waiter assignments, menu, guest ordering from the phone) are complete. Phase 3 (real-time operations) is complete: live updates, counter verification, the kitchen display, the waiter screen with guests' calls, and a live floor view of every table's status. The address `/` is now a public home page for restaurant owners, and the console's dashboard is at `/dashboard`. Phase 4 (billing and payments) is next. See the [implementation checklist](docs/checklist.md) for exactly what works.
 
 ---
 
 ## What works today
+
+**Public home page** (`/`, no sign-in)
+- A product page for restaurant owners: what DineGrid does and how a service flows through it, shown with drawn product screens in 3D (a restaurant floor whose tables change status, the guest's phone menu, kitchen tickets by station, the console's Floor page), the features, and the three steps to start
+- **Register your restaurant** and **Sign in** buttons; a signed-in visitor gets **Open console**. The console itself starts at `/dashboard`
+- Built with HTML and CSS only (no images or 3D library), self-hosted open-licence fonts, works on phones and respects "reduce motion"
 
 **For restaurant owners and staff** (web console)
 - Register a restaurant with a free 14-day trial on one of three plans: Starter, Professional, Enterprise
@@ -134,7 +139,7 @@ In a second terminal:
 pnpm dev:console
 ```
 
-Open <http://localhost:5173>, register a restaurant, or sign in as the Super Admin.
+Open <http://localhost:5173> for the public home page, then **Register** a restaurant or **Sign in** (for example as the Super Admin). The console starts at `/dashboard`.
 
 To try what a guest sees, start the guest app in a third terminal and open a table's QR link from **Tables & QR**:
 

@@ -66,6 +66,10 @@ Task breakdown in `architecture.md` §12 (D-135).
 - [x] 3.4 Waiter interface and assistance requests: guests who joined the table tap "Call a waiter" or "Ask for the bill" (`assistance_requests`, migration 0017); one open request of each kind per table, so repeated taps and other phones get the same request; guests see its state live and can cancel it. The request reaches only the table's waiter, live and on their screen, or every member who answers requests when the table has no waiter; it follows the table on handover (worked out when read, D-163). The console's **My tables** page is now the phone-first waiter screen: calls with On my way / Done, each table's guests and orders with kitchen progress, a Served button for dishes at the pass, a notice and vibration on a new call, and handover. New permission `assistance.handle`; answering is not audited (D-165); no escalation yet (D-169)
 - [x] 3.5 Table status engine: every table's status (free, seated, ordered, served, bill requested, closed) is worked out by the server each time the floor is read, from its sitting, orders, kitchen items and requests, by one shared, tested function (D-170); never stored, so it cannot disagree with them. "Closed" lasts 5 minutes after the sitting closes, then the table shows free by itself (D-171). New console **Floor** page: tables by floor with status, guests and time, orders not yet served, "Waiter called" and the waiter, a count per status, live, and read again when a closed table is due to turn free. No migration
 
+## Public home page (owner request, after Phase 3)
+
+- [x] The address `/` is a public marketing page for restaurant owners (D-175 to D-178): what DineGrid does, a 3D restaurant floor whose tables change status like a real service, the scan → order → confirm → cook → serve flow with small product screens, the kitchen display, the live floor, the features, product facts and the three steps to start; **Register your restaurant** and **Sign in** (or **Open console** when signed in). The console's dashboard is now at `/dashboard`. Drawn in HTML and CSS (no images, no 3D library, no new package), self-hosted OFL fonts, works on phones, respects reduced motion. No migration, no API change
+
 ## Phases 4–8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
@@ -515,7 +519,10 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/assistance/assistance.test.ts` | updated (`table.updated` for every new request) | workerd | 3.5 |
 | `apps/console/src/lib/floor.test.ts` | 3 (orders not yet served; tile line for open, closed and free tables; refresh delay after the next change) | Node | 3.5 |
 | `apps/console/e2e/journey.spec.ts` | +1 (the Floor page in its own tab: T2 Free; a guest joins T2 → Seated with 1 guest; orders → Ordered, 1 waiting; confirmed at the Counter → 1 in the kitchen; Start and Ready on the Kitchen page → 1 ready; Served → Served; the guest asks for the bill → Bill requested; staff close T2 on Open tables → Closed, "Free again in 5 min", 1 Closed in the counts; all without reloading the floor) | Real Worker, local D1 | 3.5 |
-| **Total** | **790** unit/integration (219 shared, 499 api, 48 console, 24 guest) + **20** end-to-end | | |
+| `apps/console/src/lib/home.test.ts` | 3 (the hero's table statuses are valid and come back round; every status shows at some point, at least 5 at once, tables inside the floor; scroll progress) | Node | Home page |
+| `apps/console/src/lib/navigation.test.ts` | updated (after sign-in the console opens at `/dashboard`) | Node | Home page |
+| `apps/console/e2e/journey.spec.ts` | +1, updated (a visitor opens `/`, follows the Floor anchor, signs in from the header, comes back from the login page and registers from the hero; after sign-in `/dashboard` is the console and the home page offers Open console; every console visit uses `/dashboard`) | Real Worker, local D1 | Home page |
+| **Total** | **793** unit/integration (219 shared, 499 api, 51 console, 24 guest) + **21** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

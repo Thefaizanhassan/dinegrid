@@ -54,6 +54,9 @@ export function LoginPage() {
         <p className="small">
           New restaurant? <Link to="/register">Start a free trial</Link>
         </p>
+        <p className="small">
+          <Link to="/">← Back to the DineGrid home page</Link>
+        </p>
       </form>
     </div>
   );

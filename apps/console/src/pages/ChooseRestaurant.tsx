@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Alert, StatusBadge } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
+import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 
 export function ChooseRestaurantPage() {
@@ -18,7 +19,7 @@ export function ChooseRestaurantPage() {
     try {
       await api.post('/auth/switch-tenant', { tenantId });
       await refresh();
-      navigate('/', { replace: true });
+      navigate(CONSOLE_HOME, { replace: true });
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
