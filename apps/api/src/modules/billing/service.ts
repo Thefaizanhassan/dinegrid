@@ -182,7 +182,12 @@ function toLineDto(l: BillLineRow): BillLineDto {
   };
 }
 
-function toBillDto(row: BillRow, lines: BillLineRow[], paid: PaymentRow[]): BillDto {
+function toBillDto(
+  row: BillRow,
+  lines: BillLineRow[],
+  paid: PaymentRow[],
+  holdUntil: number | null,
+): BillDto {
   const b = row.bill;
   const discountBy =
     b.discountByUserId === null
@@ -230,21 +235,31 @@ function toBillDto(row: BillRow, lines: BillLineRow[], paid: PaymentRow[]): Bill
     paidMinor: b.paidMinor,
     dueMinor: b.totalMinor - b.paidMinor,
     payments: paid.map(toPaymentDto),
+    onlinePaymentUntil: holdUntil,
   };
+}
+
+/** A sitting's bills, oldest first, as staff see them. */
+export async function sessionBillDtos(tdb: TenantDb, diningSessionId: string) {
+  return toBillDtos(tdb, await repo.sessionBills(tdb, diningSessionId));
 }
 
 async function toBillDtos(tdb: TenantDb, rows: BillRow[]): Promise<BillDto[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.bill.id);
-  const [lines, paid] = await Promise.all([
+  const [lines, paid, holds] = await Promise.all([
     repo.linesOfBills(tdb, ids),
     repo.paymentsOfBills(tdb, ids),
+    repo.onlineHolds(tdb, ids),
   ]);
   return rows.map((r) =>
     toBillDto(
       r,
       lines.filter((l) => l.billId === r.bill.id),
       paid.filter((p) => p.payment.billId === r.bill.id),
+      r.bill.status === 'issued'
+        ? (holds.find((h) => h.billId === r.bill.id)?.holdUntil ?? null)
+        : null,
     ),
   );
 }
@@ -333,6 +348,7 @@ export async function sessionBilling(
             paidMinor: 0,
             dueMinor: totals.totalMinor,
             payments: [],
+            onlinePaymentUntil: null,
           },
     waitingOrders,
     bills: await toBillDtos(tdb, billRows),

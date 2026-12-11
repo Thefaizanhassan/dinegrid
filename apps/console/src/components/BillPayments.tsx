@@ -87,6 +87,8 @@ export function BillPayments({ bill, onPaid }: { bill: BillDto; onPaid: () => vo
   }
 
   const canTake = can('payment.cash') && bill.dueMinor > 0 && billId !== null;
+  const heldOnline =
+    bill.dueMinor > 0 && bill.onlinePaymentUntil !== null && bill.onlinePaymentUntil > Date.now();
   const changeMinor = changeToGive(form);
   const amountShown = paymentInput(form, bill.dueMinor).amountMinor;
 
@@ -131,6 +133,12 @@ export function BillPayments({ bill, onPaid }: { bill: BillDto; onPaid: () => vo
         )}
       </p>
       {done ? <Alert kind="success">{done}</Alert> : null}
+      {heldOnline ? (
+        <Alert kind="info">
+          A guest is paying this bill online. Take payment here only if they stop: the hold ends at{' '}
+          {formatDateTime(bill.onlinePaymentUntil)}.
+        </Alert>
+      ) : null}
 
       {canTake ? (
         <form

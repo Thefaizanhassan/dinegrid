@@ -66,7 +66,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | 1 | SaaS foundation: restaurants, users, roles, outlets, staff, plans, branding, Super Admin, console | Done |
 | 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
 | 3 | Live updates, counter verification, kitchen display, waiter app, table status | Done |
-| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | In progress (4.0–4.4 and 4.6 done) |
+| 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | In progress (4.0–4.6 done) |
 | 5 | Inventory, recipes, suppliers, purchase orders | Planned |
 | 6 | Customers, loyalty, coupons, reviews | Planned |
 | 7 | Takeaway, delivery, reservations, analytics | Planned |

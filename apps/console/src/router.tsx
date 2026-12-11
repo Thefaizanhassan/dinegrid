@@ -29,6 +29,7 @@ import { StaffPage } from './pages/Staff';
 import { SubscriptionPage } from './pages/Subscription';
 import { TablesPage } from './pages/Tables';
 import { BillingSettingsPage } from './pages/BillingSettings';
+import { OnlinePaymentsPage } from './pages/OnlinePayments';
 import { BillsPage } from './pages/Bills';
 import { TakeOrderPage } from './pages/TakeOrder';
 import { AdminAuditPage } from './pages/admin/AdminAudit';
@@ -85,6 +86,7 @@ export const router = createBrowserRouter([
               { path: '/staff', element: <StaffPage /> },
               { path: '/branding', element: <BrandingPage /> },
               { path: '/billing-settings', element: <BillingSettingsPage /> },
+              { path: '/online-payments', element: <OnlinePaymentsPage /> },
               { path: '/subscription', element: <SubscriptionPage /> },
               { path: '/audit', element: <AuditPage /> },
             ],

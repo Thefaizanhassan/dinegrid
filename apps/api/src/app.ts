@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from './env';
 import type { OtpSender } from './lib/otp';
+import type { GatewayFactory } from './lib/payments/gateway';
 import { systemClock, type Clock } from './lib/time';
 import { sessionMiddleware } from './middleware/auth';
 import { csrfMiddleware } from './middleware/csrf';
@@ -22,6 +23,7 @@ import { guestOrderRoutes, orderRoutes } from './modules/orders/routes';
 import { assistanceRoutes, guestAssistanceRoutes } from './modules/assistance/routes';
 import { billingRoutes } from './modules/billing/routes';
 import { floorRoutes } from './modules/floor/routes';
+import { gatewayRoutes, guestPaymentRoutes, webhookRoutes } from './modules/gateway/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
 import { planRoutes } from './modules/plans/routes';
 import { profileRoutes } from './modules/profile/routes';
@@ -37,6 +39,8 @@ export type AppOptions = {
   clock?: Clock;
   /** Who sends one-time codes, instead of `OTP_PROVIDER`. Tests pass a recording sender. */
   otpSender?: OtpSender | null;
+  /** The payment gateway, instead of Razorpay over the network. Tests pass a fake. */
+  paymentGateway?: GatewayFactory;
 };
 
 /**
@@ -56,6 +60,7 @@ export function createApp(options: AppOptions = {}) {
     createMiddleware<AppEnv>(async (c, next) => {
       c.set('clock', clock);
       c.set('otpSenderOverride', options.otpSender);
+      c.set('gatewayFactoryOverride', options.paymentGateway);
       await next();
     }),
   );
@@ -80,6 +85,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant', assistanceRoutes);
   app.route('/api/v1/tenant', floorRoutes);
   app.route('/api/v1/tenant', billingRoutes);
+  app.route('/api/v1/tenant', gatewayRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);
@@ -88,6 +94,8 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/guest', guestSessionRoutes);
   app.route('/api/v1/guest', guestOrderRoutes);
   app.route('/api/v1/guest', guestAssistanceRoutes);
+  app.route('/api/v1/guest', guestPaymentRoutes);
+  app.route('/api/v1/webhooks', webhookRoutes);
   app.route('/api/v1/realtime', realtimeRoutes);
   // A table's QR address: the guest app's page (wrangler.jsonc runs the Worker first for /t/*).
   app.route('/t', guestAppRoutes);

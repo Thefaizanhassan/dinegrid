@@ -17,3 +17,4 @@ export * from './branch-settings';
 export * from './kitchen';
 export * from './assistance';
 export * from './billing';
+export * from './gateway';

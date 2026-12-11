@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createApp } from '../../src/app';
 import type { OtpSender } from '../../src/lib/otp';
+import type { GatewayFactory } from '../../src/lib/payments/gateway';
 import type { Clock } from '../../src/lib/time';
 
 /**
@@ -12,6 +13,8 @@ export function testClient(
     clock?: Clock;
     /** Who sends one-time codes (default: whatever OTP_PROVIDER says, normally nobody). */
     otpSender?: OtpSender | null;
+    /** The payment gateway (default: Razorpay over the network, which tests never reach). */
+    paymentGateway?: GatewayFactory;
     ip?: string;
     /** Binding overrides, e.g. `{ APP_ENV: 'production', TURNSTILE_SECRET_KEY: '…' }`. */
     env?: Partial<Env>;
@@ -22,6 +25,7 @@ export function testClient(
   const app = createApp({
     ...(options.clock ? { clock: options.clock } : {}),
     ...(options.otpSender !== undefined ? { otpSender: options.otpSender } : {}),
+    ...(options.paymentGateway ? { paymentGateway: options.paymentGateway } : {}),
   });
   options.configure?.(app);
   const bindings: Env = { ...env, ...options.env };

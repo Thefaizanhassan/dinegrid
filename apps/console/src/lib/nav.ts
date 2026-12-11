@@ -158,6 +158,13 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open,
           },
           {
+            to: '/online-payments',
+            label: 'Online payments',
+            icon: 'card',
+            hint: 'Your Razorpay account',
+            show: open && can('payment.gateway.manage'),
+          },
+          {
             to: '/branding',
             label: 'Profile & branding',
             icon: 'palette',

@@ -1,2 +1,9 @@
 # Copy to .dev.vars for local secrets. .dev.vars is git-ignored.
-# No secrets are needed yet (Task 1.1). Turnstile and provider keys are added by later tasks.
+
+# Online payments (Task 4.5). Each restaurant enters its OWN Razorpay Key Id, key secret
+# and webhook secret in the console (Restaurant → Online payments); there are no Razorpay
+# keys here. This is only the server's key for encrypting those secrets in the database:
+# 32 random bytes, base64. Make one with:   openssl rand -base64 32
+# Left empty, online payment stays off and the console says keys cannot be saved yet.
+# In production: wrangler secret put PAYMENT_CREDENTIALS_KEY (a different value).
+PAYMENT_CREDENTIALS_KEY=

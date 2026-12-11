@@ -70,12 +70,17 @@ export async function recordPayment(
     ]);
   }
 
+  // A guest paying this bill online holds it for a while, so it is not paid twice.
+  const held = (await repo.onlineHolds(tdb, [bill.id]))[0]?.holdUntil ?? 0;
+  if (held > now) throw heldOnline(held, now);
+
   const paymentId = newId();
   const cash = input.method === 'cash' ? input : null;
   const reference = input.method === 'cash' ? null : input.reference;
   try {
     await runBatch(tdb.db, [
       batchAssertion(tdb.db, 'bill_paid_as_read', repo.billPaidAtSql(tdb, bill.id, bill.paidMinor)),
+      batchAssertion(tdb.db, 'no_online_hold', repo.noOnlineHoldSql(tdb, bill.id, now)),
       orderRepo.dropExpiredKey(tdb, scope, idempotencyKey, now),
       orderRepo.insertKey(tdb, {
         scope,
@@ -137,6 +142,8 @@ export async function recordPayment(
       if (other) return other;
     }
     if (isBatchAssertionFailure(error)) {
+      const hold = (await repo.onlineHolds(tdb, [bill.id]))[0]?.holdUntil ?? 0;
+      if (hold > now) throw heldOnline(hold, now);
       const latest = await repo.findBill(tdb, bill.id);
       if (latest?.bill.status === 'paid') {
         throw errors.conflict('This bill is already paid in full.');
@@ -147,6 +154,14 @@ export async function recordPayment(
   }
   return { bill: await getBill(tdb, ctx, bill.id), replayed: false };
 }
+
+const heldOnline = (until: number, now: number) => {
+  const minutes = Math.max(1, Math.ceil((until - now) / 60_000));
+  return errors.conflict(
+    `A guest is paying this bill online. Wait for it to finish, or try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    { onlinePaymentUntil: until },
+  );
+};
 
 const changed = (due: number) =>
   errors.conflict(

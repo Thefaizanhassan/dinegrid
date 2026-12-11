@@ -51,6 +51,7 @@ describe('the console navigation', () => {
       'Waiter assignments',
       'Staff',
       'Billing settings',
+      'Online payments',
       'Profile & branding',
       'Subscription',
       'Activity log',
@@ -68,6 +69,11 @@ describe('the console navigation', () => {
     expect(waiter).not.toContain('Menu availability');
     expect(waiter).not.toContain('Subscription');
     expect(waiter).not.toContain('Kitchen stations');
+    expect(waiter).not.toContain('Online payments');
+
+    const manager = labels(consoleNav({ ...member('restaurant_manager'), isSuperAdmin: false }));
+    expect(manager).toContain('Billing settings');
+    expect(manager).not.toContain('Online payments');
 
     const cook = labels(consoleNav({ ...member('kitchen_staff'), isSuperAdmin: false }));
     expect(cook).toContain('Kitchen');

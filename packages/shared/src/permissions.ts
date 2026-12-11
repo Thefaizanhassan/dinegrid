@@ -36,6 +36,8 @@ export const PERMISSIONS = [
   'bill.discount',
   /** Record payments taken by staff against a bill: cash, card or UPI (Task 4.4). */
   'payment.cash',
+  /** Connect the restaurant's own payment gateway account: enter its keys (Task 4.5). Owner only. */
+  'payment.gateway.manage',
   'refund.approve',
   'report.financial.view',
   'audit.view',
@@ -46,7 +48,9 @@ const ALL: readonly Permission[] = PERMISSIONS;
 
 export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
   owner: ALL,
-  restaurant_manager: ALL.filter((p) => p !== 'subscription.manage'),
+  restaurant_manager: ALL.filter(
+    (p) => p !== 'subscription.manage' && p !== 'payment.gateway.manage',
+  ),
   branch_manager: [
     'branch.view',
     'branch.settings.manage',

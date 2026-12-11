@@ -42,6 +42,7 @@ const EXPECTED: Record<Permission, MembershipRole[]> = {
   'bill.manage': ['owner', 'restaurant_manager', 'branch_manager', 'counter', 'waiter'],
   'bill.discount': ['owner', 'restaurant_manager', 'branch_manager'],
   'payment.cash': ['owner', 'restaurant_manager', 'branch_manager', 'counter'],
+  'payment.gateway.manage': ['owner'],
   'refund.approve': ['owner', 'restaurant_manager', 'branch_manager'],
   'report.financial.view': ['owner', 'restaurant_manager', 'branch_manager', 'accountant'],
   'audit.view': ['owner', 'restaurant_manager'],

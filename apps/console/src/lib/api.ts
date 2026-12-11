@@ -77,7 +77,8 @@ export const api = {
     (await request<T>('POST', path, headers ? { body, headers } : { body })).data,
   patch: async <T>(path: string, body: unknown) => (await request<T>('PATCH', path, { body })).data,
   put: async <T>(path: string, body: unknown) => (await request<T>('PUT', path, { body })).data,
-  del: async <T>(path: string) => (await request<T>('DELETE', path)).data,
+  del: async <T>(path: string, body?: unknown) =>
+    (await request<T>('DELETE', path, body === undefined ? {} : { body })).data,
   upload: async <T>(path: string, file: File) =>
     (await request<T>('PUT', path, { raw: file, contentType: file.type })).data,
 };

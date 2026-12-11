@@ -9,6 +9,7 @@ export * from './cart';
 export * from './customers';
 export * from './dining';
 export * from './floor';
+export * from './gateway';
 export * from './kitchen';
 export * from './menu';
 export * from './money';

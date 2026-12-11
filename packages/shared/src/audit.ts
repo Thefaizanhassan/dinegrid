@@ -67,6 +67,13 @@ export const AUDIT_ACTIONS = [
   'bill.issued',
   /** Staff recorded a cash, card or UPI payment against a bill (Task 4.4). */
   'payment.recorded',
+  /** The restaurant's gateway keys were saved, changed or removed (Task 4.5); never the keys. */
+  'payment_gateway.updated',
+  'payment_gateway.removed',
+  /** A guest paid online and the server confirmed it with the gateway (Task 4.5). */
+  'payment.online_received',
+  /** An online payment arrived for a bill that no longer needed it: refund it (Task 4.5). */
+  'payment.online_unapplied',
   'station.created',
   'station.updated',
   'station.archived',

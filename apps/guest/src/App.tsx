@@ -16,6 +16,7 @@ import {
   saveCart,
   type CartLine,
 } from './cart';
+import { BillsPanel } from './BillsPanel';
 import { CartSheet } from './CartSheet';
 import { formatInr, tokenFromPath } from './menu';
 import { useTableLive } from './live';
@@ -34,7 +35,8 @@ type State =
  * What a table's QR code opens (Task 2.6): the restaurant's branding, the table, the
  * guest's place at it (Task 2.7), the menu of its outlet as the server offers it now, and,
  * once the guest has joined the table, their order (Task 2.9), kept up to date live (Task 3.1),
- * and buttons to call a waiter or ask for the bill (Task 3.4).
+ * buttons to call a waiter or ask for the bill (Task 3.4), and the table's bills, paid
+ * online when the restaurant has connected its Razorpay account (Task 4.5).
  */
 export function App() {
   const [token] = useState(() => tokenFromPath(window.location.pathname));
@@ -169,6 +171,7 @@ export function App() {
         </p>
       ) : null}
       {joinedHere ? <HelpPanel version={helpVersion} live={live === 'live'} /> : null}
+      {joinedHere ? <BillsPanel version={tableVersion} themeColor={r.primaryColor} /> : null}
       {joinedHere ? <OrdersPanel version={ordersVersion} live={live === 'live'} /> : null}
       <MenuView
         menu={state.menu}

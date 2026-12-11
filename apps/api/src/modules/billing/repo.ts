@@ -7,6 +7,7 @@ import {
   diningSessions,
   diningTables,
   floors,
+  gatewayOrders,
   invoiceSeries,
   orderItemAddons,
   orderItems,
@@ -280,6 +281,33 @@ export function paymentsOfBills(tdb: TenantDb, billIds: string[]) {
     .where(tdb.scope(payments.tenantId, sql`${payments.billId} IN ${ids}`))
     .orderBy(asc(payments.receivedAt), asc(payments.id))
     .all();
+}
+
+/** For each of the bills with an online payment started and not completed: its latest hold. */
+export function onlineHolds(tdb: TenantDb, billIds: string[]) {
+  const ids = sql`(SELECT value FROM json_each(${JSON.stringify(billIds)}))`;
+  return tdb.db
+    .select({
+      billId: gatewayOrders.billId,
+      holdUntil: sql<number>`max(${gatewayOrders.holdUntil})`,
+    })
+    .from(gatewayOrders)
+    .where(
+      tdb.scope(
+        gatewayOrders.tenantId,
+        eq(gatewayOrders.status, 'created'),
+        sql`${gatewayOrders.billId} IN ${ids}`,
+      ),
+    )
+    .groupBy(gatewayOrders.billId)
+    .all();
+}
+
+/** True while no online payment of the bill started and not completed still holds it. */
+export function noOnlineHoldSql(tdb: TenantDb, billId: string, now: number): SQL {
+  return sql`NOT EXISTS (SELECT 1 FROM ${gatewayOrders} WHERE ${gatewayOrders.tenantId} = ${tdb.tenantId}
+    AND ${gatewayOrders.billId} = ${billId} AND ${gatewayOrders.status} = 'created'
+    AND ${gatewayOrders.holdUntil} > ${now})`;
 }
 
 /** What an outlet has taken since `since`, by method. */

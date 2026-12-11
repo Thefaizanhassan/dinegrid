@@ -1,5 +1,6 @@
 import type { MembershipRole } from '@dinegrid/shared';
 import type { OtpSender } from './lib/otp';
+import type { GatewayFactory } from './lib/payments/gateway';
 import type { Clock } from './lib/time';
 
 /** The signed-in user and session, set by the session middleware (middleware/auth.ts). */
@@ -51,6 +52,8 @@ export type AppEnv = {
      * Read it through `otpSender(c)` (modules/customers/routes.ts).
      */
     otpSenderOverride: OtpSender | null | undefined;
+    /** A gateway given to `createApp` (tests); undefined means Razorpay over the network. */
+    gatewayFactoryOverride: GatewayFactory | undefined;
     /** Present when the request carries a valid session cookie. */
     auth: AuthContext | undefined;
     /** Present on tenant-scoped routes, after the membership has been verified. */
@@ -63,6 +66,13 @@ export type AppEnv = {
 export interface Secrets {
   /** Cloudflare Turnstile secret key (`wrangler secret put TURNSTILE_SECRET_KEY`). */
   TURNSTILE_SECRET_KEY?: string;
+  /**
+   * 32 random bytes, base64 (`openssl rand -base64 32`): encrypts each restaurant's payment
+   * gateway secrets in the database (Task 4.5, D-195). Without it, keys cannot be saved
+   * and online payment stays off. Changing it makes saved keys unreadable: owners then
+   * enter them again. Never committed; `wrangler secret put PAYMENT_CREDENTIALS_KEY`.
+   */
+  PAYMENT_CREDENTIALS_KEY?: string;
 }
 
 // `Env` (used by the app) and `Cloudflare.Env` (used by `cloudflare:workers`) are separate

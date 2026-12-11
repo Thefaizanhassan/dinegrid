@@ -376,6 +376,12 @@ export type BillDto = {
   dueMinor: number;
   /** Payments taken for it, oldest first (none for the draft). */
   payments: PaymentDto[];
+  /**
+   * A guest started paying it online and has not finished (Task 4.5): staff cannot take
+   * payment for it until then (ms), so it is not paid twice. Null when none was started;
+   * a time already past no longer holds anything.
+   */
+  onlinePaymentUntil: number | null;
 };
 
 /** Everything about billing one sitting. */

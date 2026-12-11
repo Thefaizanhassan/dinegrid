@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
  * menu on a phone → two guests join a table, one verifies a phone number, and the waiter closes it → the
  * counter screen's alerts and automatic confirmation → kitchen stations, the kitchen display and
  * serving → a guest calls a waiter and asks for the bill → the live floor view → a waiter takes
- * an order at a table → sign out and in → suspension and reactivation.
+ * an order at a table → bills, payments and the guest's view of them → sign out and in →
+ * suspension and reactivation.
  */
 
 const ADMIN = {
@@ -1183,6 +1184,47 @@ test('the bill of T2 is paid in two parts: half by UPI, the rest in cash with ch
   await expect(
     waiterBill.getByRole('article', { name: /^Bill BLR01\/1/ }).locator('.bill-payments__due'),
   ).toHaveText('Paid');
+});
+
+test('a guest at T2 sees the paid bill; online payment waits for the restaurant’s own keys', async ({
+  browser,
+}) => {
+  // The table's guests see their bill, how it was paid, and no references or staff names.
+  await owner.goto('/tables');
+  await owner.getByRole('button', { name: 'QR code of table T2' }).click();
+  const href = await owner.getByRole('link', { name: /\/t\// }).getAttribute('href');
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone = await context.newPage();
+  await phone.goto(new URL(href ?? '').pathname);
+  await phone.getByRole('button', { name: 'Join table' }).click();
+  const bills = phone.getByRole('region', { name: 'Your bill' });
+  await expect(bills).toContainText('Bill BLR01/1');
+  await expect(bills.getByText('Paid', { exact: true })).toBeVisible();
+  await expect(bills).toContainText(/UPI ₹[\d,]+ · Cash ₹[\d,]+/);
+  await expect(bills).not.toContainText('412345678901');
+  await expect(bills.getByRole('button', { name: /online/ })).toHaveCount(0);
+  await context.close();
+
+  // No keys are configured anywhere: the owner's page says what is missing, nothing to press.
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Online payments' })
+    .click();
+  await expect(owner.getByRole('heading', { name: 'Online payments' })).toBeVisible();
+  await expect(
+    owner.getByText('Not connected. Guests pay at the table or the counter.'),
+  ).toBeVisible();
+  await expect(owner.getByRole('alert')).toContainText(
+    'its PAYMENT_CREDENTIALS_KEY secret is not set',
+  );
+  await expect(owner.getByLabel('Key Id')).toHaveValue('');
+  await expect(owner.getByLabel('Key Id')).toBeDisabled();
+  await expect(owner.getByLabel('Key secret')).toHaveValue('');
+  await expect(owner.getByRole('button', { name: 'Save keys' })).toBeDisabled();
+  // A waiter has no such page.
+  await expect(
+    waiter.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Online payments' }),
+  ).toHaveCount(0);
 });
 
 test('the activity log records what happened', async () => {

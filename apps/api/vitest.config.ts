@@ -16,6 +16,8 @@ export default defineConfig({
           ALLOWED_ORIGINS: 'http://localhost:5173',
           // Tests that send codes pass their own sender (test/helpers/http.ts) or turn on `dev`.
           OTP_PROVIDER: '',
+          // A test-only key for encrypting restaurants' gateway secrets (never used elsewhere).
+          PAYMENT_CREDENTIALS_KEY: 'dGVzdC1vbmx5LWtleS1mb3ItZGluZWdyaWQtdGVzdHM=',
           TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
         },
         // A second, empty database for tests that apply migrations one at a time to check

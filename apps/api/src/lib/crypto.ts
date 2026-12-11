@@ -38,3 +38,28 @@ export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.byteLength !== b.byteLength) return false;
   return crypto.subtle.timingSafeEqual(a, b);
 }
+
+/** HMAC-SHA256 of `message` with `key`, as lower-case hex (Razorpay signatures, D-195). */
+export async function hmacSha256Hex(key: string, message: string | Uint8Array): Promise<string> {
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const data = typeof message === 'string' ? encoder.encode(message) : message;
+  const mac = await crypto.subtle.sign('HMAC', cryptoKey, data);
+  return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** True when `signature` is the hex HMAC-SHA256 of `message`, compared in constant time. */
+export async function hmacSha256Matches(
+  key: string,
+  message: string | Uint8Array,
+  signature: string,
+): Promise<boolean> {
+  if (!/^[a-f0-9]{64}$/.test(signature)) return false;
+  const expected = await hmacSha256Hex(key, message);
+  return timingSafeEqual(encoder.encode(expected), encoder.encode(signature));
+}

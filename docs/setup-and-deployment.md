@@ -158,6 +158,14 @@ Copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` (git-ignored). To try 
 - `apps/api/.dev.vars`: `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`
 - `apps/console/.env.local`: `VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA`
 
+To try online payments locally (Task 4.5), give the server its encryption key, then restart the API:
+
+```bash
+openssl rand -base64 32
+```
+
+Put the output in `apps/api/.dev.vars` as `PAYMENT_CREDENTIALS_KEY=<output>`. Then sign in as an owner, open **Online payments** and paste your Razorpay **test** Key Id and key secret (Razorpay Dashboard → Account & Settings → API Keys). Guests can then pay a bill with Razorpay's test cards or UPI. Webhooks need an address Razorpay can reach, so locally the phone's confirmation records the payment.
+
 ---
 
 ## 3. The database: every table and the SQL that creates it
@@ -216,12 +224,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0018_staff_orders.sql` | rebuilds `orders`, `order_items`, `order_item_addons`, `kitchen_items` | Orders taken by staff at the table (Task 4.1): `orders.guest_session_id` and `guest_number` become optional and `taken_by_user_id` is added; each order comes from exactly one of a phone or a member of staff, who confirms it as they send it. Every table pointing at `orders` is rebuilt with it (D1 enforces foreign keys); existing rows are copied unchanged | Yes |
 | `0019_billing.sql` | creates `billing_settings`, `invoice_series`, `bills`, `bill_lines` | Billing (Tasks 4.2, 4.3): the restaurant's GST and service charge settings, issued bills with their amounts and invoice numbers, the order lines each bill charges (each at most once) and the last invoice number per outlet and financial year. New tables only | Yes |
 | `0020_payments.sql` | creates `payments`; new unique index on `bills` | Payments taken by staff (Tasks 4.4, 4.6): one row per part of what a guest paid against a bill (cash with the change, card or UPI with its reference). The index lets a payment name its bill's outlet. New table and index only | Yes |
+| `0021_payment_gateway.sql` | creates `payment_gateway_accounts`, `gateway_orders`; new partial unique index on `payments` | Online payments (Task 4.5): each restaurant's own Razorpay keys (secrets encrypted with `PAYMENT_CREDENTIALS_KEY`, never in plain text) and each attempt by a guest to pay a bill online. The index records each Razorpay payment once. New tables and index only | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in 2.3 / 5.9.
 
-The latest migration is `0020_payments.sql` (Tasks 4.4 and 4.6; Task 3.5, the public home page and Task 4.0 added none). Later tasks add new files (`0021_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
+The latest migration is `0021_payment_gateway.sql` (Task 4.5; Task 3.5, the public home page and Task 4.0 added none). Later tasks add new files (`0022_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (section 4): it applies only the files it has not applied yet.
 
 ---
 
@@ -293,6 +302,18 @@ pnpm --filter @dinegrid/api exec wrangler secret put TURNSTILE_SECRET_KEY --env 
 ```
 
 Paste the Turnstile secret when asked. Without it, sign-up answers "service unavailable" outside local development (on purpose: it never runs without bot protection).
+
+For online payments (Task 4.5), set the key that encrypts each restaurant's Razorpay secrets. Use a new value for each environment and keep a copy somewhere safe: if it is lost or changed, owners must paste their Razorpay secrets again.
+
+```bash
+openssl rand -base64 32
+```
+
+```bash
+pnpm --filter @dinegrid/api exec wrangler secret put PAYMENT_CREDENTIALS_KEY --env staging
+```
+
+There are no Razorpay keys in the server's settings: each restaurant enters its own on **Online payments**, and Razorpay pays the money into that restaurant's account. Without `PAYMENT_CREDENTIALS_KEY` the page says keys cannot be saved yet and guests are not offered online payment.
 
 ### 5.6 Check the settings in `wrangler.jsonc`
 
@@ -367,6 +388,7 @@ Sign in as Super Admin → **Plans** → edit Starter, Professional and Enterpri
 - [ ] `wrangler r2 bucket create dinegrid-media-production`
 - [ ] Turnstile widget for the production hostname; site key in `apps/console/.env.production`; `wrangler secret put TURNSTILE_SECRET_KEY --env production`
 - [ ] `env.production.vars` reviewed (approval on or off)
+- [ ] `wrangler secret put PAYMENT_CREDENTIALS_KEY --env production` (a new value, kept safe), then a test payment with Razorpay test keys on a test restaurant
 - [ ] `pnpm --filter @dinegrid/api db:migrate:production`
 - [ ] `pnpm deploy:production`
 - [ ] Super Admin created with `--remote --env production`
@@ -426,6 +448,7 @@ Details: `docs/database.md`, "Rollback strategy".
 | Name | Needed for | Without it |
 |---|---|---|
 | `TURNSTILE_SECRET_KEY` | Sign-up bot check | Sign-up answers 503 (outside local/test) |
+| `PAYMENT_CREDENTIALS_KEY` | Encrypting each restaurant's Razorpay secrets (32 random bytes, base64) | Razorpay keys cannot be saved; online payment stays off. Changing it makes saved secrets unreadable |
 
 Later phases add provider keys (email, SMS, payments) the same way; the SMS provider's key will go with its `OTP_PROVIDER` name. Secrets never go in the repository or the console.
 

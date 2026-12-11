@@ -297,6 +297,10 @@ export const payments = sqliteTable(
     uniqueIndex('payments_id_tenant_unique').on(t.id, t.tenantId),
     index('payments_bill_idx').on(t.tenantId, t.billId, t.receivedAt),
     index('payments_branch_received_idx').on(t.tenantId, t.branchId, t.receivedAt),
+    // A gateway payment is recorded once, however often the phone and the webhook report it.
+    uniqueIndex('payments_online_reference_unique')
+      .on(t.tenantId, t.reference)
+      .where(sql`${col(t.method)} = 'online'`),
     foreignKey({
       name: 'payments_bill_fk',
       columns: [t.billId, t.branchId, t.tenantId],
