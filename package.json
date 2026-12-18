@@ -1,0 +1,35 @@
+{
+  "name": "dinegrid",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "node scripts/check-file-case.mjs && pnpm typecheck && pnpm lint && pnpm format:check && pnpm db:check && pnpm test",
+    "db:check": "pnpm --filter @dinegrid/api db:check",
+    "dev": "node scripts/dev.mjs",
+    "dev:console": "pnpm --filter @dinegrid/console dev",
+    "dev:guest": "pnpm --filter @dinegrid/guest dev",
+    "dev:all": "node scripts/dev.mjs all",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "build": "pnpm --filter @dinegrid/console build",
+    "db:migrate:local": "pnpm --filter @dinegrid/api db:migrate:local",
+    "e2e": "pnpm --filter @dinegrid/console e2e",
+    "deploy:staging": "pnpm --filter @dinegrid/console build:staging && pnpm --filter @dinegrid/api exec wrangler deploy --env staging",
+    "deploy:production": "pnpm --filter @dinegrid/console build:production && pnpm --filter @dinegrid/api exec wrangler deploy --env production"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

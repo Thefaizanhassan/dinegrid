@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Packages allowed to run install scripts (native binaries for the local Workers runtime).
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

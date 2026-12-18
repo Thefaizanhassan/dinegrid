@@ -1,0 +1,133 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "dinegrid-api",
+  "main": "src/index.ts",
+  // Pinned runtime behaviour. Raise deliberately, never automatically.
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // The console (apps/console) and the guest app (apps/guest, built into the console's
+  // dist under /g/) are served from the same origin; `pnpm build` builds both, in that order.
+  // /api/* always runs the Worker; so does /t/* (a table's QR address), which answers with
+  // the guest app's page. Any other unknown path gets the console's index.html so its
+  // client-side routes work on reload.
+  "assets": {
+    "directory": "../console/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/t/*"],
+  },
+  // Committed values are the safe production defaults. Local development overrides them on
+  // the command line (`pnpm dev`) and tests in vitest.config.ts, so a plain `wrangler deploy`
+  // can never ship a Worker that believes it is running locally.
+  "vars": {
+    // local | test | staging | production. Only local and test may skip Turnstile.
+    "APP_ENV": "production",
+    // Extra origins allowed to make state-changing requests (comma-separated). The Worker's
+    // own origin is always allowed.
+    "ALLOWED_ORIGINS": "",
+    // "true": new restaurants start as `pending` until a Super Admin approves them.
+    "REGISTRATION_REQUIRES_APPROVAL": "false",
+    // Address printed in table QR codes (`<GUEST_BASE_URL>/t/<token>`), e.g.
+    // https://menu.example.com. Empty: the address the console is opened on.
+    // Printed codes must keep working, so choose it before printing and keep it.
+    "GUEST_BASE_URL": "",
+    // Who sends guests' phone verification codes (Task 2.8). Empty: nobody, and the guest
+    // app does not offer phone verification. "dev": sends nothing and returns the code in
+    // the API response, honoured only when APP_ENV is local or test. Real SMS providers are
+    // added behind the same interface (src/lib/otp.ts) once one is chosen.
+    "OTP_PROVIDER": "",
+  },
+  // Secrets (never in this file; set with `wrangler secret put <NAME>`, locally in .dev.vars):
+  //   TURNSTILE_SECRET_KEY  Turnstile secret for sign-up. Without it, sign-up answers 503
+  //                         outside local/test.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dinegrid",
+      // No database_id yet: local development and tests use a local D1. The remote database
+      // is created (or auto-provisioned) and its id recorded here in the first deployment task.
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Logos and banners (Task 1.11). Keys: tenants/<tenantId>/branding/<mediaId>.<ext>.
+  // Local development and tests use a local bucket; deployed buckets are set per environment.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media" }],
+  // Live updates (Task 3.1): one hub per outlet for staff screens, one per table sitting for
+  // the guests' phones. WebSockets use the Hibernation API, so idle connections cost little.
+  // Hubs hold no business data (D1 is the truth); they only pass events on.
+  "durable_objects": {
+    "bindings": [
+      { "name": "BRANCH_HUB", "class_name": "BranchHub" },
+      { "name": "DINING_SESSION_HUB", "class_name": "DiningSessionHub" },
+    ],
+  },
+  // Durable Object class history (inherited by every environment). Append, never edit.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BranchHub", "DiningSessionHub"] }],
+  // Every minute: deliver outbox events that failed right after their change, and delete
+  // old ones (src/index.ts → modules/realtime/delivery.ts).
+  "triggers": { "crons": ["* * * * *"] },
+  // Other bindings (KV, Queues) are added by the tasks that need them.
+
+  // Deployed environments. Bindings and vars are NOT inherited from the top level, so each
+  // environment repeats them. Step-by-step setup: docs/setup-and-deployment.md.
+  //   pnpm deploy:staging      → Worker "dinegrid-api-staging"
+  //   pnpm deploy:production   → Worker "dinegrid-api-production"
+  "env": {
+    "staging": {
+      "workers_dev": true,
+      "vars": {
+        "APP_ENV": "staging",
+        "ALLOWED_ORIGINS": "",
+        "REGISTRATION_REQUIRES_APPROVAL": "true",
+        "GUEST_BASE_URL": "",
+        "OTP_PROVIDER": "",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dinegrid-staging",
+          // Paste the id printed by `npx wrangler d1 create dinegrid-staging`.
+          "database_id": "REPLACE-WITH-STAGING-D1-DATABASE-ID",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-staging" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "BRANCH_HUB", "class_name": "BranchHub" },
+          { "name": "DINING_SESSION_HUB", "class_name": "DiningSessionHub" },
+        ],
+      },
+      "triggers": { "crons": ["* * * * *"] },
+    },
+    "production": {
+      // Serve only on your own domain once it is added (see the guide, step "Custom domain").
+      "workers_dev": true,
+      // "routes": [{ "pattern": "app.example.com", "custom_domain": true }],
+      "vars": {
+        "APP_ENV": "production",
+        "ALLOWED_ORIGINS": "",
+        "REGISTRATION_REQUIRES_APPROVAL": "true",
+        "GUEST_BASE_URL": "",
+        "OTP_PROVIDER": "",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "dinegrid-production",
+          // Paste the id printed by `npx wrangler d1 create dinegrid-production`.
+          "database_id": "REPLACE-WITH-PRODUCTION-D1-DATABASE-ID",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-production" }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "BRANCH_HUB", "class_name": "BranchHub" },
+          { "name": "DINING_SESSION_HUB", "class_name": "DiningSessionHub" },
+        ],
+      },
+      "triggers": { "crons": ["* * * * *"] },
+    },
+  },
+}

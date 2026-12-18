@@ -1,0 +1,869 @@
+{
+  "source": "Zahra Food Restaurant test menu supplied by the project owner (Testing_menu.zip). Names, categories, prices, add-ons and stations are copied from it; photos are matched by dish. Prices are in rupees.",
+  "addonGroups": [
+    {
+      "name": "Cold Drinks",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "options": [
+        {
+          "name": "Coca-Cola (250 ml)",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Thums Up (250 ml)",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Sprite (250 ml)",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Fanta (250 ml)",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Limca (250 ml)",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Maaza (250 ml)",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Packaged Water (500 ml)",
+          "price": 20,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Chutneys & Dips",
+      "minSelect": 0,
+      "maxSelect": 4,
+      "options": [
+        {
+          "name": "Green Mint Chutney",
+          "price": 10,
+          "foodType": "veg"
+        },
+        {
+          "name": "Sweet Tamarind (Imli) Chutney",
+          "price": 10,
+          "foodType": "veg"
+        },
+        {
+          "name": "Spicy Red Chutney",
+          "price": 10,
+          "foodType": "veg"
+        },
+        {
+          "name": "Garlic Mayo",
+          "price": 15,
+          "foodType": "veg"
+        },
+        {
+          "name": "Mint Mayo",
+          "price": 15,
+          "foodType": "veg"
+        },
+        {
+          "name": "Tandoori Mayo",
+          "price": 15,
+          "foodType": "veg"
+        },
+        {
+          "name": "Peri-Peri Dip",
+          "price": 15,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Salad & Small Sides",
+      "minSelect": 0,
+      "maxSelect": 4,
+      "options": [
+        {
+          "name": "Extra Onion Salad",
+          "price": 15,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Lemon Wedges",
+          "price": 5,
+          "foodType": "veg"
+        },
+        {
+          "name": "Green Chilli (2 pcs.)",
+          "price": 5,
+          "foodType": "veg"
+        },
+        {
+          "name": "Cucumber & Onion Salad",
+          "price": 15,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Spice Level",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "options": [
+        {
+          "name": "Mild",
+          "price": 0,
+          "foodType": "veg"
+        },
+        {
+          "name": "Medium",
+          "price": 0,
+          "foodType": "veg"
+        },
+        {
+          "name": "Hot",
+          "price": 0,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Hot",
+          "price": 0,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Curry & Gravy Extras",
+      "minSelect": 0,
+      "maxSelect": 3,
+      "options": [
+        {
+          "name": "Extra Gravy",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Butter",
+          "price": 15,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Cream",
+          "price": 20,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Biryani Accompaniments & Extras",
+      "minSelect": 0,
+      "maxSelect": 5,
+      "options": [
+        {
+          "name": "Raita (1 cup)",
+          "price": 20,
+          "foodType": "veg"
+        },
+        {
+          "name": "Mirchi Ka Salan (1 cup)",
+          "price": 25,
+          "foodType": "veg"
+        },
+        {
+          "name": "Boiled Egg (1 pc.)",
+          "price": 20,
+          "foodType": "egg"
+        },
+        {
+          "name": "Extra Biryani Rice",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Fried Onions",
+          "price": 10,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Roll & Burger Toppings",
+      "minSelect": 0,
+      "maxSelect": 6,
+      "options": [
+        {
+          "name": "Cheese Slice",
+          "price": 20,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Cheese",
+          "price": 30,
+          "foodType": "veg"
+        },
+        {
+          "name": "Jalapeños",
+          "price": 15,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Mayo",
+          "price": 10,
+          "foodType": "veg"
+        },
+        {
+          "name": "Lettuce",
+          "price": 10,
+          "foodType": "veg"
+        },
+        {
+          "name": "Pickled Onions",
+          "price": 10,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Extra Filling / Patty",
+      "minSelect": 0,
+      "maxSelect": 3,
+      "options": [
+        {
+          "name": "Extra Chicken Tikka Filling",
+          "price": 50,
+          "foodType": "non_veg"
+        },
+        {
+          "name": "Extra Malai Chicken Filling",
+          "price": 50,
+          "foodType": "non_veg"
+        },
+        {
+          "name": "Extra Shami Patty",
+          "price": 40,
+          "foodType": "non_veg"
+        }
+      ]
+    },
+    {
+      "name": "Bread Toppings",
+      "minSelect": 0,
+      "maxSelect": 2,
+      "options": [
+        {
+          "name": "Extra Butter",
+          "price": 10,
+          "foodType": "veg"
+        },
+        {
+          "name": "Garlic Butter",
+          "price": 15,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Dessert Toppings",
+      "minSelect": 0,
+      "maxSelect": 3,
+      "options": [
+        {
+          "name": "Extra Chopped Nuts",
+          "price": 20,
+          "foodType": "veg"
+        },
+        {
+          "name": "Vanilla Ice Cream Scoop",
+          "price": 40,
+          "foodType": "veg"
+        },
+        {
+          "name": "Chocolate Sauce",
+          "price": 15,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Chai Flavour Add-ons",
+      "minSelect": 0,
+      "maxSelect": 3,
+      "options": [
+        {
+          "name": "Extra Ginger",
+          "price": 5,
+          "foodType": "veg"
+        },
+        {
+          "name": "Cardamom",
+          "price": 5,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Strong",
+          "price": 0,
+          "foodType": "veg"
+        }
+      ]
+    },
+    {
+      "name": "Sugar Level",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "options": [
+        {
+          "name": "No Sugar",
+          "price": 0,
+          "foodType": "veg"
+        },
+        {
+          "name": "Less Sugar",
+          "price": 0,
+          "foodType": "veg"
+        },
+        {
+          "name": "Regular Sugar",
+          "price": 0,
+          "foodType": "veg"
+        },
+        {
+          "name": "Extra Sugar",
+          "price": 0,
+          "foodType": "veg"
+        }
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "name": "Main Course",
+      "description": "Available from 3 PM",
+      "items": [
+        {
+          "name": "Zahra Special (Chicken Gravy)",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 160
+            },
+            {
+              "name": "Half",
+              "price": 300
+            },
+            {
+              "name": "Full",
+              "price": 600
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Curry & Gravy Extras"
+          ],
+          "station": "Curry & Gravy",
+          "image": "images/zahra-special-chicken-gravy.jpg"
+        },
+        {
+          "name": "Mutton Nihari",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 200
+            },
+            {
+              "name": "Half",
+              "price": 400
+            },
+            {
+              "name": "Full",
+              "price": 800
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Curry & Gravy Extras"
+          ],
+          "station": "Curry & Gravy",
+          "image": "images/mutton-nihari.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Appetizers",
+      "items": [
+        {
+          "name": "Tangdi Kebab",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 110
+            },
+            {
+              "name": "Half",
+              "price": 220
+            },
+            {
+              "name": "Full",
+              "price": 440
+            }
+          ],
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/tangdi-kebab.jpg"
+        },
+        {
+          "name": "Malai Tikka",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 140
+            },
+            {
+              "name": "Half",
+              "price": 280
+            },
+            {
+              "name": "Full",
+              "price": 560
+            }
+          ],
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/malai-tikka.jpg"
+        },
+        {
+          "name": "Malai Tikka Gravy",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 170
+            },
+            {
+              "name": "Half",
+              "price": 340
+            },
+            {
+              "name": "Full",
+              "price": 680
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Curry & Gravy Extras"
+          ],
+          "station": "Curry & Gravy",
+          "image": "images/malai-tikka-gravy.jpg"
+        },
+        {
+          "name": "Chicken Tikka",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 130
+            },
+            {
+              "name": "Half",
+              "price": 260
+            },
+            {
+              "name": "Full",
+              "price": 520
+            }
+          ],
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/chicken-tikka.jpg"
+        },
+        {
+          "name": "Chicken Tikka Gravy",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 160
+            },
+            {
+              "name": "Half",
+              "price": 320
+            },
+            {
+              "name": "Full",
+              "price": 640
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Curry & Gravy Extras"
+          ],
+          "station": "Curry & Gravy",
+          "image": "images/chicken-tikka-gravy.jpg"
+        },
+        {
+          "name": "Afghani Chicken Dry",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 140
+            },
+            {
+              "name": "Half",
+              "price": 280
+            },
+            {
+              "name": "Full",
+              "price": 560
+            }
+          ],
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/afghani-chicken-dry.jpg"
+        },
+        {
+          "name": "Afghani Chicken Gravy",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 170
+            },
+            {
+              "name": "Half",
+              "price": 340
+            },
+            {
+              "name": "Full",
+              "price": 680
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Curry & Gravy Extras"
+          ],
+          "station": "Curry & Gravy",
+          "image": "images/afghani-chicken-gravy.jpg"
+        },
+        {
+          "name": "Tandoori Chicken Dry",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 130
+            },
+            {
+              "name": "Half",
+              "price": 260
+            },
+            {
+              "name": "Full",
+              "price": 520
+            }
+          ],
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/tandoori-chicken-dry.jpg"
+        },
+        {
+          "name": "Tandoori Chicken Gravy",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 160
+            },
+            {
+              "name": "Half",
+              "price": 320
+            },
+            {
+              "name": "Full",
+              "price": 640
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Curry & Gravy Extras"
+          ],
+          "station": "Curry & Gravy",
+          "image": "images/tandoori-chicken-gravy.jpg"
+        },
+        {
+          "name": "Chicken Lollipop",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 150
+            },
+            {
+              "name": "Half",
+              "price": 300
+            },
+            {
+              "name": "Full",
+              "price": 600
+            }
+          ],
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Fry & Snacks"
+        }
+      ]
+    },
+    {
+      "name": "Rolls",
+      "items": [
+        {
+          "name": "Turkish Chicken Roll",
+          "foodType": "non_veg",
+          "price": 70,
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Roll & Burger Toppings",
+            "Extra Filling / Patty"
+          ],
+          "station": "Rolls & Wraps",
+          "image": "images/turkish-chicken-roll.jpg"
+        },
+        {
+          "name": "Chicken Tikka Roll",
+          "foodType": "non_veg",
+          "price": 70,
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Roll & Burger Toppings",
+            "Extra Filling / Patty"
+          ],
+          "station": "Rolls & Wraps",
+          "image": "images/chicken-tikka-roll.jpg"
+        },
+        {
+          "name": "Malai Tikka Roll",
+          "foodType": "non_veg",
+          "price": 70,
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Roll & Burger Toppings",
+            "Extra Filling / Patty"
+          ],
+          "station": "Rolls & Wraps"
+        }
+      ]
+    },
+    {
+      "name": "Snacks",
+      "items": [
+        {
+          "name": "Shami Burger",
+          "foodType": "non_veg",
+          "price": 70,
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Roll & Burger Toppings",
+            "Extra Filling / Patty"
+          ],
+          "station": "Fry & Snacks",
+          "image": "images/shami-burger.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Indian Flat Breads",
+      "items": [
+        {
+          "name": "Roomali Roti",
+          "foodType": "veg",
+          "price": 8,
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Bread Toppings"],
+          "station": "Indian Breads",
+          "image": "images/roomali-roti.jpg"
+        },
+        {
+          "name": "Tandoori Roti",
+          "foodType": "veg",
+          "price": 12,
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Bread Toppings"],
+          "station": "Indian Breads",
+          "image": "images/tandoori-roti.jpg"
+        },
+        {
+          "name": "Butter Naan",
+          "foodType": "veg",
+          "price": 45,
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Bread Toppings"],
+          "station": "Indian Breads",
+          "image": "images/butter-naan.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Chicken Biryani",
+      "items": [
+        {
+          "name": "Hyderabadi Dum Biryani",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 80
+            },
+            {
+              "name": "Half",
+              "price": 130
+            },
+            {
+              "name": "Full",
+              "price": 260
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Biryani Accompaniments & Extras"
+          ],
+          "station": "Biryani",
+          "image": "images/hyderabadi-dum-biryani.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Mutton Biryani",
+      "items": [
+        {
+          "name": "Hyderabadi Mutton Dum Biryani",
+          "foodType": "non_veg",
+          "variants": [
+            {
+              "name": "Quarter",
+              "price": 150
+            },
+            {
+              "name": "Half",
+              "price": 250
+            },
+            {
+              "name": "Full",
+              "price": 480
+            }
+          ],
+          "addonGroups": [
+            "Cold Drinks",
+            "Chutneys & Dips",
+            "Salad & Small Sides",
+            "Spice Level",
+            "Biryani Accompaniments & Extras"
+          ],
+          "station": "Biryani",
+          "image": "images/hyderabadi-mutton-dum-biryani.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Kebabs (4 Pcs.)",
+      "items": [
+        {
+          "name": "Shami Kebab",
+          "foodType": "non_veg",
+          "price": 160,
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Fry & Snacks",
+          "image": "images/shami-kebab.jpg"
+        },
+        {
+          "name": "Turkish Seekh Kebab",
+          "foodType": "non_veg",
+          "price": 160,
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/turkish-seekh-kebab.jpg"
+        },
+        {
+          "name": "Turkish Boti Kebab",
+          "foodType": "non_veg",
+          "price": 160,
+          "addonGroups": ["Cold Drinks", "Chutneys & Dips", "Salad & Small Sides", "Spice Level"],
+          "station": "Tandoor & Grill",
+          "image": "images/turkish-boti-kebab.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Desserts",
+      "items": [
+        {
+          "name": "Baklawa",
+          "foodType": "veg",
+          "price": 70,
+          "addonGroups": ["Dessert Toppings"],
+          "station": "Desserts",
+          "image": "images/baklawa.jpg"
+        },
+        {
+          "name": "Kheer",
+          "foodType": "veg",
+          "price": 60,
+          "addonGroups": ["Dessert Toppings"],
+          "station": "Desserts",
+          "image": "images/kheer.jpg"
+        }
+      ]
+    },
+    {
+      "name": "Chai Bolo Chai",
+      "items": [
+        {
+          "name": "Tandoori Chai",
+          "foodType": "veg",
+          "price": 25,
+          "addonGroups": ["Chai Flavour Add-ons", "Sugar Level"],
+          "station": "Beverages",
+          "image": "images/tandoori-chai.jpg"
+        }
+      ]
+    }
+  ]
+}

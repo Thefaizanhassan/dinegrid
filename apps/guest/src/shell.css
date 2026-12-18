@@ -1,0 +1,650 @@
+/*
+ * The app frame (D-214): top bar, bottom tab bar, waiter button, tabs, order tracker and
+ * account. Everything takes the template's tokens (colours, fonts, radius), so each template
+ * keeps its identity; sizes come from one small scale.
+ */
+.tpl--app {
+  --appbar-h: 3.25rem;
+  --tabbar-h: 3.75rem;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --shell-gap: 1rem;
+  --shell-radius: max(var(--radius, 10px), 12px);
+  --shell-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  --tap: 2.75rem;
+  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 1.5rem);
+}
+
+/* Top bar: who and where, with the account button at the top right. */
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--appbar-h);
+  padding: 0.35rem 0.75rem 0.35rem 1.25rem;
+  background: var(--guest-bg);
+  border-bottom: 1px solid var(--guest-line);
+}
+.appbar__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  line-height: 1.2;
+}
+.appbar__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--guest-font-display, inherit);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.appbar__table {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--guest-primary) 14%, transparent);
+  color: var(--guest-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.appbar__button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 999px;
+  border: 1px solid var(--guest-line);
+  background: var(--guest-card);
+  color: var(--guest-ink);
+  cursor: pointer;
+}
+.appbar__button[aria-current='page'] {
+  border-color: var(--guest-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--guest-primary) 35%, transparent);
+}
+.appbar__account--in::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--guest-primary);
+  border: 2px solid var(--guest-card);
+}
+.icon {
+  width: 1.3rem;
+  height: 1.3rem;
+  flex: none;
+}
+
+/* Bottom tab bar; on wide screens it floats as a pill under the menu column. */
+.tabbar {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-around;
+  align-items: stretch;
+  min-height: calc(var(--tabbar-h) + var(--safe-bottom));
+  padding: 0.25rem 0.5rem var(--safe-bottom);
+  background: var(--guest-card);
+  border-top: 1px solid var(--guest-line);
+}
+.tabbar__item {
+  flex: 1 1 0;
+  max-width: 7rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: var(--tap);
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--guest-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tabbar__item[aria-current='page'] {
+  color: var(--guest-ink);
+}
+.tabbar__item[aria-current='page'] .tabbar__icon {
+  background: color-mix(in srgb, var(--guest-primary) 18%, transparent);
+  color: var(--guest-primary);
+}
+.tabbar__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  transition: background-color 0.15s ease;
+}
+.tabbar__help .tabbar__icon {
+  background: var(--guest-primary);
+  color: var(--guest-on-primary, #fff);
+}
+.tabbar__badge {
+  position: absolute;
+  top: -0.2rem;
+  right: 0.2rem;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--guest-primary);
+  color: var(--guest-on-primary, #fff);
+  font-size: 0.65rem;
+  line-height: 1.1rem;
+  text-align: center;
+}
+.tabbar__item:focus-visible,
+.appbar__button:focus-visible,
+.help-fab:focus-visible {
+  outline: 3px solid var(--guest-ring, var(--guest-primary));
+  outline-offset: 2px;
+}
+@media (min-width: 42rem) {
+  .tabbar {
+    left: 50%;
+    right: auto;
+    bottom: 0.9rem;
+    width: min(26rem, calc(100% - 2rem));
+    transform: translateX(-50%);
+    padding: 0.3rem;
+    min-height: var(--tabbar-h);
+    border: 1px solid var(--guest-line);
+    border-radius: 999px;
+    box-shadow: var(--shell-shadow);
+  }
+  .tabbar__item {
+    border-radius: 999px;
+  }
+}
+
+/* Template basket docks sit above the tab bar. */
+.tpl--app .cart-bar,
+.tpl--app .neon-dock,
+.tpl--app .thali-dock,
+.tpl--app .slip-bar {
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 0.6rem);
+  z-index: 15;
+}
+@media (min-width: 42rem) {
+  .tpl--app .cart-bar,
+  .tpl--app .neon-dock,
+  .tpl--app .thali-dock,
+  .tpl--app .slip-bar {
+    bottom: calc(var(--tabbar-h) + 1.6rem);
+  }
+}
+
+/* Floating waiter button. */
+.help-fab {
+  position: fixed;
+  z-index: 25;
+  right: max(1rem, calc(50% - 20rem + 1rem));
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 1rem);
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  border: 0;
+  background: var(--guest-primary);
+  color: var(--guest-on-primary, #fff);
+  box-shadow: var(--shell-shadow);
+  cursor: pointer;
+  transition: bottom 0.2s ease;
+}
+.help-fab--raised {
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 5.5rem);
+}
+/* Tablets and desktops: the button sits beside the tab bar pill, clear of the basket. */
+@media (min-width: 42rem) {
+  .help-fab,
+  .help-fab--raised {
+    right: auto;
+    left: calc(50% + 13rem + 0.75rem);
+    bottom: calc(0.9rem + (var(--tabbar-h) - 3.5rem) / 2);
+  }
+}
+
+/* Tabs other than the menu. */
+.tabs__panel {
+  display: grid;
+  gap: var(--shell-gap);
+  padding: var(--shell-gap) 0 0;
+}
+.tabs__panel > .seat,
+.tabs__panel > .orders,
+.tabs__panel > .tracker,
+.tabs__panel > .empty {
+  margin: 0 1.25rem;
+}
+.tabs__panel > .orders > ul {
+  margin-top: 0.25rem;
+}
+.tabs__loading {
+  margin: 1rem 1.25rem;
+  color: var(--guest-muted);
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  border: 1px dashed var(--guest-line);
+  border-radius: var(--shell-radius);
+}
+.empty h2 {
+  margin: 0;
+  font-family: var(--guest-font-display, inherit);
+  font-size: 1.15rem;
+}
+.empty p {
+  margin: 0;
+  color: var(--guest-muted);
+}
+.tabs__help .button {
+  margin-top: 0.4rem;
+}
+
+/* Buttons used in pairs share the row equally, and stack only on the narrowest phones. */
+.seat__actions--pair {
+  flex-wrap: nowrap;
+}
+.seat__actions--pair > .button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+@media (max-width: 330px) {
+  .seat__actions--pair {
+    flex-wrap: wrap;
+  }
+}
+.button--small {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+}
+.button--quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: transparent;
+}
+
+/* Order tracker: a vertical stepper. */
+.tracker {
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--guest-line);
+  border-radius: var(--shell-radius);
+  background: var(--guest-card);
+  box-shadow: var(--shell-shadow);
+}
+.tracker__eyebrow {
+  margin: 0;
+  color: var(--guest-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.tracker__title {
+  margin: 0.2rem 0 0.15rem;
+  font-family: var(--guest-font-display, inherit);
+  font-size: 1.35rem;
+}
+.tracker__detail {
+  margin: 0 0 0.9rem;
+  color: var(--guest-muted);
+}
+.tracker--rejected .tracker__title {
+  color: #c0392b;
+}
+.tracker__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tracker__step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.6rem;
+  color: var(--guest-muted);
+}
+.tracker__step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(0.8rem - 1px);
+  top: calc(50% + 0.85rem);
+  height: calc(100% - 1.7rem);
+  width: 2px;
+  background: var(--guest-line);
+}
+.tracker__step--done:not(:last-child)::after {
+  background: var(--guest-primary);
+}
+.tracker__dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  border: 2px solid var(--guest-line);
+  background: var(--guest-card);
+}
+.tracker__dot .icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+.tracker__step--done {
+  color: var(--guest-ink);
+}
+.tracker__step--done .tracker__dot {
+  border-color: var(--guest-primary);
+  background: var(--guest-primary);
+  color: var(--guest-on-primary, #fff);
+}
+.tracker__step--current {
+  color: var(--guest-ink);
+  font-weight: 700;
+}
+.tracker__step--current .tracker__dot {
+  border-color: var(--guest-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--guest-primary) 25%, transparent);
+}
+.tracker__step--current .tracker__dot::after {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--guest-primary);
+  animation: tracker-pulse 1.6s ease-in-out infinite;
+}
+.tracker__step--stopped {
+  color: #c0392b;
+  font-weight: 700;
+}
+.tracker__step--stopped .tracker__dot {
+  border-color: #c0392b;
+  background: #c0392b;
+  color: #fff;
+}
+@keyframes tracker-pulse {
+  50% {
+    transform: scale(0.6);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tracker__step--current .tracker__dot::after {
+    animation: none;
+  }
+}
+.tracker__lines {
+  margin: 0.9rem 0 0;
+  padding: 0.75rem 0 0 1.1rem;
+  border-top: 1px solid var(--guest-line);
+}
+.tracker__total {
+  margin: 0.5rem 0 0;
+  font-weight: 700;
+}
+
+/* Account. */
+.account {
+  display: grid;
+  gap: var(--shell-gap);
+  margin: 0 1.25rem;
+}
+.account__card {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem;
+  border-radius: var(--shell-radius);
+  background: var(--guest-card);
+  border: 1px solid var(--guest-line);
+}
+.account__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--guest-primary);
+  color: var(--guest-on-primary, #fff);
+  font-family: var(--guest-font-display, inherit);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.account__who {
+  min-width: 0;
+}
+.account__who h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.account__welcome {
+  font-weight: 600;
+}
+.account__who p {
+  margin: 0.15rem 0 0;
+  font-size: 0.88rem;
+}
+.account__section {
+  padding: 1rem;
+  border-radius: var(--shell-radius);
+  background: var(--guest-card);
+  border: 1px solid var(--guest-line);
+}
+.account__section h3 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+.account__details {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+}
+.account__details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.account__details dt {
+  color: var(--guest-muted);
+}
+.account__details dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.account__saved {
+  margin: 0;
+  color: var(--guest-muted);
+}
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+}
+.switch__hint {
+  display: block;
+  font-size: 0.85rem;
+}
+.switch input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--guest-line);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.switch input::after {
+  content: '';
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 0.15s ease;
+}
+.switch input:checked {
+  background: #1e8e3e;
+}
+.switch input:checked::after {
+  transform: translateX(1.25rem);
+}
+.switch input:focus-visible {
+  outline: 3px solid var(--guest-primary);
+  outline-offset: 2px;
+}
+.switch input:disabled {
+  opacity: 0.6;
+}
+.account__orders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.account__order {
+  border: 1px solid var(--guest-line);
+  border-radius: calc(var(--shell-radius) - 2px);
+}
+.account__order-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.1rem 0.75rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0.65rem 0.8rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.account__order-head > * {
+  grid-column: 1;
+  min-width: 0;
+}
+.account__order-head .account__total {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+.account__when,
+.account__meta {
+  color: var(--guest-muted);
+  font-size: 0.82rem;
+}
+.account__detail {
+  padding: 0 0.8rem 0.8rem;
+}
+.account__detail .tracker {
+  box-shadow: none;
+}
+
+/* The waiter sheet. */
+.sheet--actions .sheet__body {
+  display: grid;
+  gap: 0.75rem;
+}
+.sheet--actions h2 {
+  margin: 0;
+}
+.sheet--actions .help {
+  margin: 0;
+}
+.actions__leave {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--guest-line);
+}
+.sheet__close {
+  width: 100%;
+}
+
+/* Games corner invitation (D-218). */
+.game-corner {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.4rem 0.9rem;
+  align-items: center;
+  margin-top: 0.9rem;
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--guest-line);
+  border-radius: var(--shell-radius);
+  background: var(--guest-card);
+}
+.game-corner h2 {
+  margin: 0;
+  font-family: var(--guest-font-display, inherit);
+  font-size: 1.05rem;
+}
+.game-corner p {
+  margin: 0.15rem 0 0;
+  color: var(--guest-muted);
+  font-size: 0.85rem;
+}
+.game-corner__art {
+  font-size: 1.4rem;
+  letter-spacing: -0.2rem;
+}
+.game-corner .button {
+  grid-column: 1 / -1;
+  min-height: var(--tap, 44px);
+}
+
+/* DineGrid's policy links on the account tab (D-219). */
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.8rem;
+}
+.legal-links a {
+  color: var(--guest-muted);
+}

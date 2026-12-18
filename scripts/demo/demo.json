@@ -1,0 +1,158 @@
+{
+  "restaurant": {
+    "name": "Zahra Food Restaurant",
+    "slug": "zahra-demo",
+    "logo": "images/zahra-logo.png",
+    "banner": "images/zahra-banner.jpg",
+    "profile": {
+      "description": "Biryani, rolls and more: Hyderabadi dum biryani, tandoor kebabs and gravies.",
+      "contactEmail": "hello@demo.dinegrid.test",
+      "contactPhone": "+919800000000",
+      "primaryColor": "#6B1010",
+      "accentColor": "#C98A1B",
+      "fontFamily": "system",
+      "themeMode": "light",
+      "promoMessage": "Taste That Makes You Crave More!"
+    }
+  },
+  "owner": {
+    "name": "Demo Owner",
+    "email": "owner@demo.dinegrid.test",
+    "password": "demo-owner-2026"
+  },
+  "superAdmin": {
+    "name": "Demo Super Admin",
+    "email": "admin@demo.dinegrid.test",
+    "password": "demo-admin-2026"
+  },
+  "staff": [
+    {
+      "label": "Restaurant manager",
+      "role": "restaurant_manager",
+      "name": "Demo Manager",
+      "email": "manager@demo.dinegrid.test",
+      "password": "demo-manager-2026"
+    },
+    {
+      "label": "Branch manager",
+      "role": "branch_manager",
+      "name": "Demo Branch Manager",
+      "email": "branch@demo.dinegrid.test",
+      "password": "demo-branch-2026"
+    },
+    {
+      "label": "Counter staff",
+      "role": "counter",
+      "name": "Demo Counter",
+      "email": "counter@demo.dinegrid.test",
+      "password": "demo-counter-2026"
+    },
+    {
+      "label": "Waiter",
+      "role": "waiter",
+      "name": "Demo Waiter",
+      "email": "waiter@demo.dinegrid.test",
+      "password": "demo-waiter-2026"
+    },
+    {
+      "label": "Kitchen manager",
+      "role": "kitchen_manager",
+      "name": "Demo Head Chef",
+      "email": "chef@demo.dinegrid.test",
+      "password": "demo-chef-2026"
+    },
+    {
+      "label": "Kitchen staff",
+      "role": "kitchen_staff",
+      "name": "Demo Cook",
+      "email": "kitchen@demo.dinegrid.test",
+      "password": "demo-kitchen-2026"
+    },
+    {
+      "label": "Accountant",
+      "role": "accountant",
+      "name": "Demo Accountant",
+      "email": "accounts@demo.dinegrid.test",
+      "password": "demo-accounts-2026"
+    }
+  ],
+  "outlet": {
+    "name": "Zahra Food Restaurant, Indiranagar",
+    "code": "ZFR01",
+    "addressLine1": "100 Feet Road, Indiranagar",
+    "city": "Bengaluru",
+    "stateCode": "29",
+    "postalCode": "560038",
+    "phone": "+919800000000",
+    "gstin": null
+  },
+  "billing": {
+    "gstEnabled": true,
+    "gstRateBps": 500,
+    "serviceChargeEnabled": false,
+    "serviceChargeBps": 0
+  },
+  "stations": [
+    {
+      "name": "Curry & Gravy",
+      "isDefault": true
+    },
+    {
+      "name": "Tandoor & Grill"
+    },
+    {
+      "name": "Biryani"
+    },
+    {
+      "name": "Fry & Snacks"
+    },
+    {
+      "name": "Rolls & Wraps"
+    },
+    {
+      "name": "Indian Breads"
+    },
+    {
+      "name": "Desserts"
+    },
+    {
+      "name": "Beverages"
+    }
+  ],
+  "floors": [
+    {
+      "name": "Ground floor",
+      "tables": [
+        {
+          "code": "T1",
+          "seats": 2
+        },
+        {
+          "code": "T2",
+          "seats": 4
+        },
+        {
+          "code": "T3",
+          "seats": 4
+        },
+        {
+          "code": "T4",
+          "seats": 6
+        }
+      ]
+    },
+    {
+      "name": "Terrace",
+      "tables": [
+        {
+          "code": "R1",
+          "seats": 4
+        },
+        {
+          "code": "R2",
+          "seats": 8
+        }
+      ]
+    }
+  ]
+}
