@@ -97,6 +97,7 @@ export const AUDIT_ACTIONS = [
   'inventory.ingredient_restored',
   'inventory.opening_set',
   'inventory.reorder_level_set',
+  'inventory.recipe_set',
   /** A platform order was called off by the platform, the customer or staff (D-215). */
   'order.cancelled',
   /** Staff changed a platform order's payment status (D-215). */

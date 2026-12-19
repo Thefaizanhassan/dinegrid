@@ -1,6 +1,7 @@
 import {
   createIngredientSchema,
   openingStockSchema,
+  recipeSchema,
   reorderLevelSchema,
   updateIngredientSchema,
 } from '@dinegrid/shared';
@@ -18,12 +19,46 @@ const listQuery = z.strictObject({
 });
 const pageQuery = z.strictObject({ cursor: z.string().max(64).optional() });
 
-/** Ingredients and stock per outlet (Task 5.1, D-222), mounted at `/api/v1/tenant`. */
+/** Ingredients and stock per outlet (5.1, D-222) and recipes (5.2, D-223), mounted at `/api/v1/tenant`. */
 export const inventoryRoutes = new Hono<AppEnv>()
   .use('/ingredients', tenantContext())
   .use('/ingredients/*', tenantContext())
   .use('/branches/:branchId/stock', tenantContext())
   .use('/branches/:branchId/stock/*', tenantContext())
+  .use('/recipes', tenantContext())
+  .use('/recipes/*', tenantContext())
+ 
+  .get('/recipes', async (c) => {
+    const result = await service.listRecipes(tenantDb(c), requireTenant(c), c.var.clock.now());
+    c.header('Cache-Control', 'no-store');
+    return ok(c, result);
+  })
+ 
+  .put('/recipes/variants/:id', async (c) => {
+    const input = await readJson(c, recipeSchema);
+    const target = await service.setRecipe(
+      tenantDb(c),
+      requireTenant(c),
+      { kind: 'variant', id: c.req.param('id') },
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    return ok(c, { target });
+  })
+ 
+  .put('/recipes/addon-options/:id', async (c) => {
+    const input = await readJson(c, recipeSchema);
+    const target = await service.setRecipe(
+      tenantDb(c),
+      requireTenant(c),
+      { kind: 'addon_option', id: c.req.param('id') },
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    return ok(c, { target });
+  })
 
   .get('/ingredients', async (c) => {
     const { status } = parseWith(listQuery, c.req.query());

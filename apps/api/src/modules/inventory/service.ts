@@ -1,6 +1,8 @@
 import {
+  foodCostBps,
   INGREDIENTS_MAX,
   isLowStock,
+  recipeCostMinor,
   STOCK_MOVEMENTS_PAGE,
   stockValueMinor,
   type BranchStockDto,
@@ -9,6 +11,10 @@ import {
   type IngredientsDto,
   type IngredientStatus,
   type OpeningStockInput,
+  type RecipeDto,
+  type RecipeInput,
+  type RecipesDto,
+  type RecipeTargetDto,
   type ReorderLevelInput,
   type StockLineDto,
   type StockMovementsDto,
@@ -92,6 +98,9 @@ async function ingredientOf(tdb: TenantDb, id: string) {
   if (!row) throw errors.notFound('Ingredient');
   return row;
 }
+
+const unitInRecipes = () =>
+  errors.conflict('Recipes use this ingredient in its unit: take it out of them first');
 
 const nameTaken = () =>
   errors.validation([{ path: 'name', message: 'Another ingredient already has this name' }]);
@@ -192,6 +201,7 @@ export async function updateIngredient(
     if (row.hasMovements) {
       throw errors.conflict('Stock has been recorded in this unit, so it cannot change');
     }
+    if (await repo.usedInRecipes(tdb, id)) throw unitInRecipes();
     changes.unit = { from: current.unit, to: input.unit };
     set.unit = input.unit;
   }
@@ -203,7 +213,10 @@ export async function updateIngredient(
   try {
     const statements = [
       ...(set.unit !== undefined
-        ? [batchAssertion(tdb.db, 'ingredient_unit_free', repo.noMovementsAnywhere(tdb, id))]
+        ? [
+            batchAssertion(tdb.db, 'ingredient_unit_free', repo.noMovementsAnywhere(tdb, id)),
+            batchAssertion(tdb.db, 'ingredient_not_in_recipes', repo.notInRecipes(tdb, id)),
+          ]
         : []),
       repo.updateIngredient(tdb, id, set, now),
       auditEntry(
@@ -223,7 +236,9 @@ export async function updateIngredient(
   } catch (error) {
     if (isNameClash(error)) throw nameTaken();
     if (isBatchAssertionFailure(error)) {
-      throw errors.conflict('Stock has been recorded in this unit, so it cannot change');
+      throw errors.conflict(
+        'Stock or recipes now use this ingredient in its unit, so the unit cannot change',
+      );
     }
     throw error;
   }
@@ -448,4 +463,185 @@ export async function stockMovements(
     })),
     nextCursor: rows.length > STOCK_MOVEMENTS_PAGE && last ? last.movement.id : null,
   };
+}
+
+// ---------------------------------------------------------------- recipes (Task 5.2)
+ 
+type LineRow = Awaited<ReturnType<typeof repo.recipeLinesWithIngredients>>[number];
+ 
+function toRecipe(rows: readonly LineRow[]): RecipeDto {
+  return {
+    lines: rows.map(({ line, ingredient }) => ({
+      ingredient: {
+        id: ingredient.id,
+        name: ingredient.name,
+        unit: ingredient.unit,
+        costPer1000Minor: ingredient.costPer1000Minor,
+        status: ingredient.status,
+      },
+      quantity: line.quantity,
+      costMinor: stockValueMinor(line.quantity, ingredient.costPer1000Minor),
+    })),
+    costMinor: recipeCostMinor(
+      rows.map(({ line, ingredient }) => ({
+        quantity: line.quantity,
+        costPer1000Minor: ingredient.costPer1000Minor,
+      })),
+    ),
+    updatedAt: rows.reduce<number | null>((t, r) => Math.max(t ?? 0, r.line.createdAt), null),
+  };
+}
+ 
+function toTarget(
+  target: { id: string; name: string; priceMinor: number },
+  rows: readonly LineRow[],
+): RecipeTargetDto {
+  const recipe = toRecipe(rows);
+  return {
+    id: target.id,
+    name: target.name,
+    priceMinor: target.priceMinor,
+    recipe,
+    foodCostBps: rows.length === 0 ? null : foodCostBps(recipe.costMinor, target.priceMinor),
+  };
+}
+ 
+/**
+ * Every price option and add-on option on the menu with its recipe and the cost of one
+ * portion at today's ingredient costs (Task 5.2, D-223). Recipes are restaurant-wide.
+ */
+export async function listRecipes(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  now: number,
+): Promise<RecipesDto> {
+  await requireFeature(tdb, now, 'inventory');
+  authorize(ctx, 'inventory.view');
+  const [variants, options, lines] = await Promise.all([
+    repo.menuVariants(tdb),
+    repo.menuAddonOptions(tdb),
+    repo.recipeLinesWithIngredients(tdb),
+  ]);
+  const byVariant = new Map<string, LineRow[]>();
+  const byOption = new Map<string, LineRow[]>();
+  for (const row of lines) {
+    const [map, key] =
+      row.line.variantId !== null
+        ? [byVariant, row.line.variantId]
+        : [byOption, row.line.addonOptionId ?? ''];
+    map.set(key, [...(map.get(key) ?? []), row]);
+  }
+ 
+  const items: RecipesDto['items'] = [];
+  let withoutRecipe = 0;
+  for (const v of variants) {
+    let item = items.at(-1);
+    if (item?.id !== v.itemId) {
+      item = {
+        id: v.itemId,
+        name: v.itemName,
+        categoryName: v.categoryName,
+        foodType: v.foodType,
+        variants: [],
+      };
+      items.push(item);
+    }
+    const rows = byVariant.get(v.variantId) ?? [];
+    if (rows.length === 0) withoutRecipe += 1;
+    item.variants.push(
+      toTarget({ id: v.variantId, name: v.variantName, priceMinor: v.priceMinor }, rows),
+    );
+  }
+ 
+  const addonGroups: RecipesDto['addonGroups'] = [];
+  for (const o of options) {
+    let group = addonGroups.at(-1);
+    if (group?.id !== o.groupId) {
+      group = { id: o.groupId, name: o.groupName, options: [] };
+      addonGroups.push(group);
+    }
+    group.options.push(
+      toTarget(
+        { id: o.optionId, name: o.optionName, priceMinor: o.priceMinor },
+        byOption.get(o.optionId) ?? [],
+      ),
+    );
+  }
+  return { items, addonGroups, withoutRecipe };
+}
+ 
+/**
+ * Replaces the recipe of one price option or add-on option. Every ingredient must be in use
+ * (checked again inside the batch); an empty list removes the recipe. Audited with the
+ * recipe before and after.
+ */
+export async function setRecipe(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  target: repo.RecipeTarget,
+  input: RecipeInput,
+  now: number,
+  actor: AuditActor,
+): Promise<RecipeTargetDto> {
+  await restaurantWide(tdb, ctx, now);
+  userId(actor);
+  const owner = isUuid(target.id)
+    ? target.kind === 'variant'
+      ? await repo.findMenuVariant(tdb, target.id)
+      : await repo.findMenuAddonOption(tdb, target.id)
+    : undefined;
+  if (!owner) throw errors.notFound(target.kind === 'variant' ? 'Price option' : 'Add-on option');
+ 
+  const ids = input.lines.map((l) => l.ingredientId);
+  const found = new Map((await repo.findIngredientsByIds(tdb, ids)).map((i) => [i.id, i]));
+  const problems = input.lines.flatMap((l, index) =>
+    found.get(l.ingredientId)?.status === 'active'
+      ? []
+      : [{ path: `lines.${index}.ingredientId`, message: 'Choose an ingredient that is in use' }],
+  );
+  if (problems.length > 0) throw errors.validation(problems);
+ 
+  const before = await repo.recipeLinesWithIngredients(tdb, target);
+  const lines = input.lines.map((l) => ({ ...l, id: newId() }));
+  const describe = (rows: readonly { ingredientId: string; quantity: number }[]) =>
+    rows.map((r) => ({ ingredientId: r.ingredientId, quantity: r.quantity }));
+  const costMinor = recipeCostMinor(
+    lines.map((l) => ({
+      quantity: l.quantity,
+      costPer1000Minor: found.get(l.ingredientId)?.costPer1000Minor ?? 0,
+    })),
+  );
+  try {
+    await runBatch(tdb.db, [
+      ...(ids.length > 0
+        ? [batchAssertion(tdb.db, 'recipe_ingredients_active', repo.allIngredientsActive(tdb, ids))]
+        : []),
+      repo.deleteRecipe(tdb, target),
+      ...(lines.length > 0 ? [repo.insertRecipeLines(tdb, target, lines, now)] : []),
+      auditEntry(
+        tdb.db,
+        actor,
+        {
+          tenantId: tdb.tenantId,
+          action: 'inventory.recipe_set',
+          entityType: target.kind === 'variant' ? 'menu_item' : 'addon_group',
+          entityId: owner.ownerId,
+          data: {
+            [target.kind === 'variant' ? 'variantId' : 'addonOptionId']: owner.id,
+            name: `${owner.ownerName} · ${owner.name}`,
+            before: describe(before.map((r) => r.line)),
+            after: describe(lines),
+            costMinor,
+          },
+        },
+        now,
+      ),
+    ]);
+  } catch (error) {
+    if (isBatchAssertionFailure(error)) {
+      throw errors.conflict('An ingredient was archived meanwhile: check the recipe again');
+    }
+    throw error;
+  }
+  return toTarget(owner, await repo.recipeLinesWithIngredients(tdb, target));
 }

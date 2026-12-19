@@ -149,8 +149,10 @@ async function signInOwner() {
       ownerName: owner.name,
       email: owner.email,
       password: owner.password,
+      // Professional, so the demo shows online payments and inventory (plan features).
+      planCode: 'professional',
     });
-    log(`Owner ${owner.email}: restaurant "${restaurant.name}" registered`);
+    log(`Owner ${owner.email}: restaurant "${restaurant.name}" registered (Professional trial)`);
   }
   const me = await client.get('/auth/me');
   const membership = me.memberships.find((m) => m.tenantSlug === restaurant.slug);

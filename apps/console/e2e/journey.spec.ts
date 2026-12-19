@@ -949,7 +949,7 @@ test('the kitchen prepares an order at its stations and the waiter serves it', a
   await context.close();
 });
 
-test('the owner adds ingredients and sets an outlet’s opening stock; the waiter has no inventory', async () => {
+test('the owner adds ingredients, sets an outlet’s opening stock and costs a recipe; the waiter has no inventory', async () => {
   const nav = owner.getByRole('navigation', { name: 'Main' });
   await waiter.goto('/dashboard');
   await expect(
@@ -981,6 +981,22 @@ test('the owner adds ingredients and sets an outlet’s opening stock; the waite
   await expect(row.getByRole('button', { name: 'Set opening stock' })).toHaveCount(0);
   await row.getByRole('button', { name: 'History' }).click();
   await expect(owner.getByLabel('History of Paneer')).toContainText('Opening stock');
+
+  // Recipes: one Half portion of Paneer Tikka uses 150 g of paneer: ₹60 of ₹190, 31.6%.
+  await owner.getByRole('button', { name: 'Recipes' }).click();
+  await owner.getByRole('button', { name: 'Add recipe of Paneer Tikka · Half' }).click();
+  const recipe = owner.getByRole('form', { name: 'Recipe of Paneer Tikka · Half' });
+  await recipe.getByRole('button', { name: 'Add ingredient' }).click();
+  await recipe.getByLabel('Ingredient 1', { exact: true }).selectOption({ label: 'Paneer' });
+  await recipe.getByLabel('Quantity (g)').fill('150');
+  await expect(recipe).toContainText('Portion cost ₹60.00 · food cost 31.6%');
+  await recipe.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(
+    owner.getByText('The recipe of Paneer Tikka · Half is saved: a portion costs ₹60.00.'),
+  ).toBeVisible();
+  const half = owner.getByRole('row', { name: /Paneer Tikka · Half/ });
+  await expect(half).toContainText('Paneer 150 g');
+  await expect(half).toContainText('31.6%');
 });
 
 test('a guest calls a waiter and asks for the bill; only the table’s waiter answers', async ({

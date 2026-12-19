@@ -237,12 +237,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0030_plan_overrides.sql` | creates `subscription_price_overrides`, `subscription_limit_overrides`, `plan_change_requests` | A restaurant's own price per plan and billing period (history kept), its own limits, and requests for a higher plan (D-217). New tables only | Yes |
 | `0031_legal_pages.sql` | creates `legal_pages`, `legal_details` | Legal and information pages edited by the Super Admin, and the company details that fill them (D-219) |
 | `0032_inventory.sql` | creates `ingredients`, `stock_levels`, `stock_movements` | Inventory (D-222): the restaurant's ingredients, each outlet's balance and reorder level, and the ledger of every stock change. New tables only | Yes |
+| `0033_recipes.sql` | creates `recipe_lines` | Recipes (D-223): the ingredients one portion of a dish's price option or of an add-on option uses. New table only | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0032_inventory.sql` (ingredients and stock, D-222). Later tasks add new files (`0033_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0033_recipes.sql` (recipes, D-223). Later tasks add new files (`0034_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 

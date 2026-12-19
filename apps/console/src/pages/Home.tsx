@@ -13,6 +13,7 @@ import {
   FloorScene,
   KitchenScene,
   PhoneMock,
+  Receipt,
   TicketCard,
 } from '../components/home/Scenes';
 import { Pricing } from '../components/home/Pricing';
@@ -195,8 +196,9 @@ export function HomePage() {
           <a href="#flow">How it works</a>
           <a href="#kitchen">Kitchen</a>
           <a href="#floor">Floor</a>
-          <a href="#features">Features</a>
+          <a href="#billing">Billing</a>
           <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
         </nav>
         <div className="mk-head__cta">
           {me ? (
@@ -243,6 +245,11 @@ export function HomePage() {
                 See how it works
               </a>
             </div>
+            <ul className="mk-assure" aria-label="At a glance">
+              <li>No app for guests</li>
+              <li>Runs on the phones and tablets you have</li>
+              <li>GST invoices built in</li>
+            </ul>
             <p className="mk-fine">
               {TRIAL_DAYS}-day free trial · Staff already on DineGrid?{' '}
               <Link to={me ? CONSOLE_HOME : '/login'}>{me ? 'Open the console' : 'Sign in'}</Link>
@@ -281,6 +288,41 @@ export function HomePage() {
             ))}
           </div>
         </div>
+
+        {/* ───────────── Before and after ───────────── */}
+        <section className="mk-sec mk-shift" id="why" aria-labelledby="why-title">
+          <div className="mk-sec__head" data-reveal>
+            <p className="mk-kicker">A busy night</p>
+            <h2 className="mk-h2" id="why-title">
+              Less running. <em>More serving.</em>
+            </h2>
+            <p className="mk-sec__lede">
+              The rush is the same. What changes is how many trips, shouts and corrections it takes
+              to get through it.
+            </p>
+          </div>
+          <div className="mk-shift__table" data-reveal>
+            <div className="mk-shift__head" aria-hidden="true">
+              <span>Without DineGrid</span>
+              <span>With DineGrid</span>
+            </div>
+            <ul>
+              {SHIFT.map(([before, after], i) => (
+                <li key={before} style={{ '--d': i } as React.CSSProperties}>
+                  <p className="mk-shift__before">
+                    <span className="visually-hidden">Without DineGrid: </span>
+                    {before}
+                  </p>
+                  <span className="mk-shift__arrow" aria-hidden="true" />
+                  <p className="mk-shift__after">
+                    <span className="visually-hidden">With DineGrid: </span>
+                    {after}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
         {/* ───────────── Flow ───────────── */}
         <section className="mk-sec" id="flow">
@@ -443,6 +485,43 @@ export function HomePage() {
           </div>
         </section>
 
+        {/* ───────────── Billing ───────────── */}
+        <section className="mk-sec mk-bill" id="billing" aria-labelledby="billing-title">
+          <div className="mk-bill__grid">
+            <div className="mk-bill__copy" data-reveal>
+              <p className="mk-kicker">Billing and payments</p>
+              <h2 className="mk-h2" id="billing-title">
+                From the last dish <em>to a GST invoice.</em>
+              </h2>
+              <p className="mk-sec__lede">
+                The bill builds itself from what the table ordered, priced by the server, so the
+                total on the guest’s phone is the total on the invoice.
+              </p>
+              <ul className="mk-ticks mk-ticks--ink">
+                <li>CGST and SGST worked out for you, rounded to the rupee</li>
+                <li>Invoice numbers per outlet and financial year that never skip</li>
+                <li>Split equally or by dish, then take cash, card or UPI</li>
+                <li>Discounts with a reason, optional service charge</li>
+                <li>Refunds as credit notes, printed on A4 or an 80 mm roll</li>
+              </ul>
+              <p className="mk-bill__note">
+                <b>Guests paying from their phone</b> comes with Professional and Enterprise,
+                through your own Razorpay account: the money goes to you, and a payment counts only
+                once Razorpay confirms it.
+              </p>
+            </div>
+            <div className="mk-bill__stage" data-reveal>
+              <Receipt />
+              <span className="mk-bill__tag mk-bill__tag--split" aria-hidden="true">
+                Split 2 ways
+              </span>
+              <span className="mk-bill__tag mk-bill__tag--paid" aria-hidden="true">
+                <i /> Paid in full
+              </span>
+            </div>
+          </div>
+        </section>
+
         {/* ───────────── Features ───────────── */}
         <section className="mk-sec" id="features">
           <div className="mk-sec__head" data-reveal>
@@ -492,6 +571,13 @@ export function HomePage() {
               <p>Run several branches with their own tables, menus, staff and settings.</p>
             </article>
             <article className="mk-tile-f" data-reveal>
+              <h3>Bills with GST numbering</h3>
+              <p>
+                Invoice numbers per outlet without gaps, split bills, cash, card and UPI, refunds
+                with credit notes, and printable receipts.
+              </p>
+            </article>
+            <article className="mk-tile-f" data-reveal>
               <h3>An activity log</h3>
               <p>See who changed prices, staff or settings, and when.</p>
             </article>
@@ -522,6 +608,32 @@ export function HomePage() {
 
         {/* ───────────── Pricing ───────────── */}
         <Pricing />
+
+        {/* ───────────── Questions ───────────── */}
+        <section className="mk-sec mk-faq" id="faq" aria-labelledby="faq-title">
+          <div className="mk-faq__grid">
+            <div className="mk-sec__head" data-reveal>
+              <p className="mk-kicker">Questions</p>
+              <h2 className="mk-h2" id="faq-title">
+                Straight <em>answers.</em>
+              </h2>
+              <p className="mk-sec__lede">
+                What owners ask before they put DineGrid on their tables.
+              </p>
+            </div>
+            <div className="mk-faq__list" data-reveal>
+              {FAQ.map(([q, a]) => (
+                <details key={q} className="mk-q">
+                  <summary>
+                    {q}
+                    <span className="mk-q__icon" aria-hidden="true" />
+                  </summary>
+                  <p>{a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
 
         {/* ───────────── Start ───────────── */}
         <section className="mk-start" id="start">
@@ -569,8 +681,9 @@ export function HomePage() {
         <nav aria-label="Footer">
           <a href="#flow">How it works</a>
           <a href="#features">Features</a>
+          <a href="#billing">Billing</a>
           <a href="#pricing">Pricing</a>
-          <Link to="/register">Register</Link>
+          <a href="#faq">FAQ</a>
           <Link to="/login">Sign in</Link>
           <Link to="/legal/about">About</Link>
           <Link to="/legal/terms">Terms</Link>
@@ -584,6 +697,66 @@ export function HomePage() {
     </div>
   );
 }
+
+/** A busy night without and with DineGrid: each line names something the product does today. */
+const SHIFT: readonly (readonly [string, string])[] = [
+  [
+    'Guests wave across the room to get noticed',
+    '“Call a waiter” goes to the phone of that table’s own waiter',
+  ],
+  [
+    'Orders are scribbled, misheard and re-told at the counter',
+    'Guests order themselves, and the server prices every order',
+  ],
+  [
+    'The kitchen hears orders shouted across the pass',
+    'Each station sees only the dishes it cooks',
+  ],
+  [
+    'Nobody knows which table has waited longest',
+    'The floor shows every table’s state the moment it changes',
+  ],
+  [
+    'Bills are added up by hand and argued over',
+    'GST bills that add up, with invoice numbers that never skip',
+  ],
+];
+ 
+/** Questions owners ask, answered only with what DineGrid does today. */
+const FAQ: readonly (readonly [string, string])[] = [
+  [
+    'Do guests need to download an app?',
+    'No. The QR code on the table opens your menu in the phone’s browser. Guests tap Join table, order and track it from there, with no app and no sign-up.',
+  ],
+  [
+    'What if a guest would rather order from a waiter?',
+    'Staff take the order on Take order from any phone or tablet. It is priced and sent to the kitchen exactly like an order from a guest’s phone.',
+  ],
+  [
+    'Do I need to buy new hardware?',
+    'No. The console, the waiter’s screen and the kitchen display run in a browser on the phones, tablets and laptops you already have. QR codes print on any printer, and receipts on an 80 mm printer.',
+  ],
+  [
+    'Does it work if the internet goes down?',
+    'DineGrid needs a connection, so every screen shows the same orders at the same moment. A phone hotspot keeps service going; we do not offer an offline mode.',
+  ],
+  [
+    'How do online payments work?',
+    'On Professional and Enterprise, guests can pay the bill from their phone through your own Razorpay account, so the money goes straight to you. Cash, card and UPI taken by staff are recorded on every plan.',
+  ],
+  [
+    'Can it take my Zomato and Swiggy orders?',
+    'Staff enter platform orders once, marked with their source; a second copy is refused and they reach the kitchen like any other order. Automatic intake works only through an authorised integration partner: we never use your dashboard logins.',
+  ],
+  [
+    'Is my restaurant’s data kept private?',
+    'Yes. Every restaurant’s menus, orders and guests are kept apart from every other restaurant’s, staff see only the outlets they work in, and every change is in your activity log.',
+  ],
+  [
+    'What happens when the free trial ends?',
+    `The trial lasts ${TRIAL_DAYS} days. To carry on, choose monthly, quarterly or yearly billing; your menu, tables, staff and orders stay exactly as they are.`,
+  ],
+];
 
 const LEGEND_TEXT: Record<(typeof FLOOR_TABLE_STATUSES)[number], string> = {
   free: 'Ready for the next guests',

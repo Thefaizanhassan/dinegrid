@@ -7,6 +7,10 @@ import {
   openingStockSchema,
   parseCostPer1000,
   parseQuantity,
+  foodCostBps,
+  formatFoodCost,
+  recipeCostMinor,
+  recipeSchema,
   quantityInput,
   stockValueMinor,
   updateIngredientSchema,
@@ -87,5 +91,53 @@ describe('inventory quantities', () => {
     expect(openingStockSchema.safeParse({ quantity: 0 }).success).toBe(true);
     expect(openingStockSchema.safeParse({ quantity: -1 }).success).toBe(false);
     expect(openingStockSchema.safeParse({ quantity: 1.5 }).success).toBe(false);
+  });
+});
+
+describe('recipes', () => {
+  it('cost a portion exactly and round once', () => {
+    // 150 g at ₹400/kg + 15 ml at ₹150/L = 6000 + 225.
+    expect(
+      recipeCostMinor([
+        { quantity: 150, costPer1000Minor: 40_000 },
+        { quantity: 15, costPer1000Minor: 15_000 },
+      ]),
+    ).toBe(6_225);
+    // Three lines of 0.4 paise each: rounded once to 1, not three times to 0.
+    expect(recipeCostMinor(Array(3).fill({ quantity: 4, costPer1000Minor: 100 }))).toBe(1);
+    expect(recipeCostMinor([{ quantity: 5, costPer1000Minor: 100 }])).toBe(1);
+    expect(recipeCostMinor([])).toBe(0);
+    expect(() => recipeCostMinor([{ quantity: -1, costPer1000Minor: 1 }])).toThrow(RangeError);
+    expect(() => recipeCostMinor([{ quantity: 1, costPer1000Minor: 0.5 }])).toThrow(RangeError);
+  });
+ 
+  it('give food cost as a share of the price', () => {
+    expect(foodCostBps(6_225, 18_000)).toBe(3_458);
+    expect(foodCostBps(1, 3)).toBe(3_333);
+    expect(foodCostBps(1, 8)).toBe(1_250);
+    expect(foodCostBps(1, 80_000)).toBe(0);
+    expect(foodCostBps(20_000, 10_000)).toBe(20_000);
+    expect(foodCostBps(100, 0)).toBeNull();
+    expect(formatFoodCost(3_458)).toBe('34.6%');
+    expect(formatFoodCost(3_000)).toBe('30%');
+  });
+ 
+  it('check recipe input', () => {
+    const id = '0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b';
+    expect(recipeSchema.safeParse({ lines: [] }).success).toBe(true);
+    expect(recipeSchema.safeParse({ lines: [{ ingredientId: id, quantity: 150 }] }).success).toBe(
+      true,
+    );
+    for (const lines of [
+      [{ ingredientId: id, quantity: 0 }],
+      [{ ingredientId: id, quantity: 2.5 }],
+      [{ ingredientId: 'x', quantity: 1 }],
+      [
+        { ingredientId: id, quantity: 1 },
+        { ingredientId: id, quantity: 2 },
+      ],
+    ]) {
+      expect(recipeSchema.safeParse({ lines }).success).toBe(false);
+    }
   });
 });

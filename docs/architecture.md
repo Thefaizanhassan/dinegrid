@@ -631,7 +631,7 @@ Behind the plan feature `inventory` (Professional and Enterprise). New permissio
 | Task | Scope | Acceptance |
 |---|---|---|
 | 5.1 ✅ | Ingredients (restaurant-wide: name, unit, category) and stock per outlet: opening stock, balance, reorder level; movement ledger (D-222: tables `ingredients`, `stock_levels`, `stock_movements`; module `apps/api/src/modules/inventory`; console `/inventory`) | Tenant isolation and branch scope tested; balance always equals the sum of movements |
-| 5.2 | Recipes: what one portion of each dish (per price option) and each add-on option uses; cost of a portion from current ingredient costs | Pure costing in `packages/shared`, tested; recipe changes audited |
+| 5.2 ✅ | Recipes: what one portion of each dish (per price option) and each add-on option uses; cost of a portion from current ingredient costs (D-223: table `recipe_lines`, migration 0033; `GET /tenant/recipes`, `PUT /tenant/recipes/variants/:id`, `PUT /tenant/recipes/addon-options/:id`; console Inventory → Recipes) | Pure costing in `packages/shared`, tested; recipe changes audited |
 | 5.3 | Automatic use: confirming an order takes its recipes' ingredients out of the outlet's stock in the same batch; rejecting or cancelling puts them back; stock may go below zero (flagged, never blocks a sale) | Exactly once per order line, under retries and concurrent confirmations |
 | 5.4 | Stock counts, wastage and adjustments with reasons; low-stock list on the dashboard and inventory page | Variance of a count recorded as its own movement; audited |
 | 5.5 | Suppliers and purchase orders: draft → sent → received (in parts); receiving adds stock and updates the ingredient's cost by weighted average | Never received twice; costs in integer paise |

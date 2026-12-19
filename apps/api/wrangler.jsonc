@@ -75,6 +75,12 @@
   "env": {
     "staging": {
       "workers_dev": true,
+      "routes": [
+        {
+          "pattern": "staging.dinegrid.in",
+          "custom_domain": true,
+        },
+      ],
       "vars": {
         "APP_ENV": "staging",
         "ALLOWED_ORIGINS": "",
@@ -87,7 +93,7 @@
           "binding": "DB",
           "database_name": "dinegrid-staging",
           // Paste the id printed by `npx wrangler d1 create dinegrid-staging`.
-          "database_id": "REPLACE-WITH-STAGING-D1-DATABASE-ID",
+          "database_id": "9ec3c06b-e1e4-42be-8bb1-f97368867d16",
           "migrations_dir": "migrations",
         },
       ],
@@ -101,26 +107,34 @@
       "triggers": { "crons": ["* * * * *"] },
     },
     "production": {
-      // Serve only on your own domain once it is added (see the guide, step "Custom domain").
-      "workers_dev": true,
-      // "routes": [{ "pattern": "app.example.com", "custom_domain": true }],
+      "workers_dev": false,
+      "routes": [
+        {
+          "pattern": "dinegrid.in",
+          "custom_domain": true,
+        },
+      ],
       "vars": {
         "APP_ENV": "production",
         "ALLOWED_ORIGINS": "",
         "REGISTRATION_REQUIRES_APPROVAL": "true",
-        "GUEST_BASE_URL": "",
+        "GUEST_BASE_URL": "https://dinegrid.in",
         "OTP_PROVIDER": "",
       },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "dinegrid-production",
-          // Paste the id printed by `npx wrangler d1 create dinegrid-production`.
-          "database_id": "REPLACE-WITH-PRODUCTION-D1-DATABASE-ID",
+          "database_id": "df55b1c7-fbb8-47f3-9c5c-3cfeff7ce4d8",
           "migrations_dir": "migrations",
         },
       ],
-      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dinegrid-media-production" }],
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          "bucket_name": "dinegrid-media-production",
+        },
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "BRANCH_HUB", "class_name": "BranchHub" },

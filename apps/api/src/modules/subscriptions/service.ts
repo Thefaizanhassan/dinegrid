@@ -69,6 +69,12 @@ export async function requireFeature(tdb: TenantDb, now: number, feature: PlanFe
   return ent;
 }
 
+/** Whether the restaurant's plan includes `feature`, for paths that answer without a 403. */
+export async function planIncludes(tdb: TenantDb, now: number, feature: PlanFeature) {
+  const ent = await entitlements(tdb, now);
+  return ent.plan?.features.includes(feature) ?? false;
+}
+
 /** Entitlements, or 402 SUBSCRIPTION_INACTIVE when the restaurant may not make changes. */
 export async function requireUsable(tdb: TenantDb, now: number) {
   const ent = await entitlements(tdb, now);

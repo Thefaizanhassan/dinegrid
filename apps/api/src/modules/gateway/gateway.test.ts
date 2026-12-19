@@ -21,7 +21,7 @@ import {
 } from '../../../test/helpers/gateway';
 import { testClient, type TestClient } from '../../../test/helpers/http';
 import { G, key, setup, staff, T } from '../../../test/helpers/orders';
-import { signIn } from '../../../test/helpers/tenants';
+import { setSubscription, signIn } from '../../../test/helpers/tenants';
 
 /**
  * Task 4.5: guests pay their bill online through the restaurant's own Razorpay account.
@@ -80,7 +80,7 @@ describe('payment gateway settings', () => {
     const empty = await owner.get(`${T}/payment-gateway`);
     expect(empty.status).toBe(200);
     expect(empty.res.headers.get('cache-control')).toBe('no-store');
-    expect(empty.body?.data).toEqual({ gateway: null, canStoreKeys: true });
+    expect(empty.body?.data).toEqual({ gateway: null, canStoreKeys: true, inPlan: true });
 
     const first = await owner.put(`${T}/payment-gateway`, {
       version: null,
@@ -199,7 +199,7 @@ describe('payment gateway settings', () => {
       testClient({ env: { PAYMENT_CREDENTIALS_KEY: undefined } }),
     );
     const view = await owner.get(`${T}/payment-gateway`);
-    expect(view.body?.data).toEqual({ gateway: null, canStoreKeys: false });
+    expect(view.body?.data).toEqual({ gateway: null, canStoreKeys: false, inPlan: true });
     const put = await owner.put(`${T}/payment-gateway`, {
       version: null,
       keyId: KEY_ID,
@@ -531,6 +531,52 @@ describe('guests paying online', () => {
       )
       .all();
     expect(audit).toHaveLength(1);
+  });
+
+  it('is for plans with online payments; a payment already started is still recorded', async () => {
+    const { tenant, owner, phone, bill, razorpay, gateway } = await readyToPay();
+    const checkout = (await start(phone, bill.id as string)).body?.data
+      .checkout as OnlineCheckoutDto;
+    const handler = await razorpay.pay(checkout.providerOrderId);
+ 
+    // The restaurant moves to Starter, which has no online payments.
+    await setSubscription(tenant.id, { plan: 'starter' });
+    const view = (await owner.get(`${T}/payment-gateway`)).body?.data as PaymentGatewayViewDto;
+    expect(view.inPlan).toBe(false);
+    expect(view.gateway?.keyId).toBe(KEY_ID);
+    const save = await owner.put(`${T}/payment-gateway`, {
+      keyId: KEY_ID,
+      enabled: true,
+      version: gateway.version,
+    });
+    expect(save.status).toBe(403);
+    expect(save.body?.error.code).toBe('FEATURE_NOT_IN_PLAN');
+    expect((await owner.post(`${T}/payment-gateway/check`, {})).status).toBe(403);
+ 
+    // Guests are not offered it and cannot start a payment.
+    const bills = (await phone.get(`${G}/bills`)).body?.data as GuestBillsDto;
+    expect(bills.onlinePayment).toBe('not_set_up');
+    const ordersBefore = razorpay.calls.filter((c) => c.startsWith('createOrder')).length;
+    expect((await start(phone, bill.id as string)).status).toBe(409);
+    expect(razorpay.calls.filter((c) => c.startsWith('createOrder'))).toHaveLength(ordersBefore);
+ 
+    // The money a guest already paid is recorded, by the phone and by the webhook.
+    const token = gateway.webhookUrl.split('/').pop() as string;
+    const body = webhookBody({
+      id: handler.providerPaymentId,
+      orderId: checkout.providerOrderId,
+      amountMinor: checkout.amountMinor,
+    });
+    expect((await sendWebhook(token, body)).status).toBe(200);
+    expect((await confirm(phone, checkout.attemptId, handler)).status).toBe(200);
+    expect(await onlinePayments(bill.id as string)).toHaveLength(1);
+ 
+    // The keys can still be removed.
+    const removed = await owner.request('DELETE', `${T}/payment-gateway`, {
+      version: view.gateway?.version,
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.body?.data).toEqual({ gateway: null, canStoreKeys: true, inPlan: false });
   });
 
   it('a guest cannot pay or confirm another table’s bill', async () => {

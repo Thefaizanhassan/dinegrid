@@ -5706,3 +5706,59 @@ button.primary:disabled {
   background: var(--warn-soft);
   color: var(--warn);
 }
+
+/* Recipes (Task 5.2): food cost share, the dish's ingredients under its name, the editor. */
+.food-cost {
+  font-variant-numeric: tabular-nums;
+}
+.food-cost--high {
+  color: var(--danger);
+  font-weight: 700;
+}
+.recipe-summary {
+  display: block;
+  margin-top: 0.15rem;
+}
+.recipe-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.25rem 0 0.5rem;
+}
+.recipe-form__lines {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recipe-form__line {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) minmax(7rem, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.recipe-form__line > button {
+  margin-bottom: 0.35rem;
+}
+.recipe-form__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+.recipe-form__cost {
+  margin: 0 auto 0 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 40rem) {
+  .recipe-form__line {
+    grid-template-columns: 1fr 1fr;
+  }
+  .recipe-form__line > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .recipe-form__cost {
+    flex-basis: 100%;
+  }
+}

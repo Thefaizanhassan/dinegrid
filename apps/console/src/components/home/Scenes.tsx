@@ -1,6 +1,14 @@
 import { FLOOR_STATUS_TEXT, FLOOR_TABLE_STATUSES, type FloorTableStatus } from '@dinegrid/shared';
 import type { CSSProperties } from 'react';
-import { SCENE_TABLES } from '../../lib/home';
+import { formatInr } from '../../lib/format';
+import {
+  chairPlaces,
+  RECEIPT_GST_BPS,
+  RECEIPT_LINES,
+  receiptBill,
+  SCENE_TABLES,
+  type SceneTable,
+} from '../../lib/home';
 
 /**
  * Product illustrations for the public homepage, drawn with HTML and CSS 3D transforms (no
@@ -24,6 +32,7 @@ export function FloorScene({
         <div className="mk-plate">
           <div className="mk-plate__edge mk-plate__edge--front" />
           <div className="mk-plate__edge mk-plate__edge--side" />
+          <div className="mk-plate__rug" />
           {SCENE_TABLES.map((t, i) => {
             const status = statuses[i] ?? 'free';
             const style: Vars = {
@@ -35,13 +44,14 @@ export function FloorScene({
             return (
               <div
                 key={t.code}
-                className={`mk-tb mk-tb--${status}${changed === i ? ' mk-tb--changed' : ''}`}
+                className={`mk-tb mk-tb--${status} mk-tb--${t.shape}${changed === i ? ' mk-tb--changed' : ''}`}
                 style={style}
               >
-                <Chairs seats={t.seats} />
-                <div className="mk-tb__front" />
-                <div className="mk-tb__side" />
+                <div className="mk-tb__glow" />
+                <Chairs table={t} />
+                <TableBody shape={t.shape} />
                 <div className="mk-tb__top">
+                  <Settings table={t} />
                   <span>{t.code}</span>
                 </div>
                 <div className="mk-tb__pin">
@@ -57,24 +67,69 @@ export function FloorScene({
   );
 }
 
-function Chairs({ seats }: { seats: number }) {
-  const perSide = Math.max(1, Math.ceil(seats / 2));
+/** What holds the top up: four legs and an apron for a square table, a pedestal for a round one. */
+function TableBody({ shape }: { shape: SceneTable['shape'] }) {
+  if (shape === 'round') {
+    return (
+      <>
+        <div className="mk-tb__foot" />
+        <div className="mk-tb__post mk-tb__post--a" />
+        <div className="mk-tb__post mk-tb__post--b" />
+        <div className="mk-tb__rim mk-tb__rim--1" />
+        <div className="mk-tb__rim mk-tb__rim--2" />
+      </>
+    );
+  }
   return (
     <>
-      {Array.from({ length: perSide }, (_, i) => (
-        <span
-          key={`a${i}`}
-          className="mk-chair mk-chair--n"
-          style={{ left: `${((i + 0.5) / perSide) * 100}%` }}
-        />
+      {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
+        <div key={corner} className={`mk-tb__leg mk-tb__leg--${corner}`}>
+          <i />
+          <i />
+        </div>
       ))}
-      {Array.from({ length: seats - perSide }, (_, i) => (
+      <div className="mk-tb__front" />
+      <div className="mk-tb__side" />
+    </>
+  );
+}
+ 
+/** A chair at each place: a seat on four short legs with a backrest, facing the table. */
+function Chairs({ table }: { table: SceneTable }) {
+  return (
+    <>
+      {chairPlaces(table).map((p, i) => (
         <span
-          key={`b${i}`}
-          className="mk-chair mk-chair--s"
-          style={{ left: `${((i + 0.5) / (seats - perSide)) * 100}%` }}
-        />
+          key={i}
+          className="mk-chair"
+          style={{ left: `${p.x}px`, top: `${p.y}px`, '--turn': `${p.turn}deg` } as Vars}
+        >
+          <i className="mk-chair__shadow" />
+          <i className="mk-chair__seat" />
+          <i className="mk-chair__front" />
+          <i className="mk-chair__back" />
+        </span>
       ))}
+    </>
+  );
+}
+
+/** Place settings on the tabletop, one in front of each chair; shown while guests are there. */
+function Settings({ table }: { table: SceneTable }) {
+  return (
+    <>
+      {chairPlaces(table).map((p, i) => {
+        // Pull each setting from the chair towards the middle of the table.
+        const x = p.x + (table.w / 2 - p.x) * 0.42;
+        const y = p.y + (table.d / 2 - p.y) * 0.42;
+        return (
+          <i
+            key={i}
+            className="mk-tb__set"
+            style={{ left: `${x}px`, top: `${y}px`, '--i': i } as Vars}
+          />
+        );
+      })}
     </>
   );
 }
@@ -281,6 +336,75 @@ export function ConsoleMock() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A tax invoice as DineGrid prints it, worked out by the real bill engine. */
+export function Receipt() {
+  const { totals, payments } = receiptBill();
+  const half = `${RECEIPT_GST_BPS / 200}%`;
+  return (
+    <div className="mk-receipt" aria-hidden="true">
+      <div className="mk-receipt__head">
+        <b>Spice Route</b>
+        <span>Indiranagar · Tax invoice</span>
+      </div>
+      <dl className="mk-receipt__meta">
+        <div>
+          <dt>Invoice</dt>
+          <dd>BLR01/128</dd>
+        </div>
+        <div>
+          <dt>Table</dt>
+          <dd>T4 · 3 guests</dd>
+        </div>
+      </dl>
+      <ul className="mk-receipt__lines">
+        {RECEIPT_LINES.map((l) => (
+          <li key={l.name}>
+            <span>
+              {l.qty} × {l.name}
+            </span>
+            <span>{formatInr(l.qty * l.unitMinor)}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="mk-receipt__sums">
+        <li>
+          <span>Subtotal</span>
+          <span>{formatInr(totals.subtotalMinor)}</span>
+        </li>
+        <li>
+          <span>CGST {half}</span>
+          <span>{formatInr(totals.cgstMinor)}</span>
+        </li>
+        <li>
+          <span>SGST {half}</span>
+          <span>{formatInr(totals.sgstMinor)}</span>
+        </li>
+        <li>
+          <span>Round off</span>
+          <span>{formatInr(totals.roundOffMinor)}</span>
+        </li>
+        <li className="mk-receipt__total">
+          <span>Total</span>
+          <span>{formatInr(totals.totalMinor)}</span>
+        </li>
+      </ul>
+      <ul className="mk-receipt__paid">
+        <li>
+          <span className="mk-receipt__method">UPI</span>
+          <span>Share 1 of 2</span>
+          <span>{formatInr(payments.upiMinor)}</span>
+        </li>
+        <li>
+          <span className="mk-receipt__method">Cash</span>
+          <span>Share 2 of 2</span>
+          <span>{formatInr(payments.cashMinor)}</span>
+        </li>
+      </ul>
+      <p className="mk-receipt__foot">Thank you · Visit again</p>
     </div>
   );
 }

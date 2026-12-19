@@ -18,3 +18,5 @@ apps/console/playwright-report/
 # Local-only Vite env files
 apps/console/.env.local
 apps/console/.env.*.local
+# Local-only agent runtime files
+/.github/modernize/.runtime/

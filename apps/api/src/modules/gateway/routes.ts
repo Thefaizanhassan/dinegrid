@@ -27,7 +27,13 @@ export const gatewayRoutes = new Hono<AppEnv>()
   .use('/payment-gateway/*', tenantContext())
 
   .get('/payment-gateway', async (c) => {
-    const view = await service.gatewayView(tenantDb(c), requireTenant(c), c.env, origin(c));
+    const view = await service.gatewayView(
+      tenantDb(c),
+      requireTenant(c),
+      c.env,
+      origin(c),
+      c.var.clock.now(),
+    );
     c.header('Cache-Control', 'no-store');
     return ok(c, view);
   })
@@ -64,7 +70,12 @@ export const gatewayRoutes = new Hono<AppEnv>()
 
   /** Asks Razorpay whether the saved keys work. */
   .post('/payment-gateway/check', async (c) => {
-    const check = await service.checkGateway(tenantDb(c), requireTenant(c), deps(c));
+    const check = await service.checkGateway(
+      tenantDb(c),
+      requireTenant(c),
+      deps(c),
+      c.var.clock.now(),
+    );
     c.header('Cache-Control', 'no-store');
     return ok(c, check);
   });

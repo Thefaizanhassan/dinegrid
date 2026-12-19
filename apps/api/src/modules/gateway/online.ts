@@ -28,6 +28,7 @@ import * as billingRepo from '../billing/repo';
 import { sessionBillDtos } from '../billing/service';
 import { requireActive } from '../dining/service';
 import * as realtime from '../realtime/repo';
+import { planIncludes } from '../subscriptions/service';
 import * as repo from './repo';
 import { gatewayWith, usableAccount, type GatewayDeps } from './service';
 
@@ -75,13 +76,14 @@ export async function guestBills(
   deps: GatewayDeps,
 ): Promise<GuestBillsDto> {
   const { row, tdb } = await guestAt(db, token, now);
-  const [bills, usable] = await Promise.all([
+  const [bills, usable, inPlan] = await Promise.all([
     sessionBillDtos(tdb, row.dining.id),
     usableAccount(tdb, deps.env),
+    planIncludes(tdb, now, 'online_payments'),
   ]);
   return {
     bills: bills.map(forGuest),
-    onlinePayment: usable.ok && usable.account.enabled ? 'available' : 'not_set_up',
+    onlinePayment: inPlan && usable.ok && usable.account.enabled ? 'available' : 'not_set_up',
   };
 }
 
@@ -103,8 +105,11 @@ export async function startOnlinePayment(
   if (bill.status !== 'issued') throw errors.conflict('This bill is already paid.');
   const due = billDueMinor(bill);
 
-  const usable = await usableAccount(tdb, deps.env);
-  if (!usable.ok || !usable.account.enabled) {
+  const [usable, inPlan] = await Promise.all([
+    usableAccount(tdb, deps.env),
+    planIncludes(tdb, now, 'online_payments'),
+  ]);
+  if (!inPlan || !usable.ok || !usable.account.enabled) {
     throw errors.conflict(
       'This restaurant does not take payment online. Please pay at the table or the counter.',
     );

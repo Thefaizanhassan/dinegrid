@@ -1,20 +1,29 @@
 import {
   INGREDIENT_CATEGORY_MAX_LENGTH,
   INGREDIENT_NAME_MAX_LENGTH,
+  FOOD_COST_HIGH_BPS,
   INVENTORY_UNITS,
+  RECIPE_LINES_MAX,
+  RECIPE_QUANTITY_MAX,
   STOCK_MOVEMENT_LABELS,
   UNIT_LABELS,
   costInput,
   costLabel,
+  foodCostBps,
+  formatFoodCost,
   formatQuantity,
   parseCostPer1000,
   parseQuantity,
   quantityInput,
+  recipeCostMinor,
   type BranchDto,
   type BranchStockDto,
   type IngredientDto,
   type IngredientsDto,
   type InventoryUnit,
+  type RecipeDto,
+  type RecipesDto,
+  type RecipeTargetDto,
   type StockLineDto,
   type StockMovementsDto,
 } from '@dinegrid/shared';
@@ -30,7 +39,12 @@ import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
 
 type Message = { kind: 'error' | 'success'; text: string } | null;
-type Tab = 'stock' | 'ingredients';
+type Tab = 'stock' | 'ingredients' | 'recipes';
+const TAB_LABELS: Record<Tab, string> = {
+  stock: 'Stock at an outlet',
+  ingredients: 'Ingredients',
+  recipes: 'Recipes',
+};
 
 /** Answers `null` when the restaurant's plan has no inventory, so the page can say so. */
 async function gated<T>(load: Promise<T>): Promise<T | null> {
@@ -43,9 +57,10 @@ async function gated<T>(load: Promise<T>): Promise<T | null> {
 }
 
 /**
- * Inventory (Task 5.1, D-222): the restaurant's ingredients, and each outlet's stock of them
- * kept as a ledger of movements. Ingredients are shared by every outlet, so only people who
- * work at every outlet change them; stock is per outlet.
+ * Inventory (Tasks 5.1 and 5.2, D-222, D-223): the restaurant's ingredients, each outlet's
+ * stock of them kept as a ledger of movements, and recipes with the cost of a portion.
+ * Ingredients and recipes are shared by every outlet, so only people who work at every
+ * outlet change them; stock is per outlet.
  */
 export function InventoryPage() {
   const { can, active } = useSession();
@@ -56,9 +71,9 @@ export function InventoryPage() {
     <>
       <PageHeader title="Inventory" />
       <div className="segmented" role="group" aria-label="Show">
-        {(['stock', 'ingredients'] as const).map((t) => (
+        {(['stock', 'ingredients', 'recipes'] as const).map((t) => (
           <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {t === 'stock' ? 'Stock at an outlet' : 'Ingredients'}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </div>
@@ -67,8 +82,10 @@ export function InventoryPage() {
           {picker}
           {branch ? <OutletStock key={branch.id} branch={branch} manage={manage} /> : null}
         </>
-      ) : (
+      ) : tab === 'ingredients' ? (
         <Ingredients editable={manage && !!active?.allBranches} />
+      ) : (
+        <Recipes editable={manage && !!active?.allBranches} />
       )}
     </>
   );
@@ -687,6 +704,385 @@ function IngredientForm({
       <button type="button" onClick={onCancel}>
         Cancel
       </button>
+      {error ? <Alert>{error}</Alert> : null}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- recipes (Task 5.2)
+ 
+type Kind = 'variant' | 'addon_option';
+type DraftLine = { key: number; ingredientId: string; quantity: string };
+let draftKey = 0;
+ 
+/** Food cost of a portion, flagged at or above FOOD_COST_HIGH_BPS of the price. */
+function FoodCost({ bps }: { bps: number | null }) {
+  if (bps === null) return <span className="muted">—</span>;
+  const high = bps >= FOOD_COST_HIGH_BPS;
+  return (
+    <span className={high ? 'food-cost food-cost--high' : 'food-cost'}>
+      {formatFoodCost(bps)}
+      {high ? <span className="visually-hidden"> (high)</span> : null}
+    </span>
+  );
+}
+ 
+function Recipes({ editable }: { editable: boolean }) {
+  const data = useLoad((signal) => gated(api.get<RecipesDto>('/tenant/recipes', signal)), []);
+  const ingredients = useLoad(
+    (signal) =>
+      gated(api.get<IngredientsDto>('/tenant/ingredients?status=active', signal)).then(
+        (r) => r?.ingredients ?? [],
+      ),
+    [],
+  );
+  const [message, setMessage] = useState<Message>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+ 
+  if ((data.loading && data.data === undefined) || ingredients.data === undefined) {
+    return data.error || ingredients.error ? (
+      <Alert>{data.error ?? ingredients.error}</Alert>
+    ) : (
+      <Loading />
+    );
+  }
+  if (data.error) return <Alert>{data.error}</Alert>;
+  if (!data.data) return <PlanGate />;
+  const { items, addonGroups, withoutRecipe } = data.data;
+ 
+  function saved(text: string) {
+    setEditing(null);
+    setMessage({ kind: 'success', text });
+    data.refresh();
+  }
+ 
+  const rows = (kind: Kind, owner: string, targets: RecipeTargetDto[]) =>
+    targets.map((t) => (
+      <RecipeRow
+        key={t.id}
+        kind={kind}
+        owner={owner}
+        target={t}
+        editable={editable}
+        ingredients={ingredients.data ?? []}
+        editing={editing === t.id}
+        onEdit={() => {
+          setMessage(null);
+          setEditing(editing === t.id ? null : t.id);
+        }}
+        onSaved={saved}
+      />
+    ));
+ 
+  return (
+    <>
+      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <section className="panel" aria-labelledby="recipes-title">
+        <div className="section__head">
+          <h2 id="recipes-title">Recipes</h2>
+          <p className="small muted">
+            {withoutRecipe === 0
+              ? 'Every dish on the menu has a recipe.'
+              : `${withoutRecipe} price ${withoutRecipe === 1 ? 'option has' : 'options have'} no recipe yet.`}
+          </p>
+        </div>
+        <p className="small muted">
+          What one portion uses, and what it costs at today’s ingredient costs. Food cost of{' '}
+          {formatFoodCost(FOOD_COST_HIGH_BPS)} of the price or more is marked. Stock is not yet
+          taken when orders are confirmed: that comes next.
+        </p>
+        {!editable ? (
+          <p className="small muted">
+            Recipes are shared by every outlet, so only people who work at every outlet with
+            inventory rights can change them.
+          </p>
+        ) : null}
+        {items.length === 0 ? (
+          <p className="empty">
+            No dishes on the menu yet. Add them on the <Link to="/menu">Menu</Link> page.
+          </p>
+        ) : (
+          <table className="table table--stack recipes">
+            <thead>
+              <tr>
+                <th>Dish</th>
+                <th className="num">Price</th>
+                <th className="num">Portion cost</th>
+                <th className="num">Food cost</th>
+                <th aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>{items.map((item) => rows('variant', item.name, item.variants))}</tbody>
+          </table>
+        )}
+      </section>
+      {addonGroups.length > 0 ? (
+        <section className="panel" aria-labelledby="addon-recipes-title">
+          <div className="section__head">
+            <h2 id="addon-recipes-title">Add-ons</h2>
+          </div>
+          <table className="table table--stack recipes">
+            <thead>
+              <tr>
+                <th>Add-on</th>
+                <th className="num">Price</th>
+                <th className="num">Portion cost</th>
+                <th className="num">Food cost</th>
+                <th aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>{addonGroups.map((g) => rows('addon_option', g.name, g.options))}</tbody>
+          </table>
+        </section>
+      ) : null}
+    </>
+  );
+}
+ 
+function RecipeRow({
+  kind,
+  owner,
+  target: t,
+  editable,
+  ingredients,
+  editing,
+  onEdit,
+  onSaved,
+}: {
+  kind: Kind;
+  owner: string;
+  target: RecipeTargetDto;
+  editable: boolean;
+  ingredients: IngredientDto[];
+  editing: boolean;
+  onEdit: () => void;
+  onSaved: (text: string) => void;
+}) {
+  const label = `${owner} · ${t.name}`;
+  const lines = t.recipe.lines;
+  return (
+    <>
+      <tr>
+        <td>
+          <strong>{owner}</strong> <span className="muted">· {t.name}</span>
+          {lines.length > 0 ? (
+            <span className="recipe-summary small muted">
+              {lines
+                .map((l) => `${l.ingredient.name} ${formatQuantity(l.quantity, l.ingredient.unit)}`)
+                .join(', ')}
+            </span>
+          ) : (
+            <span className="recipe-summary small muted">No recipe yet</span>
+          )}
+        </td>
+        <td className="num">{formatInr(t.priceMinor)}</td>
+        <td className="num">{lines.length > 0 ? formatInr(t.recipe.costMinor) : '—'}</td>
+        <td className="num">
+          <FoodCost bps={t.foodCostBps} />
+        </td>
+        <td className="row-actions">
+          {editable ? (
+            <button
+              type="button"
+              className="small"
+              aria-expanded={editing}
+              aria-label={`${lines.length > 0 ? 'Edit' : 'Add'} recipe of ${label}`}
+              onClick={onEdit}
+            >
+              {lines.length > 0 ? 'Edit recipe' : 'Add recipe'}
+            </button>
+          ) : null}
+        </td>
+      </tr>
+      {editing ? (
+        <tr>
+          <td colSpan={5}>
+            <RecipeForm
+              kind={kind}
+              label={label}
+              target={t}
+              ingredients={ingredients}
+              onCancel={onEdit}
+              onSaved={onSaved}
+            />
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+ 
+function RecipeForm({
+  kind,
+  label,
+  target,
+  ingredients,
+  onCancel,
+  onSaved,
+}: {
+  kind: Kind;
+  label: string;
+  target: RecipeTargetDto;
+  ingredients: IngredientDto[];
+  onCancel: () => void;
+  onSaved: (text: string) => void;
+}) {
+  const [lines, setLines] = useState<DraftLine[]>(() =>
+    target.recipe.lines.map((l) => ({
+      key: ++draftKey,
+      ingredientId: l.ingredient.id,
+      quantity: String(l.quantity),
+    })),
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+ 
+  // Ingredients to choose from: those in use, plus any archived one already in the recipe.
+  const known = new Map<
+    string,
+    Pick<IngredientDto, 'id' | 'name' | 'unit' | 'costPer1000Minor' | 'status'>
+  >(ingredients.map((i) => [i.id, i]));
+  for (const l of target.recipe.lines)
+    if (!known.has(l.ingredient.id)) known.set(l.ingredient.id, l.ingredient);
+  const options = [
+    ['', 'Choose an ingredient'] as const,
+    ...[...known.values()].map(
+      (i) => [i.id, i.status === 'archived' ? `${i.name} (archived)` : i.name] as const,
+    ),
+  ];
+ 
+  const parsed = lines.map((l) => {
+    const q = /^\d+$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null;
+    return { ...l, q, ingredient: known.get(l.ingredientId) };
+  });
+  const preview = recipeCostMinor(
+    parsed.flatMap((l) =>
+      l.ingredient && l.q !== null && l.q <= RECIPE_QUANTITY_MAX
+        ? [{ quantity: l.q, costPer1000Minor: l.ingredient.costPer1000Minor }]
+        : [],
+    ),
+  );
+  const previewBps = foodCostBps(preview, target.priceMinor);
+ 
+  function update(key: number, change: Partial<DraftLine>) {
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...change } : l)));
+  }
+ 
+  async function save() {
+    setErrors({});
+    setError(null);
+    const local: Record<string, string> = {};
+    parsed.forEach((l, i) => {
+      if (!l.ingredientId) local[`lines.${i}.ingredientId`] = 'Choose an ingredient';
+      if (l.q === null || l.q < 1 || l.q > RECIPE_QUANTITY_MAX) {
+        local[`lines.${i}.quantity`] = 'A whole number, at least 1';
+      }
+    });
+    if (Object.keys(local).length > 0) return setErrors(local);
+    const path = kind === 'variant' ? 'variants' : 'addon-options';
+    setBusy(true);
+    try {
+      const res = await api.put<{ target: RecipeTargetDto }>(
+        `/tenant/recipes/${path}/${target.id}`,
+        {
+          lines: parsed.map((l) => ({ ingredientId: l.ingredientId, quantity: l.q ?? 0 })),
+        },
+      );
+      const r: RecipeDto = res.target.recipe;
+      onSaved(
+        r.lines.length === 0
+          ? `The recipe of ${label} is removed.`
+          : `The recipe of ${label} is saved: a portion costs ${formatInr(r.costMinor)}.`,
+      );
+    } catch (e) {
+      const fields = fieldErrors(e);
+      if (Object.keys(fields).length > 0) setErrors(fields);
+      else setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+ 
+  return (
+    <form
+      className="recipe-form"
+      aria-label={`Recipe of ${label}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      {parsed.length === 0 ? (
+        <p className="small muted">No ingredients yet. Add what one portion uses.</p>
+      ) : (
+        <ol className="recipe-form__lines">
+          {parsed.map((l, i) => {
+            const unit = l.ingredient?.unit;
+            return (
+              <li key={l.key} className="recipe-form__line">
+                <SelectField
+                  label={`Ingredient ${i + 1}`}
+                  value={l.ingredientId}
+                  options={options}
+                  error={errors[`lines.${i}.ingredientId`]}
+                  onChange={(e) => update(l.key, { ingredientId: e.target.value })}
+                />
+                <TextField
+                  label={`Quantity${unit ? ` (${UNIT_LABELS[unit].small})` : ''}`}
+                  inputMode="numeric"
+                  value={l.quantity}
+                  error={errors[`lines.${i}.quantity`]}
+                  hint={
+                    l.ingredient?.status === 'archived'
+                      ? 'Archived: remove it or restore it to save.'
+                      : unit && l.q
+                        ? formatQuantity(l.q, unit)
+                        : undefined
+                  }
+                  onChange={(e) => update(l.key, { quantity: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="small"
+                  aria-label={`Remove ingredient ${i + 1}`}
+                  onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
+                >
+                  Remove
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <div className="recipe-form__foot">
+        {lines.length < RECIPE_LINES_MAX ? (
+          <button
+            type="button"
+            className="small"
+            onClick={() =>
+              setLines((ls) => [...ls, { key: ++draftKey, ingredientId: '', quantity: '' }])
+            }
+          >
+            <Icon name="plus" /> Add ingredient
+          </button>
+        ) : null}
+        <p className="recipe-form__cost" aria-live="polite">
+          Portion cost <strong>{formatInr(preview)}</strong>
+          {previewBps !== null && preview > 0 ? (
+            <>
+              {' '}
+              · food cost <FoodCost bps={previewBps} />
+            </>
+          ) : null}
+        </p>
+        <button type="submit" className="primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save recipe'}
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
       {error ? <Alert>{error}</Alert> : null}
     </form>
   );

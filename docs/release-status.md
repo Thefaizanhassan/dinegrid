@@ -1,0 +1,182 @@
+# DineGrid — Product Readiness & Release Status
+ 
+*As of 19 December 2026, after Phase 5.2 (recipes). This file is updated when a task lands. It never marks something done that is not built and tested.*
+ 
+---
+ 
+## Contents
+ 
+- [1. Summary](#1-summary)
+- [2. Status categories](#2-status-categories)
+- [3. Live — built and tested](#3-live--built-and-tested)
+- [4. Configured — needs credentials or a provider](#4-configured--needs-credentials-or-a-provider)
+- [5. Blocked — waiting on an outside party or a decision](#5-blocked--waiting-on-an-outside-party-or-a-decision)
+- [6. In progress](#6-in-progress)
+- [7. Planned](#7-planned)
+- [8. Known gaps and caveats](#8-known-gaps-and-caveats)
+- [9. Release readiness checklist](#9-release-readiness-checklist)
+- [10. How status is verified](#10-how-status-is-verified)
+ 
+---
+ 
+## 1. Summary
+ 
+### Phase status
+ 
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Analysis and architecture | Done |
+| 1 | SaaS foundation: restaurants, users, roles, outlets, plans, branding, Super Admin | Done |
+| 2 | Tables, QR codes, waiters, menu, guest ordering | Done |
+| 3 | Real-time operations: live updates, counter, kitchen display, waiter screen, floor | Done |
+| 4 | Billing and payments: POS, bills with GST, invoices, payments, refunds, receipts | Done |
+| 5 | Inventory, recipes, procurement, food cost | **In progress** (5.1 and 5.2 done; 5.3–5.6 to come) |
+| 6 | Customers / CRM, loyalty, coupons, reviews | Planned |
+| 7 | Takeaway, delivery, reservations, analytics, staff performance | Planned |
+| 8 | Production hardening, load tests, monitoring, backups | Planned |
+ 
+### Not yet deployed
+ 
+**DineGrid is not deployed to production.** No Cloudflare account is configured for it, and no production database, bucket or domain exists. Everything below has been verified locally and in CI:
+ 
+- unit and integration tests in the Workers runtime;
+- Playwright end-to-end tests against `wrangler dev`.
+ 
+Test count: 1088 unit/integration tests and 34 end-to-end journeys.
+ 
+---
+ 
+## 2. Status categories
+ 
+| Status | Meaning |
+|---|---|
+| **Live** | Built, tested, and works with no outside setup beyond deployment |
+| **Configured** | Built and tested, but works only once credentials or a provider are supplied. Off by default, and says so on screen |
+| **Blocked** | Cannot be finished until an outside party or decision unblocks it |
+| **In progress** | The current phase; some tasks done, the rest scheduled |
+| **Planned** | Agreed scope for a later phase; nothing built |
+ 
+---
+ 
+## 3. Live — built and tested
+ 
+| Area | What works |
+|---|---|
+| Public site | Home page with the 3D floor, before-and-after of a service, a billing example, answers to common questions, pricing from the live price list, legal and information pages |
+| Accounts | Sign-up with a 14-day trial on a chosen plan, sign-in, sessions, password change, several restaurants per login |
+| Restaurant setup | Outlets with GSTIN validation, staff invitations (link), 8 roles with outlet scope, branding, subscription page, activity log, dashboard |
+| Tables and QR | Floors, tables, QR codes, QR studio and printing, regenerate codes |
+| Menu | Categories, items, sizes, add-ons, photos, availability per outlet, 4 guest templates with a studio |
+| Guest app | Menu, join a table with several guests, order, live tracking, call a waiter, ask for the bill, see the bill, mini games |
+| Operations | Live staff screens, counter confirmation (or automatic), kitchen stations and display, waiter *My tables*, assignments and handover, staff on duty, notifications in the app, floor view |
+| Orders from platforms | Typed in by staff with source and fulfilment; duplicates refused |
+| Billing | GST settings, service charge, discounts, gapless invoice numbers per outlet and year, cash / card / UPI, split and partial payments, refunds and credit notes, A4 and 80 mm printing |
+| Inventory (Professional, Enterprise) | Ingredients, stock per outlet with a ledger, opening stock, reorder levels, history (5.1); recipes with portion cost and food cost % (5.2) |
+| Operator | Restaurant approval and suspension, plans and prices, per-restaurant pricing and limits, integrations switches and approvals, insights, legal pages, password reset links |
+ 
+---
+ 
+## 4. Configured — needs credentials or a provider
+ 
+Each of these is built and tested with a stand-in. Each stays off and says so until its credentials exist. **None is configured today.**
+ 
+| Capability | What is needed | Who supplies it | What happens without it |
+|---|---|---|---|
+| Cloudflare deployment | A Cloudflare account on Workers Paid; D1 database, R2 bucket, domain | Owner | Nothing is public |
+| Sign-up protection (Turnstile) | Site key (build time) and secret (Worker secret) for the production hostname | Owner | Sign-up answers 503 outside local and test |
+| Online payments (Razorpay), Professional and Enterprise | Server secret `PAYMENT_CREDENTIALS_KEY`, and each restaurant's own Razorpay keys on *Online payments* | Owner (server); each restaurant (keys) | The *Pay online* button is not shown. Cash, card and UPI recorded by staff still work. Not yet tried against Razorpay test mode |
+| Guest phone verification (OTP) | An SMS provider, its Worker secret, and a TRAI DLT-registered sender and template | Owner | Phone verification is off outside local development; guests order without it |
+| Super Admin account in a deployed environment | `create-super-admin --remote` after `wrangler login` | Owner | No operator access |
+ 
+---
+ 
+## 5. Blocked — waiting on an outside party or a decision
+ 
+| Item | Blocked by | Notes |
+|---|---|---|
+| Automatic Zomato / Swiggy order intake | An authorised integration partner and its credentials | Neither platform publishes an open order API. DineGrid does not scrape partner dashboards or automate logins. The intake (signed webhook, approvals, mapping, status reports) is built and tested with signed test deliveries |
+| Invitation and password-reset emails | Choice of an email provider | Links are shown to the inviter or operator, who passes them on |
+| WhatsApp notifications and receipts | Choice of a WhatsApp provider | Listed on Professional and Enterprise as *coming later* |
+| Real plan prices and limits | Owner's figures | Seeded values (Starter ₹999/mo, Professional ₹2,499/mo, Enterprise ₹5,999/mo) are placeholders, flagged as such |
+| GST treatment of menu prices | Owner's decision | Built as *added on top* (D-125); one constant switches it |
+| Invoice number format | Owner's confirmation | Built as `BLR01/123` because GST allows 16 characters |
+| Registration approval | Owner's decision | Currently a restaurant is active as soon as it signs up |
+| Trial, grace period, default plan | Owner's confirmation | Assumed 14 days, 7 days, Starter |
+ 
+---
+ 
+## 6. In progress
+ 
+**Phase 5 — Inventory, recipes, procurement, food cost.** Professional and Enterprise only, checked by the server.
+ 
+| Task | Status | Notes |
+|---|---|---|
+| 5.1 Ingredients and stock per outlet | Done | Migration 0032 |
+| 5.2 Recipes and portion cost | **Done in this release** | Migration 0033. Recipes per price option and add-on option, portion cost, food cost % |
+| 5.3 Automatic use of stock when orders are confirmed | Next | Until it lands, stock does **not** move with sales; the Recipes screen says so |
+| 5.4 Stock counts, wastage, adjustments, low-stock list | Planned | |
+| 5.5 Suppliers, purchase orders, weighted-average cost | Planned | |
+| 5.6 Food cost report | Planned | |
+ 
+`inventory` is added to the plan features shown as available only when enough of Phase 5 works. Until then the price list shows it as *coming later*.
+ 
+---
+ 
+## 7. Planned
+ 
+| Phase | Scope |
+|---|---|
+| 6 | Customers / CRM, loyalty, coupons, reviews |
+| 7 | Takeaway tickets and delivery, reservations, analytics and reports, staff performance |
+| 8 | Hardening: load tests, monitoring and alerts, scheduled exports to R2 with tested restores, two-factor sign-in for the operator |
+ 
+Also planned, without a phase yet:
+ 
+- self-serve subscription checkout;
+- receipts by email or WhatsApp;
+- offline ordering (DineGrid is online-only by decision D-017).
+ 
+---
+ 
+## 8. Known gaps and caveats
+ 
+These are said plainly so that no one promises them by mistake:
+ 
+- **Plan features enforced on the server:** `inventory` and `online_payments` (Professional and Enterprise, D-224).
+  - `qr_ordering`, `waiter_app` and `kitchen_display` are on every plan, so they need no check.
+  - Plan **limits** (outlets, staff, tables, monthly orders, storage) are enforced.
+  - The features listed as *coming later* (reports, WhatsApp, API access, custom domain, priority support) are not built.
+- **Stock does not yet move when orders are confirmed** (5.3).
+- **Notifications reach staff only inside the console.** There is no push, SMS or email.
+- **Online payments have not been run against Razorpay's own test mode.** Only a stand-in that follows Razorpay's documented API has been used.
+- **The Workers PBKDF2 iteration cap is not verified on a deployed Worker** (D-030).
+- **Legal pages carry starting texts** that need review by a lawyer before launch.
+- **No production monitoring, backups schedule or load test yet** (Phase 8). D1 Time Travel gives 30-day recovery on the paid plan.
+ 
+---
+ 
+## 9. Release readiness checklist
+ 
+Before the first real restaurant goes live:
+ 
+- [ ] Cloudflare account, D1, R2, domain; deploy and run migrations (setup guide parts B and C)
+- [ ] Turnstile keys for the production hostname
+- [ ] `PAYMENT_CREDENTIALS_KEY` set; a test bill paid through Razorpay test mode end to end
+- [ ] Real plan prices and limits entered by the operator
+- [ ] Legal pages reviewed and company details filled in
+- [ ] GST treatment, invoice format and registration approval confirmed
+- [ ] SMS provider and DLT template, if phone verification is wanted at launch
+- [ ] Operator account created with `--remote`; first restaurant set up from the demo checklist ([local-demo.md](local-demo.md))
+
+---
+
+## 10. How status is verified
+ 
+Every change runs `pnpm check`:
+ 
+- file-name case guard;
+- typecheck, lint and format;
+- schema drift and tenant-scope guard;
+- unit and integration tests in the Workers runtime.
+
+It also runs the Playwright journeys. A feature is marked done in [checklist.md](checklist.md) only with its tests listed there.

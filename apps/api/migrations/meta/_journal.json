@@ -232,6 +232,13 @@
       "when": 1797580825354,
       "tag": "0032_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797683012062,
+      "tag": "0033_recipes",
+      "breakpoints": true
     }
   ]
 }

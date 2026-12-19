@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/coverage/',
       '**/.wrangler/',
       '**/worker-configuration.d.ts',
+      '.github/modernize/.runtime/',
     ],
   },
   js.configs.recommended,

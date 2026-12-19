@@ -4,6 +4,7 @@ import {
   INGREDIENT_NAME_MAX_LENGTH,
   INGREDIENT_STATUSES,
   INVENTORY_UNITS,
+  RECIPE_QUANTITY_MAX,
   STOCK_MOVEMENT_KINDS,
   STOCK_QUANTITY_MAX,
   STOCK_REASON_MAX_LENGTH,
@@ -21,6 +22,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import { branches } from './branches';
 import { col, idColumn, inList, timestamps } from './helpers';
+import { addonOptions, menuItemVariants } from './menu';
 import { tenants, users } from './platform';
 
 const n = (value: number) => sql.raw(String(value));
@@ -162,3 +164,56 @@ export const stockMovements = sqliteTable(
   ],
 );
 export type StockMovement = typeof stockMovements.$inferSelect;
+
+/**
+ * Recipes (Task 5.2, D-223): what one portion of a dish's price option, or one add-on
+ * option, uses of each ingredient. Exactly one of `variant_id` and `addon_option_id` is set;
+ * each ingredient appears once per recipe. A recipe is replaced as a whole when saved.
+ */
+export const recipeLines = sqliteTable(
+  'recipe_lines',
+  {
+    id: idColumn(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    variantId: text('variant_id'),
+    addonOptionId: text('addon_option_id'),
+    ingredientId: text('ingredient_id').notNull(),
+    quantity: integer('quantity', { mode: 'number' }).notNull(),
+    sortOrder: integer('sort_order', { mode: 'number' }).notNull(),
+    createdAt: integer('created_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('recipe_lines_variant_unique')
+      .on(t.variantId, t.ingredientId)
+      .where(sql`${col(t.variantId)} IS NOT NULL`),
+    uniqueIndex('recipe_lines_option_unique')
+      .on(t.addonOptionId, t.ingredientId)
+      .where(sql`${col(t.addonOptionId)} IS NOT NULL`),
+    index('recipe_lines_tenant_idx').on(t.tenantId),
+    index('recipe_lines_ingredient_idx').on(t.tenantId, t.ingredientId),
+    foreignKey({
+      name: 'recipe_lines_variant_fk',
+      columns: [t.variantId, t.tenantId],
+      foreignColumns: [menuItemVariants.id, menuItemVariants.tenantId],
+    }),
+    foreignKey({
+      name: 'recipe_lines_option_fk',
+      columns: [t.addonOptionId, t.tenantId],
+      foreignColumns: [addonOptions.id, addonOptions.tenantId],
+    }),
+    foreignKey({
+      name: 'recipe_lines_ingredient_fk',
+      columns: [t.ingredientId, t.tenantId],
+      foreignColumns: [ingredients.id, ingredients.tenantId],
+    }),
+    check(
+      'recipe_lines_check',
+      sql`(${col(t.variantId)} IS NULL) <> (${col(t.addonOptionId)} IS NULL)
+        AND ${col(t.quantity)} BETWEEN 1 AND ${n(RECIPE_QUANTITY_MAX)}
+        AND ${col(t.sortOrder)} BETWEEN 0 AND 1000`,
+    ),
+  ],
+);
+export type RecipeLine = typeof recipeLines.$inferSelect;

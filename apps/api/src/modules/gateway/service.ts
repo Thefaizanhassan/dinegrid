@@ -24,6 +24,7 @@ import { razorpayGateway } from '../../lib/payments/razorpay';
 import { open, seal, secretBoxKey } from '../../lib/secret-box';
 import { authorize } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
+import { planIncludes, requireFeature } from '../subscriptions/service';
 import * as repo from './repo';
 
 /**
@@ -32,6 +33,12 @@ import * as repo from './repo';
  * server's `PAYMENT_CREDENTIALS_KEY`, bound to the restaurant, and never sent back: the
  * screen shows the Key Id, the last 4 characters of the key secret and whether a webhook
  * secret is saved.
+ *
+ * Online payments are a plan feature (`online_payments`: Professional and Enterprise). The
+ * server checks it when keys are saved or checked and when a guest starts paying; reading
+ * the page and removing the keys stay open, so a restaurant that moves to a plan without it
+ * can still see and disconnect its account. Payments already started are always confirmed
+ * and their webhooks accepted, whatever the plan: money taken is never left unrecorded.
  */
 
 export type GatewayEnv = {
@@ -110,11 +117,15 @@ export async function gatewayView(
   ctx: TenantContext,
   env: GatewayEnv,
   origin: string,
+  now: number,
 ): Promise<PaymentGatewayViewDto> {
   authorize(ctx, 'payment.gateway.manage');
-  const key = await secretBoxKey(env.PAYMENT_CREDENTIALS_KEY);
-  const row = await repo.findAccount(tdb);
-  if (!row) return { gateway: null, canStoreKeys: key !== null };
+  const [key, row, inPlan] = await Promise.all([
+    secretBoxKey(env.PAYMENT_CREDENTIALS_KEY),
+    repo.findAccount(tdb),
+    planIncludes(tdb, now, 'online_payments'),
+  ]);
+  if (!row) return { gateway: null, canStoreKeys: key !== null, inPlan };
   const readable =
     key !== null &&
     (await open(key, keyContext(tdb.tenantId), row.account.keySecretEnc)) !== null &&
@@ -123,6 +134,7 @@ export async function gatewayView(
   return {
     gateway: toDto(row.account, row.updatedByName, origin, readable),
     canStoreKeys: key !== null,
+    inPlan,
   };
 }
 
@@ -142,6 +154,7 @@ export async function saveGateway(
   actor: AuditActor,
 ): Promise<PaymentGatewayViewDto> {
   authorize(ctx, 'payment.gateway.manage');
+  await requireFeature(tdb, now, 'online_payments');
   const userId = actor.userId;
   if (!userId) throw errors.forbidden();
   const key = await secretBoxKey(env.PAYMENT_CREDENTIALS_KEY);
@@ -227,7 +240,7 @@ export async function saveGateway(
     if (isBatchAssertionFailure(error)) throw staleGateway();
     throw error;
   }
-  return gatewayView(tdb, ctx, env, origin);
+  return gatewayView(tdb, ctx, env, origin, now);
 }
 
 /** Removes the keys: guests can no longer pay online. */
@@ -262,7 +275,7 @@ export async function removeGateway(
     if (isBatchAssertionFailure(error)) throw staleGateway();
     throw error;
   }
-  return gatewayView(tdb, ctx, env, origin);
+  return gatewayView(tdb, ctx, env, origin, now);
 }
 
 /** Asks Razorpay whether the saved keys work. */
@@ -270,8 +283,10 @@ export async function checkGateway(
   tdb: TenantDb,
   ctx: TenantContext,
   deps: GatewayDeps,
+  now: number,
 ): Promise<GatewayCheckDto> {
   authorize(ctx, 'payment.gateway.manage');
+  await requireFeature(tdb, now, 'online_payments');
   const usable = await usableAccount(tdb, deps.env);
   if (!usable.ok) {
     throw errors.conflict(

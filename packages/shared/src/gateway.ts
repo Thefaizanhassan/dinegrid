@@ -75,6 +75,12 @@ export type PaymentGatewayViewDto = {
    * `PAYMENT_CREDENTIALS_KEY` Workers secret): keys cannot be saved until it is set.
    */
   canStoreKeys: boolean;
+  /**
+   * Whether the restaurant's plan includes online payments (`online_payments`). When false
+   * the keys cannot be saved or checked and guests are not offered online payment; saved
+   * keys can still be removed.
+   */
+  inPlan: boolean;
 };
 
 /** The result of asking Razorpay whether the saved keys work. */

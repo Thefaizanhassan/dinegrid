@@ -4,6 +4,7 @@ import {
   type PaymentGatewayViewDto,
 } from '@dinegrid/shared';
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { Alert, Loading, PageHeader, TextField } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
@@ -34,6 +35,8 @@ export function OnlinePaymentsPage() {
 
   const view = data.data;
   const gateway = view?.gateway ?? null;
+  /** Keys can be saved only with the server's key and a plan that includes online payments. */
+  const editable = (view?.canStoreKeys ?? false) && (view?.inPlan ?? false);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -106,11 +109,13 @@ export function OnlinePaymentsPage() {
                 <div>
                   <dt>Status</dt>
                   <dd>
-                    {!gateway.keysReadable
-                      ? 'Paste the secrets again'
-                      : gateway.enabled
-                        ? 'Guests can pay online'
-                        : 'Off: guests are not offered online payment'}
+                    {!view.inPlan
+                      ? 'Off: online payments are not in your plan'
+                      : !gateway.keysReadable
+                        ? 'Paste the secrets again'
+                        : gateway.enabled
+                          ? 'Guests can pay online'
+                          : 'Off: guests are not offered online payment'}
                   </dd>
                 </div>
                 <div>
@@ -133,7 +138,15 @@ export function OnlinePaymentsPage() {
             )}
           </section>
 
-          {!view.canStoreKeys ? (
+          {!view.inPlan ? (
+            <Alert kind="info">
+              Online payments come with the Professional and Enterprise plans. Your guests can still
+              pay at the table or the counter by cash, card or UPI.{' '}
+              <Link to="/subscription">See plans on the Subscription page.</Link>
+              {gateway ? ' You can remove the saved keys below.' : ''}
+            </Alert>
+          ) : null}
+          {view.inPlan && !view.canStoreKeys ? (
             <Alert>
               This server cannot store payment keys yet: its PAYMENT_CREDENTIALS_KEY secret is not
               set. Whoever runs DineGrid sets it once (see the setup guide); then you can save your
@@ -148,7 +161,7 @@ export function OnlinePaymentsPage() {
           ) : null}
 
           <form className="panel online-payments__form" onSubmit={(e) => void save(e)} noValidate>
-            <fieldset disabled={busy || !view.canStoreKeys}>
+            <fieldset disabled={busy || !editable}>
               <legend>API keys</legend>
               <p className="small muted">
                 In the Razorpay Dashboard, open Account &amp; Settings, then API Keys. Use test keys
@@ -179,7 +192,7 @@ export function OnlinePaymentsPage() {
               />
             </fieldset>
 
-            <fieldset disabled={busy || !view.canStoreKeys}>
+            <fieldset disabled={busy || !editable}>
               <legend>Webhook</legend>
               <p className="small muted">
                 Optional but recommended: Razorpay tells DineGrid about a payment even if the
@@ -232,7 +245,7 @@ export function OnlinePaymentsPage() {
               ) : null}
             </fieldset>
 
-            <fieldset disabled={busy || !view.canStoreKeys}>
+            <fieldset disabled={busy || !editable}>
               <legend>Guests</legend>
               <label className="check">
                 <input
@@ -253,10 +266,10 @@ export function OnlinePaymentsPage() {
             {message ? <Alert>{message}</Alert> : null}
             {notice ? <Alert kind={notice.kind}>{notice.text}</Alert> : null}
             <div className="actions">
-              <button type="submit" className="primary" disabled={busy || !view.canStoreKeys}>
+              <button type="submit" className="primary" disabled={busy || !editable}>
                 {busy ? 'Saving…' : 'Save keys'}
               </button>
-              {gateway?.keysReadable ? (
+              {gateway?.keysReadable && view.inPlan ? (
                 <button type="button" disabled={checking || busy} onClick={() => void check()}>
                   {checking ? 'Checking…' : 'Check keys with Razorpay'}
                 </button>
