@@ -8,16 +8,16 @@ on:
 permissions:
   contents: read
 
+# Do not cancel a running main-branch release.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # pnpm version comes from the "packageManager" field in package.json
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -31,7 +31,6 @@ jobs:
       - run: pnpm test
 
   e2e:
-    # Browser tests of the console against the real Worker (wrangler dev, local D1 and R2).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -51,3 +50,120 @@ jobs:
           name: playwright-report
           path: apps/console/playwright-report/
           retention-days: 7
+
+  deploy-production:
+    name: Deploy production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    concurrency:
+      group: dinegrid-production-deploy
+      cancel-in-progress: false
+
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Verify Cloudflare credentials
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+
+      - name: Record production D1 restore point
+        run: |
+          set -euo pipefail
+          pnpm --filter @dinegrid/api exec wrangler d1 time-travel info dinegrid-production --env production | tee /tmp/d1-restore-point.txt
+
+          {
+            echo "### Production D1 restore point"
+            echo '```text'
+            cat /tmp/d1-restore-point.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply production database migrations
+        run: pnpm --filter @dinegrid/api db:migrate:production
+
+      - name: Verify no pending migrations
+        run: pnpm --filter @dinegrid/api db:migrations:production
+
+      - name: Build and deploy production
+        run: pnpm deploy:production
+
+      - name: Verify production health endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          check_endpoint() {
+            local path="$1"
+            local expected_status="$2"
+            local require_database="$3"
+            local response
+
+            response="$(curl \
+              --fail \
+              --silent \
+              --show-error \
+              --retry 12 \
+              --retry-delay 5 \
+              --retry-connrefused \
+              "https://dinegrid.in${path}")"
+
+            printf '%s\n' "$response" |
+              EXPECTED_STATUS="$expected_status" REQUIRE_DATABASE="$require_database" node -e '
+                let raw = "";
+                process.stdin.setEncoding("utf8");
+                process.stdin.on("data", chunk => raw += chunk);
+                process.stdin.on("end", () => {
+                  try {
+                    const body = JSON.parse(raw);
+
+                    if (
+                      body.ok !== true ||
+                      body.data?.status !== process.env.EXPECTED_STATUS
+                    ) {
+                      throw new Error("Unexpected health response");
+                    }
+
+                    if (
+                      process.env.REQUIRE_DATABASE === "true" &&
+                      body.data?.checks?.database !== "ok"
+                    ) {
+                      throw new Error("Database readiness check failed");
+                    }
+                  } catch (error) {
+                    console.error(error);
+                    process.exitCode = 1;
+                  }
+                });
+              '
+          }
+
+          check_endpoint "/api/v1/health" "ok" "false"
+          check_endpoint "/api/v1/health/ready" "ready" "true"
+
+      - name: Deployment summary
+        if: success()
+        run: |
+          {
+            echo "### DineGrid production deployment successful"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Website: https://dinegrid.in"
+            echo "- API health: passed"
+            echo "- Database readiness: passed"
+          } >> "$GITHUB_STEP_SUMMARY"

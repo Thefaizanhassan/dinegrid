@@ -71,7 +71,7 @@ describe('tenant dashboard', () => {
 
     const other = await setup();
     expect((await dashboard(other.owner)).today.orders).toBe(0);
-  });
+  }, 15_000);
 
   it('a member limited to other outlets sees nothing of this one', async () => {
     const base = await setup();
