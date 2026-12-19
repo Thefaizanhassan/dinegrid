@@ -35,10 +35,10 @@ export type ScenePlace = {
   /** Degrees the chair is turned; 0 faces south (its back to the north). */
   turn: number;
 };
- 
+
 /** How far a chair's centre sits outside the table's edge, in plate pixels. */
 export const CHAIR_GAP = 16;
- 
+
 /**
  * Chairs around a table, spread evenly: round tables on a circle; rectangular ones along
  * the long sides first, with one at each end when the table is long and seats six or more.
@@ -117,17 +117,17 @@ export function scrollProgress(top: number, height: number, viewport: number): n
 }
 
 // ---------------------------------------------------------------- the billing illustration
- 
+
 /** The lines on the homepage's example bill (the same dishes and prices as its phone menu). */
 export const RECEIPT_LINES = [
   { qty: 2, name: 'Paneer Tikka (Half)', unitMinor: 18_000 },
   { qty: 1, name: 'Chicken Wings', unitMinor: 24_000 },
   { qty: 3, name: 'Mango Lassi', unitMinor: 9_900 },
 ] as const;
- 
+
 /** GST on the example bill: 5 %, the usual rate for restaurant service. */
 export const RECEIPT_GST_BPS = 500;
- 
+
 /**
  * The example bill worked out by DineGrid's own bill engine, so the illustration shows what a
  * real bill would print, and its split in two payments (UPI first, the rest in cash).

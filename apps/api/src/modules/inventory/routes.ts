@@ -27,13 +27,13 @@ export const inventoryRoutes = new Hono<AppEnv>()
   .use('/branches/:branchId/stock/*', tenantContext())
   .use('/recipes', tenantContext())
   .use('/recipes/*', tenantContext())
- 
+
   .get('/recipes', async (c) => {
     const result = await service.listRecipes(tenantDb(c), requireTenant(c), c.var.clock.now());
     c.header('Cache-Control', 'no-store');
     return ok(c, result);
   })
- 
+
   .put('/recipes/variants/:id', async (c) => {
     const input = await readJson(c, recipeSchema);
     const target = await service.setRecipe(
@@ -46,7 +46,7 @@ export const inventoryRoutes = new Hono<AppEnv>()
     );
     return ok(c, { target });
   })
- 
+
   .put('/recipes/addon-options/:id', async (c) => {
     const input = await readJson(c, recipeSchema);
     const target = await service.setRecipe(

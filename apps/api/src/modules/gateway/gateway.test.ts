@@ -538,7 +538,7 @@ describe('guests paying online', () => {
     const checkout = (await start(phone, bill.id as string)).body?.data
       .checkout as OnlineCheckoutDto;
     const handler = await razorpay.pay(checkout.providerOrderId);
- 
+
     // The restaurant moves to Starter, which has no online payments.
     await setSubscription(tenant.id, { plan: 'starter' });
     const view = (await owner.get(`${T}/payment-gateway`)).body?.data as PaymentGatewayViewDto;
@@ -552,14 +552,14 @@ describe('guests paying online', () => {
     expect(save.status).toBe(403);
     expect(save.body?.error.code).toBe('FEATURE_NOT_IN_PLAN');
     expect((await owner.post(`${T}/payment-gateway/check`, {})).status).toBe(403);
- 
+
     // Guests are not offered it and cannot start a payment.
     const bills = (await phone.get(`${G}/bills`)).body?.data as GuestBillsDto;
     expect(bills.onlinePayment).toBe('not_set_up');
     const ordersBefore = razorpay.calls.filter((c) => c.startsWith('createOrder')).length;
     expect((await start(phone, bill.id as string)).status).toBe(409);
     expect(razorpay.calls.filter((c) => c.startsWith('createOrder'))).toHaveLength(ordersBefore);
- 
+
     // The money a guest already paid is recorded, by the phone and by the webhook.
     const token = gateway.webhookUrl.split('/').pop() as string;
     const body = webhookBody({
@@ -570,7 +570,7 @@ describe('guests paying online', () => {
     expect((await sendWebhook(token, body)).status).toBe(200);
     expect((await confirm(phone, checkout.attemptId, handler)).status).toBe(200);
     expect(await onlinePayments(bill.id as string)).toHaveLength(1);
- 
+
     // The keys can still be removed.
     const removed = await owner.request('DELETE', `${T}/payment-gateway`, {
       version: view.gateway?.version,

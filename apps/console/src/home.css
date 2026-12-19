@@ -470,7 +470,7 @@ html:has(.mk) {
     rgba(205, 170, 125, 0.16);
   box-shadow: 0 0 0 1px rgba(160, 120, 80, 0.18) inset;
 }
- 
+
 /*
  * A table: a thin top raised on legs (square) or a pedestal (round), with chairs around it.
  * The top carries the status colour; the floor under it glows faintly in the same colour.
@@ -675,7 +675,7 @@ html:has(.mk) {
     radial-gradient(circle at 60% 58%, #8cae5a 0 14%, transparent 16%),
     radial-gradient(circle, #fff 42%, #f1ece4 44%, #fff 62%);
 }
- 
+
 /*
  * A chair, turned to face its table (--turn). Drawn around its centre: a cushioned seat at
  * --seat, a front face, and a backrest standing on the side away from the table.
@@ -2113,7 +2113,7 @@ html:has(.mk) {
 }
 
 /* ───────────── Hero assurances ───────────── */
- 
+
 .mk-assure {
   display: flex;
   flex-wrap: wrap;
@@ -2140,9 +2140,9 @@ html:has(.mk) {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 14px no-repeat;
 }
- 
+
 /* ───────────── Before and after ───────────── */
- 
+
 .mk-shift__table {
   border-radius: 28px;
   background: #fff;
@@ -2219,9 +2219,9 @@ html:has(.mk) {
   border-right: 2px solid var(--mk-fire-2);
   transform: rotate(45deg);
 }
- 
+
 /* ───────────── Billing ───────────── */
- 
+
 .mk-bill__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -2410,9 +2410,9 @@ html:has(.mk) {
   background: #1f9254;
   box-shadow: 0 0 0 4px rgba(31, 146, 84, 0.18);
 }
- 
+
 /* ───────────── Questions ───────────── */
- 
+
 .mk-faq__grid {
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);

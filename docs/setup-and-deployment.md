@@ -68,6 +68,8 @@ pnpm --filter @dinegrid/api db:migrations:local
 
 ### B.3 Create your Super Admin (local)
 
+Run B.2 first: on a database without tables the command stops with “this database has no tables yet” and the migrate command to run.
+
 ```bash
 SUPER_ADMIN_PASSWORD='choose-a-long-password' pnpm --filter @dinegrid/api create-super-admin --email you@example.com --name "Your Name"
 ```

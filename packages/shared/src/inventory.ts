@@ -244,7 +244,7 @@ export type StockMovementsDto = {
 };
 
 // ---------------------------------------------------------------- recipes (Task 5.2)
- 
+
 /**
  * What one portion uses: a recipe belongs to one price option of a dish ("Half", "Full")
  * or to one add-on option ("Extra cheese"). Quantities are whole small units, like stock.
@@ -252,7 +252,7 @@ export type StockMovementsDto = {
 export const RECIPE_LINES_MAX = 30;
 /** At most 100 kg, 100 L or 100,000 pieces of one ingredient in one portion. */
 export const RECIPE_QUANTITY_MAX = 100_000;
- 
+
 export const recipeSchema = z.strictObject({
   lines: z
     .array(
@@ -271,7 +271,7 @@ export const recipeSchema = z.strictObject({
     }),
 });
 export type RecipeInput = z.infer<typeof recipeSchema>;
- 
+
 /**
  * The cost of one portion in paise: every line's quantity × cost per 1,000 units, added up
  * exactly and rounded once (half up), so the total does not drift with the number of lines.
@@ -292,7 +292,7 @@ export function recipeCostMinor(
   if (!Number.isSafeInteger(total)) throw new RangeError('recipe cost out of range');
   return Math.floor((total + 500) / 1000);
 }
- 
+
 /**
  * Food cost as a share of the price, in basis points (3250 = 32.5%), rounded half up.
  * `null` when the price is zero (a free add-on has no food cost percentage).
@@ -301,29 +301,29 @@ export function foodCostBps(costMinor: number, priceMinor: number): number | nul
   if (priceMinor <= 0) return null;
   return Math.floor((costMinor * 10_000 * 2 + priceMinor) / (priceMinor * 2));
 }
- 
+
 /** 3250 → "32.5%", 3000 → "30%". */
 export function formatFoodCost(bps: number): string {
   return `${(bps / 100).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
 }
- 
+
 /** Food cost at or above this share of the price is flagged (a common kitchen rule of thumb). */
 export const FOOD_COST_HIGH_BPS = 4_000;
- 
+
 export type RecipeLineDto = {
   ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit' | 'costPer1000Minor' | 'status'>;
   quantity: number;
   /** This line's cost, rounded on its own (the recipe total is rounded once). */
   costMinor: number;
 };
- 
+
 export type RecipeDto = {
   lines: RecipeLineDto[];
   costMinor: number;
   /** Null when no recipe has been set. */
   updatedAt: number | null;
 };
- 
+
 export type RecipeTargetDto = {
   id: string;
   name: string;
@@ -331,7 +331,7 @@ export type RecipeTargetDto = {
   recipe: RecipeDto;
   foodCostBps: number | null;
 };
- 
+
 export type RecipeItemDto = {
   id: string;
   name: string;
@@ -339,9 +339,9 @@ export type RecipeItemDto = {
   foodType: string;
   variants: RecipeTargetDto[];
 };
- 
+
 export type RecipeAddonGroupDto = { id: string; name: string; options: RecipeTargetDto[] };
- 
+
 export type RecipesDto = {
   items: RecipeItemDto[];
   addonGroups: RecipeAddonGroupDto[];

@@ -466,9 +466,9 @@ export async function stockMovements(
 }
 
 // ---------------------------------------------------------------- recipes (Task 5.2)
- 
+
 type LineRow = Awaited<ReturnType<typeof repo.recipeLinesWithIngredients>>[number];
- 
+
 function toRecipe(rows: readonly LineRow[]): RecipeDto {
   return {
     lines: rows.map(({ line, ingredient }) => ({
@@ -491,7 +491,7 @@ function toRecipe(rows: readonly LineRow[]): RecipeDto {
     updatedAt: rows.reduce<number | null>((t, r) => Math.max(t ?? 0, r.line.createdAt), null),
   };
 }
- 
+
 function toTarget(
   target: { id: string; name: string; priceMinor: number },
   rows: readonly LineRow[],
@@ -505,7 +505,7 @@ function toTarget(
     foodCostBps: rows.length === 0 ? null : foodCostBps(recipe.costMinor, target.priceMinor),
   };
 }
- 
+
 /**
  * Every price option and add-on option on the menu with its recipe and the cost of one
  * portion at today's ingredient costs (Task 5.2, D-223). Recipes are restaurant-wide.
@@ -531,7 +531,7 @@ export async function listRecipes(
         : [byOption, row.line.addonOptionId ?? ''];
     map.set(key, [...(map.get(key) ?? []), row]);
   }
- 
+
   const items: RecipesDto['items'] = [];
   let withoutRecipe = 0;
   for (const v of variants) {
@@ -552,7 +552,7 @@ export async function listRecipes(
       toTarget({ id: v.variantId, name: v.variantName, priceMinor: v.priceMinor }, rows),
     );
   }
- 
+
   const addonGroups: RecipesDto['addonGroups'] = [];
   for (const o of options) {
     let group = addonGroups.at(-1);
@@ -569,7 +569,7 @@ export async function listRecipes(
   }
   return { items, addonGroups, withoutRecipe };
 }
- 
+
 /**
  * Replaces the recipe of one price option or add-on option. Every ingredient must be in use
  * (checked again inside the batch); an empty list removes the recipe. Audited with the
@@ -591,7 +591,7 @@ export async function setRecipe(
       : await repo.findMenuAddonOption(tdb, target.id)
     : undefined;
   if (!owner) throw errors.notFound(target.kind === 'variant' ? 'Price option' : 'Add-on option');
- 
+
   const ids = input.lines.map((l) => l.ingredientId);
   const found = new Map((await repo.findIngredientsByIds(tdb, ids)).map((i) => [i.id, i]));
   const problems = input.lines.flatMap((l, index) =>
@@ -600,7 +600,7 @@ export async function setRecipe(
       : [{ path: `lines.${index}.ingredientId`, message: 'Choose an ingredient that is in use' }],
   );
   if (problems.length > 0) throw errors.validation(problems);
- 
+
   const before = await repo.recipeLinesWithIngredients(tdb, target);
   const lines = input.lines.map((l) => ({ ...l, id: newId() }));
   const describe = (rows: readonly { ingredientId: string; quantity: number }[]) =>

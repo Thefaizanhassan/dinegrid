@@ -93,7 +93,7 @@ function TableBody({ shape }: { shape: SceneTable['shape'] }) {
     </>
   );
 }
- 
+
 /** A chair at each place: a seat on four short legs with a backrest, facing the table. */
 function Chairs({ table }: { table: SceneTable }) {
   return (

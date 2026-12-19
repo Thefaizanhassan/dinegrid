@@ -721,7 +721,7 @@ const SHIFT: readonly (readonly [string, string])[] = [
     'GST bills that add up, with invoice numbers that never skip',
   ],
 ];
- 
+
 /** Questions owners ask, answered only with what DineGrid does today. */
 const FAQ: readonly (readonly [string, string])[] = [
   [

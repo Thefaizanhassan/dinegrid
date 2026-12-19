@@ -59,7 +59,7 @@ describe('chairPlaces', () => {
       }
     }
   });
- 
+
   it('puts one chair on each side of a square four-top and spreads a long table', () => {
     expect(chairPlaces({ w: 80, d: 80, seats: 4, shape: 'square' })).toEqual([
       { x: 40, y: -CHAIR_GAP, turn: 0 },
@@ -78,7 +78,7 @@ describe('chairPlaces', () => {
     expect(chairPlaces({ w: 80, d: 80, seats: 0, shape: 'square' })).toEqual([]);
   });
 });
- 
+
 describe('the example bill', () => {
   it('is worked out by the bill engine and its two payments cover it exactly', () => {
     const { totals, payments } = receiptBill();

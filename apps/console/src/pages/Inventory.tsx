@@ -710,11 +710,11 @@ function IngredientForm({
 }
 
 // ---------------------------------------------------------------- recipes (Task 5.2)
- 
+
 type Kind = 'variant' | 'addon_option';
 type DraftLine = { key: number; ingredientId: string; quantity: string };
 let draftKey = 0;
- 
+
 /** Food cost of a portion, flagged at or above FOOD_COST_HIGH_BPS of the price. */
 function FoodCost({ bps }: { bps: number | null }) {
   if (bps === null) return <span className="muted">—</span>;
@@ -726,7 +726,7 @@ function FoodCost({ bps }: { bps: number | null }) {
     </span>
   );
 }
- 
+
 function Recipes({ editable }: { editable: boolean }) {
   const data = useLoad((signal) => gated(api.get<RecipesDto>('/tenant/recipes', signal)), []);
   const ingredients = useLoad(
@@ -738,7 +738,7 @@ function Recipes({ editable }: { editable: boolean }) {
   );
   const [message, setMessage] = useState<Message>(null);
   const [editing, setEditing] = useState<string | null>(null);
- 
+
   if ((data.loading && data.data === undefined) || ingredients.data === undefined) {
     return data.error || ingredients.error ? (
       <Alert>{data.error ?? ingredients.error}</Alert>
@@ -749,13 +749,13 @@ function Recipes({ editable }: { editable: boolean }) {
   if (data.error) return <Alert>{data.error}</Alert>;
   if (!data.data) return <PlanGate />;
   const { items, addonGroups, withoutRecipe } = data.data;
- 
+
   function saved(text: string) {
     setEditing(null);
     setMessage({ kind: 'success', text });
     data.refresh();
   }
- 
+
   const rows = (kind: Kind, owner: string, targets: RecipeTargetDto[]) =>
     targets.map((t) => (
       <RecipeRow
@@ -773,7 +773,7 @@ function Recipes({ editable }: { editable: boolean }) {
         onSaved={saved}
       />
     ));
- 
+
   return (
     <>
       {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
@@ -838,7 +838,7 @@ function Recipes({ editable }: { editable: boolean }) {
     </>
   );
 }
- 
+
 function RecipeRow({
   kind,
   owner,
@@ -911,7 +911,7 @@ function RecipeRow({
     </>
   );
 }
- 
+
 function RecipeForm({
   kind,
   label,
@@ -937,7 +937,7 @@ function RecipeForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
- 
+
   // Ingredients to choose from: those in use, plus any archived one already in the recipe.
   const known = new Map<
     string,
@@ -951,7 +951,7 @@ function RecipeForm({
       (i) => [i.id, i.status === 'archived' ? `${i.name} (archived)` : i.name] as const,
     ),
   ];
- 
+
   const parsed = lines.map((l) => {
     const q = /^\d+$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null;
     return { ...l, q, ingredient: known.get(l.ingredientId) };
@@ -964,11 +964,11 @@ function RecipeForm({
     ),
   );
   const previewBps = foodCostBps(preview, target.priceMinor);
- 
+
   function update(key: number, change: Partial<DraftLine>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...change } : l)));
   }
- 
+
   async function save() {
     setErrors({});
     setError(null);
@@ -1003,7 +1003,7 @@ function RecipeForm({
       setBusy(false);
     }
   }
- 
+
   return (
     <form
       className="recipe-form"

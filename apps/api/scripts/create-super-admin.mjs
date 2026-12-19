@@ -63,9 +63,23 @@ function wrangler(args) {
     ],
     {
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
+}
+
+/** Turns Wrangler's error into what to do next. */
+function whyRejected(stderr) {
+  if (/no such table/i.test(stderr)) {
+    const migrate = values.remote
+      ? `pnpm --filter @dinegrid/api db:migrate:${values.env ?? 'production'}`
+      : 'pnpm --filter @dinegrid/api db:migrate:local';
+    return `error: this database has no tables yet. Apply the migrations first:\n  ${migrate}\nthen run this command again.`;
+  }
+  if (/UNIQUE constraint failed/i.test(stderr)) {
+    return 'error: an account with this email already exists. To make it a Super Admin, run again with --promote.';
+  }
+  return `error: the database rejected the change.\n${stderr.trim()}`;
 }
 
 const password = values.promote ? undefined : await readPassword();
@@ -90,8 +104,8 @@ try {
   const file = join(dir, 'super-admin.sql');
   writeFileSync(file, sql, { mode: 0o600 });
   wrangler(['--file', file, '--yes']);
-} catch {
-  console.error('error: the database rejected the change (an existing email? use --promote).');
+} catch (error) {
+  console.error(whyRejected(String(error?.stderr ?? '')));
   process.exit(1);
 } finally {
   rmSync(dir, { recursive: true, force: true });

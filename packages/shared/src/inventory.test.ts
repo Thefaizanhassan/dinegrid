@@ -110,7 +110,7 @@ describe('recipes', () => {
     expect(() => recipeCostMinor([{ quantity: -1, costPer1000Minor: 1 }])).toThrow(RangeError);
     expect(() => recipeCostMinor([{ quantity: 1, costPer1000Minor: 0.5 }])).toThrow(RangeError);
   });
- 
+
   it('give food cost as a share of the price', () => {
     expect(foodCostBps(6_225, 18_000)).toBe(3_458);
     expect(foodCostBps(1, 3)).toBe(3_333);
@@ -121,7 +121,7 @@ describe('recipes', () => {
     expect(formatFoodCost(3_458)).toBe('34.6%');
     expect(formatFoodCost(3_000)).toBe('30%');
   });
- 
+
   it('check recipe input', () => {
     const id = '0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b';
     expect(recipeSchema.safeParse({ lines: [] }).success).toBe(true);

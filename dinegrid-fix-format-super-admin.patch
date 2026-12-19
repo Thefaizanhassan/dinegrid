@@ -1,0 +1,973 @@
+diff --git a/apps/api/scripts/create-super-admin.mjs b/apps/api/scripts/create-super-admin.mjs
+index f8b82ec..0a25fc7 100644
+--- a/apps/api/scripts/create-super-admin.mjs
++++ b/apps/api/scripts/create-super-admin.mjs
+@@ -63,11 +63,25 @@ function wrangler(args) {
+     ],
+     {
+       encoding: 'utf8',
+-      stdio: ['ignore', 'pipe', 'inherit'],
++      stdio: ['ignore', 'pipe', 'pipe'],
+     },
+   );
+ }
+ 
++/** Turns Wrangler's error into what to do next. */
++function whyRejected(stderr) {
++  if (/no such table/i.test(stderr)) {
++    const migrate = values.remote
++      ? `pnpm --filter @dinegrid/api db:migrate:${values.env ?? 'production'}`
++      : 'pnpm --filter @dinegrid/api db:migrate:local';
++    return `error: this database has no tables yet. Apply the migrations first:\n  ${migrate}\nthen run this command again.`;
++  }
++  if (/UNIQUE constraint failed/i.test(stderr)) {
++    return 'error: an account with this email already exists. To make it a Super Admin, run again with --promote.';
++  }
++  return `error: the database rejected the change.\n${stderr.trim()}`;
++}
++
+ const password = values.promote ? undefined : await readPassword();
+ const problems = validateInput({ ...values, password });
+ if (problems.length > 0) {
+@@ -90,8 +104,8 @@ try {
+   const file = join(dir, 'super-admin.sql');
+   writeFileSync(file, sql, { mode: 0o600 });
+   wrangler(['--file', file, '--yes']);
+-} catch {
+-  console.error('error: the database rejected the change (an existing email? use --promote).');
++} catch (error) {
++  console.error(whyRejected(String(error?.stderr ?? '')));
+   process.exit(1);
+ } finally {
+   rmSync(dir, { recursive: true, force: true });
+diff --git a/apps/api/src/db/schema/inventory.ts b/apps/api/src/db/schema/inventory.ts
+index 628fe94..52099fe 100644
+--- a/apps/api/src/db/schema/inventory.ts
++++ b/apps/api/src/db/schema/inventory.ts
+@@ -216,4 +216,4 @@ export const recipeLines = sqliteTable(
+     ),
+   ],
+ );
+-export type RecipeLine = typeof recipeLines.$inferSelect;
+\ No newline at end of file
++export type RecipeLine = typeof recipeLines.$inferSelect;
+diff --git a/apps/api/src/modules/gateway/gateway.test.ts b/apps/api/src/modules/gateway/gateway.test.ts
+index bcc0e12..d3f041b 100644
+--- a/apps/api/src/modules/gateway/gateway.test.ts
++++ b/apps/api/src/modules/gateway/gateway.test.ts
+@@ -538,7 +538,7 @@ describe('guests paying online', () => {
+     const checkout = (await start(phone, bill.id as string)).body?.data
+       .checkout as OnlineCheckoutDto;
+     const handler = await razorpay.pay(checkout.providerOrderId);
+- 
++
+     // The restaurant moves to Starter, which has no online payments.
+     await setSubscription(tenant.id, { plan: 'starter' });
+     const view = (await owner.get(`${T}/payment-gateway`)).body?.data as PaymentGatewayViewDto;
+@@ -552,14 +552,14 @@ describe('guests paying online', () => {
+     expect(save.status).toBe(403);
+     expect(save.body?.error.code).toBe('FEATURE_NOT_IN_PLAN');
+     expect((await owner.post(`${T}/payment-gateway/check`, {})).status).toBe(403);
+- 
++
+     // Guests are not offered it and cannot start a payment.
+     const bills = (await phone.get(`${G}/bills`)).body?.data as GuestBillsDto;
+     expect(bills.onlinePayment).toBe('not_set_up');
+     const ordersBefore = razorpay.calls.filter((c) => c.startsWith('createOrder')).length;
+     expect((await start(phone, bill.id as string)).status).toBe(409);
+     expect(razorpay.calls.filter((c) => c.startsWith('createOrder'))).toHaveLength(ordersBefore);
+- 
++
+     // The money a guest already paid is recorded, by the phone and by the webhook.
+     const token = gateway.webhookUrl.split('/').pop() as string;
+     const body = webhookBody({
+@@ -570,7 +570,7 @@ describe('guests paying online', () => {
+     expect((await sendWebhook(token, body)).status).toBe(200);
+     expect((await confirm(phone, checkout.attemptId, handler)).status).toBe(200);
+     expect(await onlinePayments(bill.id as string)).toHaveLength(1);
+- 
++
+     // The keys can still be removed.
+     const removed = await owner.request('DELETE', `${T}/payment-gateway`, {
+       version: view.gateway?.version,
+diff --git a/apps/api/src/modules/inventory/recipes.test.ts b/apps/api/src/modules/inventory/recipes.test.ts
+index 2893d73..b1c68ed 100644
+--- a/apps/api/src/modules/inventory/recipes.test.ts
++++ b/apps/api/src/modules/inventory/recipes.test.ts
+@@ -7,27 +7,27 @@ import { auditLogs, recipeLines } from '../../db/schema';
+ import type { TestClient } from '../../../test/helpers/http';
+ import { M, setup, staff, T } from '../../../test/helpers/orders';
+ import { setSubscription } from '../../../test/helpers/tenants';
+- 
++
+ /** Task 5.2 (D-223): recipes per price option and add-on option, portion cost, food cost. */
+- 
++
+ const db = createDb(env.DB);
+ const I = `${T}/ingredients`;
+ const R = `${T}/recipes`;
+ const variant = (id: string) => `${R}/variants/${id}`;
+ const option = (id: string) => `${R}/addon-options/${id}`;
+- 
++
+ async function ingredient(client: TestClient, body: Record<string, unknown>) {
+   const res = await client.post(I, body);
+   expect(res.status, JSON.stringify(res.body)).toBe(201);
+   return res.body?.data.ingredient as IngredientDto;
+ }
+- 
++
+ async function recipes(client: TestClient) {
+   const res = await client.get(R);
+   expect(res.status, JSON.stringify(res.body)).toBe(200);
+   return res.body?.data as RecipesDto;
+ }
+- 
++
+ async function kitchen() {
+   const s = await setup();
+   const paneer = await ingredient(s.owner, { name: 'Paneer', unit: 'g', costPer1000Minor: 40_000 });
+@@ -36,11 +36,11 @@ async function kitchen() {
+   const eggs = await ingredient(s.owner, { name: 'Eggs', unit: 'pc', costPer1000Minor: 700_000 });
+   return { ...s, paneer, oil, cheese, eggs };
+ }
+- 
++
+ describe('recipes', () => {
+   it('cost a portion from ingredient costs, are replaced whole, cleared, and audited', async () => {
+     const { owner, tenant, menu, paneer, oil, cheese } = await kitchen();
+- 
++
+     // Before any recipe: every price option is listed, none has a cost.
+     const empty = await recipes(owner);
+     expect(empty.items.map((i) => i.name)).toEqual(['Paneer Tikka', 'Lassi']);
+@@ -53,7 +53,7 @@ describe('recipes', () => {
+       ['Extras', ['Cheese', 'Butter']],
+       ['Spice level', ['Mild', 'Hot']],
+     ]);
+- 
++
+     // Half: 150 g paneer (₹60) + 15 ml oil (₹2.25) = ₹62.25 of ₹180 → 34.6%.
+     const half = await owner.put(variant(menu.half), {
+       lines: [
+@@ -69,24 +69,24 @@ describe('recipes', () => {
+       ['Paneer', 150, 6_000],
+       ['Oil', 15, 225],
+     ]);
+- 
++
+     // Add-on option: extra cheese 30 g (₹18) of ₹30 → 60%.
+     const extra = await owner.put(option(menu.cheese), {
+       lines: [{ ingredientId: cheese.id, quantity: 30 }],
+     });
+     expect(extra.body?.data.target).toMatchObject({ foodCostBps: 6_000 });
+- 
++
+     // A free option has no percentage, but has a cost.
+     const mild = await owner.put(option(menu.mild), {
+       lines: [{ ingredientId: oil.id, quantity: 5 }],
+     });
+     expect(mild.body?.data.target).toMatchObject({ priceMinor: 0, foodCostBps: null });
+     expect(mild.body?.data.target.recipe.costMinor).toBe(75);
+- 
++
+     const listed = await recipes(owner);
+     expect(listed.withoutRecipe).toBe(2);
+     expect(listed.items[0]?.variants[0]?.recipe.costMinor).toBe(6_225);
+- 
++
+     // Saving again replaces the recipe; the cost follows the ingredient's cost.
+     await owner.patch(`${I}/${paneer.id}`, { costPer1000Minor: 50_000 });
+     const replaced = await owner.put(variant(menu.half), {
+@@ -94,7 +94,7 @@ describe('recipes', () => {
+     });
+     expect(replaced.body?.data.target.recipe.costMinor).toBe(10_000);
+     expect(replaced.body?.data.target.recipe.lines).toHaveLength(1);
+- 
++
+     // An empty list removes it.
+     const cleared = await owner.put(variant(menu.half), { lines: [] });
+     expect(cleared.body?.data.target).toMatchObject({ foodCostBps: null });
+@@ -105,7 +105,7 @@ describe('recipes', () => {
+       .where(and(eq(recipeLines.tenantId, tenant.id), eq(recipeLines.variantId, menu.half)))
+       .all();
+     expect(rows).toEqual([]);
+- 
++
+     const audit = await db
+       .select()
+       .from(auditLogs)
+@@ -125,7 +125,7 @@ describe('recipes', () => {
+       costMinor: 6_225,
+     });
+   });
+- 
++
+   it('refuse bad lines, unknown dishes and ingredients not in use', async () => {
+     const { owner, menu, paneer, eggs } = await kitchen();
+     const bad = [
+@@ -146,7 +146,7 @@ describe('recipes', () => {
+     for (const body of bad) {
+       expect((await owner.put(variant(menu.half), body)).status, JSON.stringify(body)).toBe(422);
+     }
+- 
++
+     // An archived ingredient cannot go into a recipe.
+     await owner.post(`${I}/${eggs.id}/archive`);
+     const archived = await owner.put(variant(menu.half), {
+@@ -154,7 +154,7 @@ describe('recipes', () => {
+     });
+     expect(archived.status).toBe(422);
+     expect(archived.body?.error.details.fields[0].path).toBe('lines.0.ingredientId');
+- 
++
+     // Unknown, malformed or archived menu entries answer 404.
+     const lines = { lines: [{ ingredientId: paneer.id, quantity: 10 }] };
+     expect((await owner.put(variant(crypto.randomUUID()), lines)).status).toBe(404);
+@@ -164,32 +164,32 @@ describe('recipes', () => {
+     expect((await owner.put(variant(menu.lassiRegular), lines)).status).toBe(404);
+     expect((await recipes(owner)).items.map((i) => i.name)).toEqual(['Paneer Tikka']);
+   });
+- 
++
+   it('fix the unit of the ingredients they use, and show archived ones', async () => {
+     const { owner, menu, paneer } = await kitchen();
+     await owner.put(variant(menu.full), { lines: [{ ingredientId: paneer.id, quantity: 300 }] });
+     const unit = await owner.patch(`${I}/${paneer.id}`, { unit: 'ml' });
+     expect(unit.status).toBe(409);
+     expect(unit.body?.error.message).toMatch(/Recipes use this ingredient/);
+- 
++
+     // Archiving keeps the line, marked, so the recipe still costs what it did.
+     await owner.post(`${I}/${paneer.id}/archive`);
+     const full = (await recipes(owner)).items[0]?.variants[1];
+     expect(full?.recipe.lines[0]?.ingredient.status).toBe('archived');
+     expect(full?.recipe.costMinor).toBe(12_000);
+- 
++
+     // Once out of every recipe, the unit may change again.
+     await owner.put(variant(menu.full), { lines: [] });
+     await owner.post(`${I}/${paneer.id}/restore`);
+     expect((await owner.patch(`${I}/${paneer.id}`, { unit: 'ml' })).status).toBe(200);
+   });
+ });
+- 
++
+ describe('who may use recipes', () => {
+   it('follows the plan, the roles and the restaurant', async () => {
+     const { owner, tenant, branchId, menu, paneer } = await kitchen();
+     const lines = { lines: [{ ingredientId: paneer.id, quantity: 100 }] };
+- 
++
+     // Kitchen manager of one outlet and accountant: read, not change (recipes are shared).
+     const km = await staff(tenant.id, 'kitchen_manager', [branchId]);
+     expect((await km.client.get(R)).status).toBe(200);
+@@ -202,7 +202,7 @@ describe('who may use recipes', () => {
+     }
+     const rm = await staff(tenant.id, 'restaurant_manager');
+     expect((await rm.client.put(variant(menu.half), lines)).status).toBe(200);
+- 
++
+     // Another restaurant cannot read or set these recipes, nor use these ingredients.
+     const other = await kitchen();
+     expect((await other.owner.put(variant(menu.full), lines)).status).toBe(404);
+@@ -211,7 +211,7 @@ describe('who may use recipes', () => {
+     expect(foreign.status).toBe(422);
+     expect((await recipes(other.owner)).withoutRecipe).toBe(3);
+     expect((await recipes(owner)).withoutRecipe).toBe(2);
+- 
++
+     // Starter plan: closed, reads included.
+     await setSubscription(tenant.id, { plan: 'starter' });
+     for (const res of [await owner.get(R), await owner.put(variant(menu.full), lines)]) {
+@@ -219,4 +219,4 @@ describe('who may use recipes', () => {
+       expect(res.body?.error.code).toBe('FEATURE_NOT_IN_PLAN');
+     }
+   });
+-});
+\ No newline at end of file
++});
+diff --git a/apps/api/src/modules/inventory/repo.ts b/apps/api/src/modules/inventory/repo.ts
+index 9b763c2..74f1c83 100644
+--- a/apps/api/src/modules/inventory/repo.ts
++++ b/apps/api/src/modules/inventory/repo.ts
+@@ -305,13 +305,13 @@ export function noMovementsAnywhere(tdb: TenantDb, ingredientId: string): SQL {
+ }
+ 
+ // ---------------------------------------------------------------- recipes (Task 5.2)
+- 
++
+ export type RecipeTarget = { kind: 'variant' | 'addon_option'; id: string };
+- 
++
+ function targetColumn(target: RecipeTarget) {
+   return target.kind === 'variant' ? recipeLines.variantId : recipeLines.addonOptionId;
+ }
+- 
++
+ /** Price options on the menu now: active variants of active dishes in active categories. */
+ export function menuVariants(tdb: TenantDb) {
+   return tdb.db
+@@ -355,7 +355,7 @@ export function menuVariants(tdb: TenantDb) {
+     )
+     .all();
+ }
+- 
++
+ /** Active options of active add-on groups. */
+ export function menuAddonOptions(tdb: TenantDb) {
+   return tdb.db
+@@ -384,7 +384,7 @@ export function menuAddonOptions(tdb: TenantDb) {
+     .orderBy(sql`lower(${addonGroups.name})`, asc(addonOptions.sortOrder), asc(addonOptions.id))
+     .all();
+ }
+- 
++
+ /** Every recipe line of the restaurant (or of one target) with its ingredient, in order. */
+ export function recipeLinesWithIngredients(tdb: TenantDb, target?: RecipeTarget) {
+   return tdb.db
+@@ -403,7 +403,7 @@ export function recipeLinesWithIngredients(tdb: TenantDb, target?: RecipeTarget)
+     .orderBy(asc(recipeLines.sortOrder), asc(recipeLines.id))
+     .all();
+ }
+- 
++
+ /** The active price option of an active dish, with names for the audit log. */
+ export function findMenuVariant(tdb: TenantDb, id: string) {
+   return tdb.db
+@@ -432,7 +432,7 @@ export function findMenuVariant(tdb: TenantDb, id: string) {
+     )
+     .get();
+ }
+- 
++
+ /** The active option of an active add-on group. */
+ export function findMenuAddonOption(tdb: TenantDb, id: string) {
+   return tdb.db
+@@ -461,7 +461,7 @@ export function findMenuAddonOption(tdb: TenantDb, id: string) {
+     )
+     .get();
+ }
+- 
++
+ export function findIngredientsByIds(tdb: TenantDb, ids: readonly string[]) {
+   if (ids.length === 0) return Promise.resolve([]);
+   return tdb.db
+@@ -470,13 +470,13 @@ export function findIngredientsByIds(tdb: TenantDb, ids: readonly string[]) {
+     .where(tdb.scope(ingredients.tenantId, inArray(ingredients.id, [...ids])))
+     .all();
+ }
+- 
++
+ export function deleteRecipe(tdb: TenantDb, target: RecipeTarget) {
+   return tdb.db
+     .delete(recipeLines)
+     .where(tdb.scope(recipeLines.tenantId, eq(targetColumn(target), target.id)));
+ }
+- 
++
+ export function insertRecipeLines(
+   tdb: TenantDb,
+   target: RecipeTarget,
+@@ -497,7 +497,7 @@ export function insertRecipeLines(
+     ),
+   );
+ }
+- 
++
+ /** For a batch assertion: every one of these ingredients is still active. */
+ export function allIngredientsActive(tdb: TenantDb, ids: readonly string[]): SQL {
+   return sql`(SELECT count(*) FROM ${ingredients}
+@@ -505,7 +505,7 @@ export function allIngredientsActive(tdb: TenantDb, ids: readonly string[]): SQL
+       AND ${ingredients.status} = 'active'
+       AND ${inArray(ingredients.id, [...ids])}) = ${ids.length}`;
+ }
+- 
++
+ export async function usedInRecipes(tdb: TenantDb, ingredientId: string): Promise<boolean> {
+   const row = await tdb.db
+     .select({ id: recipeLines.id })
+@@ -515,10 +515,10 @@ export async function usedInRecipes(tdb: TenantDb, ingredientId: string): Promis
+     .get();
+   return row !== undefined;
+ }
+- 
++
+ /** For a batch assertion: no recipe uses the ingredient (its unit may change). */
+ export function notInRecipes(tdb: TenantDb, ingredientId: string): SQL {
+   return sql`NOT EXISTS (SELECT 1 FROM ${recipeLines}
+     WHERE ${recipeLines.tenantId} = ${tdb.tenantId}
+       AND ${recipeLines.ingredientId} = ${ingredientId})`;
+-}
+\ No newline at end of file
++}
+diff --git a/apps/api/src/modules/inventory/routes.ts b/apps/api/src/modules/inventory/routes.ts
+index 7024e7e..e7abee5 100644
+--- a/apps/api/src/modules/inventory/routes.ts
++++ b/apps/api/src/modules/inventory/routes.ts
+@@ -27,13 +27,13 @@ export const inventoryRoutes = new Hono<AppEnv>()
+   .use('/branches/:branchId/stock/*', tenantContext())
+   .use('/recipes', tenantContext())
+   .use('/recipes/*', tenantContext())
+- 
++
+   .get('/recipes', async (c) => {
+     const result = await service.listRecipes(tenantDb(c), requireTenant(c), c.var.clock.now());
+     c.header('Cache-Control', 'no-store');
+     return ok(c, result);
+   })
+- 
++
+   .put('/recipes/variants/:id', async (c) => {
+     const input = await readJson(c, recipeSchema);
+     const target = await service.setRecipe(
+@@ -46,7 +46,7 @@ export const inventoryRoutes = new Hono<AppEnv>()
+     );
+     return ok(c, { target });
+   })
+- 
++
+   .put('/recipes/addon-options/:id', async (c) => {
+     const input = await readJson(c, recipeSchema);
+     const target = await service.setRecipe(
+diff --git a/apps/api/src/modules/inventory/service.ts b/apps/api/src/modules/inventory/service.ts
+index 0e5d474..2d6994d 100644
+--- a/apps/api/src/modules/inventory/service.ts
++++ b/apps/api/src/modules/inventory/service.ts
+@@ -466,9 +466,9 @@ export async function stockMovements(
+ }
+ 
+ // ---------------------------------------------------------------- recipes (Task 5.2)
+- 
++
+ type LineRow = Awaited<ReturnType<typeof repo.recipeLinesWithIngredients>>[number];
+- 
++
+ function toRecipe(rows: readonly LineRow[]): RecipeDto {
+   return {
+     lines: rows.map(({ line, ingredient }) => ({
+@@ -491,7 +491,7 @@ function toRecipe(rows: readonly LineRow[]): RecipeDto {
+     updatedAt: rows.reduce<number | null>((t, r) => Math.max(t ?? 0, r.line.createdAt), null),
+   };
+ }
+- 
++
+ function toTarget(
+   target: { id: string; name: string; priceMinor: number },
+   rows: readonly LineRow[],
+@@ -505,7 +505,7 @@ function toTarget(
+     foodCostBps: rows.length === 0 ? null : foodCostBps(recipe.costMinor, target.priceMinor),
+   };
+ }
+- 
++
+ /**
+  * Every price option and add-on option on the menu with its recipe and the cost of one
+  * portion at today's ingredient costs (Task 5.2, D-223). Recipes are restaurant-wide.
+@@ -531,7 +531,7 @@ export async function listRecipes(
+         : [byOption, row.line.addonOptionId ?? ''];
+     map.set(key, [...(map.get(key) ?? []), row]);
+   }
+- 
++
+   const items: RecipesDto['items'] = [];
+   let withoutRecipe = 0;
+   for (const v of variants) {
+@@ -552,7 +552,7 @@ export async function listRecipes(
+       toTarget({ id: v.variantId, name: v.variantName, priceMinor: v.priceMinor }, rows),
+     );
+   }
+- 
++
+   const addonGroups: RecipesDto['addonGroups'] = [];
+   for (const o of options) {
+     let group = addonGroups.at(-1);
+@@ -569,7 +569,7 @@ export async function listRecipes(
+   }
+   return { items, addonGroups, withoutRecipe };
+ }
+- 
++
+ /**
+  * Replaces the recipe of one price option or add-on option. Every ingredient must be in use
+  * (checked again inside the batch); an empty list removes the recipe. Audited with the
+@@ -591,7 +591,7 @@ export async function setRecipe(
+       : await repo.findMenuAddonOption(tdb, target.id)
+     : undefined;
+   if (!owner) throw errors.notFound(target.kind === 'variant' ? 'Price option' : 'Add-on option');
+- 
++
+   const ids = input.lines.map((l) => l.ingredientId);
+   const found = new Map((await repo.findIngredientsByIds(tdb, ids)).map((i) => [i.id, i]));
+   const problems = input.lines.flatMap((l, index) =>
+@@ -600,7 +600,7 @@ export async function setRecipe(
+       : [{ path: `lines.${index}.ingredientId`, message: 'Choose an ingredient that is in use' }],
+   );
+   if (problems.length > 0) throw errors.validation(problems);
+- 
++
+   const before = await repo.recipeLinesWithIngredients(tdb, target);
+   const lines = input.lines.map((l) => ({ ...l, id: newId() }));
+   const describe = (rows: readonly { ingredientId: string; quantity: number }[]) =>
+@@ -644,4 +644,4 @@ export async function setRecipe(
+     throw error;
+   }
+   return toTarget(owner, await repo.recipeLinesWithIngredients(tdb, target));
+-}
+\ No newline at end of file
++}
+diff --git a/apps/console/src/components/home/Scenes.tsx b/apps/console/src/components/home/Scenes.tsx
+index 7e9c2ba..9d60556 100644
+--- a/apps/console/src/components/home/Scenes.tsx
++++ b/apps/console/src/components/home/Scenes.tsx
+@@ -93,7 +93,7 @@ function TableBody({ shape }: { shape: SceneTable['shape'] }) {
+     </>
+   );
+ }
+- 
++
+ /** A chair at each place: a seat on four short legs with a backrest, facing the table. */
+ function Chairs({ table }: { table: SceneTable }) {
+   return (
+@@ -407,4 +407,4 @@ export function Receipt() {
+       <p className="mk-receipt__foot">Thank you · Visit again</p>
+     </div>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/apps/console/src/home.css b/apps/console/src/home.css
+index 00a6579..306cb18 100644
+--- a/apps/console/src/home.css
++++ b/apps/console/src/home.css
+@@ -470,7 +470,7 @@ html:has(.mk) {
+     rgba(205, 170, 125, 0.16);
+   box-shadow: 0 0 0 1px rgba(160, 120, 80, 0.18) inset;
+ }
+- 
++
+ /*
+  * A table: a thin top raised on legs (square) or a pedestal (round), with chairs around it.
+  * The top carries the status colour; the floor under it glows faintly in the same colour.
+@@ -675,7 +675,7 @@ html:has(.mk) {
+     radial-gradient(circle at 60% 58%, #8cae5a 0 14%, transparent 16%),
+     radial-gradient(circle, #fff 42%, #f1ece4 44%, #fff 62%);
+ }
+- 
++
+ /*
+  * A chair, turned to face its table (--turn). Drawn around its centre: a cushioned seat at
+  * --seat, a front face, and a backrest standing on the side away from the table.
+@@ -2113,7 +2113,7 @@ html:has(.mk) {
+ }
+ 
+ /* ───────────── Hero assurances ───────────── */
+- 
++
+ .mk-assure {
+   display: flex;
+   flex-wrap: wrap;
+@@ -2140,9 +2140,9 @@ html:has(.mk) {
+     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+     center / 14px no-repeat;
+ }
+- 
++
+ /* ───────────── Before and after ───────────── */
+- 
++
+ .mk-shift__table {
+   border-radius: 28px;
+   background: #fff;
+@@ -2219,9 +2219,9 @@ html:has(.mk) {
+   border-right: 2px solid var(--mk-fire-2);
+   transform: rotate(45deg);
+ }
+- 
++
+ /* ───────────── Billing ───────────── */
+- 
++
+ .mk-bill__grid {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+@@ -2410,9 +2410,9 @@ html:has(.mk) {
+   background: #1f9254;
+   box-shadow: 0 0 0 4px rgba(31, 146, 84, 0.18);
+ }
+- 
++
+ /* ───────────── Questions ───────────── */
+- 
++
+ .mk-faq__grid {
+   display: grid;
+   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+diff --git a/apps/console/src/lib/home.test.ts b/apps/console/src/lib/home.test.ts
+index 4400725..f254f84 100644
+--- a/apps/console/src/lib/home.test.ts
++++ b/apps/console/src/lib/home.test.ts
+@@ -59,7 +59,7 @@ describe('chairPlaces', () => {
+       }
+     }
+   });
+- 
++
+   it('puts one chair on each side of a square four-top and spreads a long table', () => {
+     expect(chairPlaces({ w: 80, d: 80, seats: 4, shape: 'square' })).toEqual([
+       { x: 40, y: -CHAIR_GAP, turn: 0 },
+@@ -78,7 +78,7 @@ describe('chairPlaces', () => {
+     expect(chairPlaces({ w: 80, d: 80, seats: 0, shape: 'square' })).toEqual([]);
+   });
+ });
+- 
++
+ describe('the example bill', () => {
+   it('is worked out by the bill engine and its two payments cover it exactly', () => {
+     const { totals, payments } = receiptBill();
+@@ -91,4 +91,4 @@ describe('the example bill', () => {
+     expect(payments.upiMinor % 100).toBe(0);
+     expect(payments.cashMinor).toBeGreaterThan(0);
+   });
+-});
+\ No newline at end of file
++});
+diff --git a/apps/console/src/lib/home.ts b/apps/console/src/lib/home.ts
+index c54153b..77d150e 100644
+--- a/apps/console/src/lib/home.ts
++++ b/apps/console/src/lib/home.ts
+@@ -35,10 +35,10 @@ export type ScenePlace = {
+   /** Degrees the chair is turned; 0 faces south (its back to the north). */
+   turn: number;
+ };
+- 
++
+ /** How far a chair's centre sits outside the table's edge, in plate pixels. */
+ export const CHAIR_GAP = 16;
+- 
++
+ /**
+  * Chairs around a table, spread evenly: round tables on a circle; rectangular ones along
+  * the long sides first, with one at each end when the table is long and seats six or more.
+@@ -117,17 +117,17 @@ export function scrollProgress(top: number, height: number, viewport: number): n
+ }
+ 
+ // ---------------------------------------------------------------- the billing illustration
+- 
++
+ /** The lines on the homepage's example bill (the same dishes and prices as its phone menu). */
+ export const RECEIPT_LINES = [
+   { qty: 2, name: 'Paneer Tikka (Half)', unitMinor: 18_000 },
+   { qty: 1, name: 'Chicken Wings', unitMinor: 24_000 },
+   { qty: 3, name: 'Mango Lassi', unitMinor: 9_900 },
+ ] as const;
+- 
++
+ /** GST on the example bill: 5 %, the usual rate for restaurant service. */
+ export const RECEIPT_GST_BPS = 500;
+- 
++
+ /**
+  * The example bill worked out by DineGrid's own bill engine, so the illustration shows what a
+  * real bill would print, and its split in two payments (UPI first, the rest in cash).
+@@ -143,4 +143,4 @@ export function receiptBill() {
+   });
+   const upiMinor = Math.ceil(totals.totalMinor / 200) * 100;
+   return { totals, payments: { upiMinor, cashMinor: totals.totalMinor - upiMinor } };
+-}
+\ No newline at end of file
++}
+diff --git a/apps/console/src/pages/Home.tsx b/apps/console/src/pages/Home.tsx
+index affdb0c..71a1c2a 100644
+--- a/apps/console/src/pages/Home.tsx
++++ b/apps/console/src/pages/Home.tsx
+@@ -721,7 +721,7 @@ const SHIFT: readonly (readonly [string, string])[] = [
+     'GST bills that add up, with invoice numbers that never skip',
+   ],
+ ];
+- 
++
+ /** Questions owners ask, answered only with what DineGrid does today. */
+ const FAQ: readonly (readonly [string, string])[] = [
+   [
+diff --git a/apps/console/src/pages/Inventory.tsx b/apps/console/src/pages/Inventory.tsx
+index 39cb6cf..783df0f 100644
+--- a/apps/console/src/pages/Inventory.tsx
++++ b/apps/console/src/pages/Inventory.tsx
+@@ -710,11 +710,11 @@ function IngredientForm({
+ }
+ 
+ // ---------------------------------------------------------------- recipes (Task 5.2)
+- 
++
+ type Kind = 'variant' | 'addon_option';
+ type DraftLine = { key: number; ingredientId: string; quantity: string };
+ let draftKey = 0;
+- 
++
+ /** Food cost of a portion, flagged at or above FOOD_COST_HIGH_BPS of the price. */
+ function FoodCost({ bps }: { bps: number | null }) {
+   if (bps === null) return <span className="muted">—</span>;
+@@ -726,7 +726,7 @@ function FoodCost({ bps }: { bps: number | null }) {
+     </span>
+   );
+ }
+- 
++
+ function Recipes({ editable }: { editable: boolean }) {
+   const data = useLoad((signal) => gated(api.get<RecipesDto>('/tenant/recipes', signal)), []);
+   const ingredients = useLoad(
+@@ -738,7 +738,7 @@ function Recipes({ editable }: { editable: boolean }) {
+   );
+   const [message, setMessage] = useState<Message>(null);
+   const [editing, setEditing] = useState<string | null>(null);
+- 
++
+   if ((data.loading && data.data === undefined) || ingredients.data === undefined) {
+     return data.error || ingredients.error ? (
+       <Alert>{data.error ?? ingredients.error}</Alert>
+@@ -749,13 +749,13 @@ function Recipes({ editable }: { editable: boolean }) {
+   if (data.error) return <Alert>{data.error}</Alert>;
+   if (!data.data) return <PlanGate />;
+   const { items, addonGroups, withoutRecipe } = data.data;
+- 
++
+   function saved(text: string) {
+     setEditing(null);
+     setMessage({ kind: 'success', text });
+     data.refresh();
+   }
+- 
++
+   const rows = (kind: Kind, owner: string, targets: RecipeTargetDto[]) =>
+     targets.map((t) => (
+       <RecipeRow
+@@ -773,7 +773,7 @@ function Recipes({ editable }: { editable: boolean }) {
+         onSaved={saved}
+       />
+     ));
+- 
++
+   return (
+     <>
+       {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+@@ -838,7 +838,7 @@ function Recipes({ editable }: { editable: boolean }) {
+     </>
+   );
+ }
+- 
++
+ function RecipeRow({
+   kind,
+   owner,
+@@ -911,7 +911,7 @@ function RecipeRow({
+     </>
+   );
+ }
+- 
++
+ function RecipeForm({
+   kind,
+   label,
+@@ -937,7 +937,7 @@ function RecipeForm({
+   const [errors, setErrors] = useState<Record<string, string>>({});
+   const [error, setError] = useState<string | null>(null);
+   const [busy, setBusy] = useState(false);
+- 
++
+   // Ingredients to choose from: those in use, plus any archived one already in the recipe.
+   const known = new Map<
+     string,
+@@ -951,7 +951,7 @@ function RecipeForm({
+       (i) => [i.id, i.status === 'archived' ? `${i.name} (archived)` : i.name] as const,
+     ),
+   ];
+- 
++
+   const parsed = lines.map((l) => {
+     const q = /^\d+$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : null;
+     return { ...l, q, ingredient: known.get(l.ingredientId) };
+@@ -964,11 +964,11 @@ function RecipeForm({
+     ),
+   );
+   const previewBps = foodCostBps(preview, target.priceMinor);
+- 
++
+   function update(key: number, change: Partial<DraftLine>) {
+     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...change } : l)));
+   }
+- 
++
+   async function save() {
+     setErrors({});
+     setError(null);
+@@ -1003,7 +1003,7 @@ function RecipeForm({
+       setBusy(false);
+     }
+   }
+- 
++
+   return (
+     <form
+       className="recipe-form"
+@@ -1086,4 +1086,4 @@ function RecipeForm({
+       {error ? <Alert>{error}</Alert> : null}
+     </form>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/apps/console/src/styles.css b/apps/console/src/styles.css
+index 7ca03c2..d7f0b45 100644
+--- a/apps/console/src/styles.css
++++ b/apps/console/src/styles.css
+@@ -5761,4 +5761,4 @@ button.primary:disabled {
+   .recipe-form__cost {
+     flex-basis: 100%;
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/docs/setup-and-deployment.md b/docs/setup-and-deployment.md
+index a1053dc..8e1ba65 100644
+--- a/docs/setup-and-deployment.md
++++ b/docs/setup-and-deployment.md
+@@ -68,6 +68,8 @@ pnpm --filter @dinegrid/api db:migrations:local
+ 
+ ### B.3 Create your Super Admin (local)
+ 
++Run B.2 first: on a database without tables the command stops with “this database has no tables yet” and the migrate command to run.
++
+ ```bash
+ SUPER_ADMIN_PASSWORD='choose-a-long-password' pnpm --filter @dinegrid/api create-super-admin --email you@example.com --name "Your Name"
+ ```
+diff --git a/packages/shared/src/inventory.test.ts b/packages/shared/src/inventory.test.ts
+index ab43f23..b128e7b 100644
+--- a/packages/shared/src/inventory.test.ts
++++ b/packages/shared/src/inventory.test.ts
+@@ -110,7 +110,7 @@ describe('recipes', () => {
+     expect(() => recipeCostMinor([{ quantity: -1, costPer1000Minor: 1 }])).toThrow(RangeError);
+     expect(() => recipeCostMinor([{ quantity: 1, costPer1000Minor: 0.5 }])).toThrow(RangeError);
+   });
+- 
++
+   it('give food cost as a share of the price', () => {
+     expect(foodCostBps(6_225, 18_000)).toBe(3_458);
+     expect(foodCostBps(1, 3)).toBe(3_333);
+@@ -121,7 +121,7 @@ describe('recipes', () => {
+     expect(formatFoodCost(3_458)).toBe('34.6%');
+     expect(formatFoodCost(3_000)).toBe('30%');
+   });
+- 
++
+   it('check recipe input', () => {
+     const id = '0190a5b2-7c3d-7e4f-8a9b-0c1d2e3f4a5b';
+     expect(recipeSchema.safeParse({ lines: [] }).success).toBe(true);
+@@ -140,4 +140,4 @@ describe('recipes', () => {
+       expect(recipeSchema.safeParse({ lines }).success).toBe(false);
+     }
+   });
+-});
+\ No newline at end of file
++});
+diff --git a/packages/shared/src/inventory.ts b/packages/shared/src/inventory.ts
+index 63961bb..7e288b3 100644
+--- a/packages/shared/src/inventory.ts
++++ b/packages/shared/src/inventory.ts
+@@ -244,7 +244,7 @@ export type StockMovementsDto = {
+ };
+ 
+ // ---------------------------------------------------------------- recipes (Task 5.2)
+- 
++
+ /**
+  * What one portion uses: a recipe belongs to one price option of a dish ("Half", "Full")
+  * or to one add-on option ("Extra cheese"). Quantities are whole small units, like stock.
+@@ -252,7 +252,7 @@ export type StockMovementsDto = {
+ export const RECIPE_LINES_MAX = 30;
+ /** At most 100 kg, 100 L or 100,000 pieces of one ingredient in one portion. */
+ export const RECIPE_QUANTITY_MAX = 100_000;
+- 
++
+ export const recipeSchema = z.strictObject({
+   lines: z
+     .array(
+@@ -271,7 +271,7 @@ export const recipeSchema = z.strictObject({
+     }),
+ });
+ export type RecipeInput = z.infer<typeof recipeSchema>;
+- 
++
+ /**
+  * The cost of one portion in paise: every line's quantity × cost per 1,000 units, added up
+  * exactly and rounded once (half up), so the total does not drift with the number of lines.
+@@ -292,7 +292,7 @@ export function recipeCostMinor(
+   if (!Number.isSafeInteger(total)) throw new RangeError('recipe cost out of range');
+   return Math.floor((total + 500) / 1000);
+ }
+- 
++
+ /**
+  * Food cost as a share of the price, in basis points (3250 = 32.5%), rounded half up.
+  * `null` when the price is zero (a free add-on has no food cost percentage).
+@@ -301,29 +301,29 @@ export function foodCostBps(costMinor: number, priceMinor: number): number | nul
+   if (priceMinor <= 0) return null;
+   return Math.floor((costMinor * 10_000 * 2 + priceMinor) / (priceMinor * 2));
+ }
+- 
++
+ /** 3250 → "32.5%", 3000 → "30%". */
+ export function formatFoodCost(bps: number): string {
+   return `${(bps / 100).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
+ }
+- 
++
+ /** Food cost at or above this share of the price is flagged (a common kitchen rule of thumb). */
+ export const FOOD_COST_HIGH_BPS = 4_000;
+- 
++
+ export type RecipeLineDto = {
+   ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit' | 'costPer1000Minor' | 'status'>;
+   quantity: number;
+   /** This line's cost, rounded on its own (the recipe total is rounded once). */
+   costMinor: number;
+ };
+- 
++
+ export type RecipeDto = {
+   lines: RecipeLineDto[];
+   costMinor: number;
+   /** Null when no recipe has been set. */
+   updatedAt: number | null;
+ };
+- 
++
+ export type RecipeTargetDto = {
+   id: string;
+   name: string;
+@@ -331,7 +331,7 @@ export type RecipeTargetDto = {
+   recipe: RecipeDto;
+   foodCostBps: number | null;
+ };
+- 
++
+ export type RecipeItemDto = {
+   id: string;
+   name: string;
+@@ -339,12 +339,12 @@ export type RecipeItemDto = {
+   foodType: string;
+   variants: RecipeTargetDto[];
+ };
+- 
++
+ export type RecipeAddonGroupDto = { id: string; name: string; options: RecipeTargetDto[] };
+- 
++
+ export type RecipesDto = {
+   items: RecipeItemDto[];
+   addonGroups: RecipeAddonGroupDto[];
+   /** Price options of dishes on the menu with no recipe yet. */
+   withoutRecipe: number;
+-};
+\ No newline at end of file
++};

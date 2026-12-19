@@ -305,13 +305,13 @@ export function noMovementsAnywhere(tdb: TenantDb, ingredientId: string): SQL {
 }
 
 // ---------------------------------------------------------------- recipes (Task 5.2)
- 
+
 export type RecipeTarget = { kind: 'variant' | 'addon_option'; id: string };
- 
+
 function targetColumn(target: RecipeTarget) {
   return target.kind === 'variant' ? recipeLines.variantId : recipeLines.addonOptionId;
 }
- 
+
 /** Price options on the menu now: active variants of active dishes in active categories. */
 export function menuVariants(tdb: TenantDb) {
   return tdb.db
@@ -355,7 +355,7 @@ export function menuVariants(tdb: TenantDb) {
     )
     .all();
 }
- 
+
 /** Active options of active add-on groups. */
 export function menuAddonOptions(tdb: TenantDb) {
   return tdb.db
@@ -384,7 +384,7 @@ export function menuAddonOptions(tdb: TenantDb) {
     .orderBy(sql`lower(${addonGroups.name})`, asc(addonOptions.sortOrder), asc(addonOptions.id))
     .all();
 }
- 
+
 /** Every recipe line of the restaurant (or of one target) with its ingredient, in order. */
 export function recipeLinesWithIngredients(tdb: TenantDb, target?: RecipeTarget) {
   return tdb.db
@@ -403,7 +403,7 @@ export function recipeLinesWithIngredients(tdb: TenantDb, target?: RecipeTarget)
     .orderBy(asc(recipeLines.sortOrder), asc(recipeLines.id))
     .all();
 }
- 
+
 /** The active price option of an active dish, with names for the audit log. */
 export function findMenuVariant(tdb: TenantDb, id: string) {
   return tdb.db
@@ -432,7 +432,7 @@ export function findMenuVariant(tdb: TenantDb, id: string) {
     )
     .get();
 }
- 
+
 /** The active option of an active add-on group. */
 export function findMenuAddonOption(tdb: TenantDb, id: string) {
   return tdb.db
@@ -461,7 +461,7 @@ export function findMenuAddonOption(tdb: TenantDb, id: string) {
     )
     .get();
 }
- 
+
 export function findIngredientsByIds(tdb: TenantDb, ids: readonly string[]) {
   if (ids.length === 0) return Promise.resolve([]);
   return tdb.db
@@ -470,13 +470,13 @@ export function findIngredientsByIds(tdb: TenantDb, ids: readonly string[]) {
     .where(tdb.scope(ingredients.tenantId, inArray(ingredients.id, [...ids])))
     .all();
 }
- 
+
 export function deleteRecipe(tdb: TenantDb, target: RecipeTarget) {
   return tdb.db
     .delete(recipeLines)
     .where(tdb.scope(recipeLines.tenantId, eq(targetColumn(target), target.id)));
 }
- 
+
 export function insertRecipeLines(
   tdb: TenantDb,
   target: RecipeTarget,
@@ -497,7 +497,7 @@ export function insertRecipeLines(
     ),
   );
 }
- 
+
 /** For a batch assertion: every one of these ingredients is still active. */
 export function allIngredientsActive(tdb: TenantDb, ids: readonly string[]): SQL {
   return sql`(SELECT count(*) FROM ${ingredients}
@@ -505,7 +505,7 @@ export function allIngredientsActive(tdb: TenantDb, ids: readonly string[]): SQL
       AND ${ingredients.status} = 'active'
       AND ${inArray(ingredients.id, [...ids])}) = ${ids.length}`;
 }
- 
+
 export async function usedInRecipes(tdb: TenantDb, ingredientId: string): Promise<boolean> {
   const row = await tdb.db
     .select({ id: recipeLines.id })
@@ -515,7 +515,7 @@ export async function usedInRecipes(tdb: TenantDb, ingredientId: string): Promis
     .get();
   return row !== undefined;
 }
- 
+
 /** For a batch assertion: no recipe uses the ingredient (its unit may change). */
 export function notInRecipes(tdb: TenantDb, ingredientId: string): SQL {
   return sql`NOT EXISTS (SELECT 1 FROM ${recipeLines}
