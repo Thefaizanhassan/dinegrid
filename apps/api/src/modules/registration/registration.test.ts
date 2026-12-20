@@ -22,6 +22,7 @@ function signup(overrides: Record<string, unknown> = {}) {
     ownerName: 'Asha Rao',
     email: `owner${seq}@spicegarden.in`,
     password: 'a long enough password',
+    phone: '+919876543210',
     ...overrides,
   };
 }
@@ -169,6 +170,23 @@ describe('POST /api/v1/registration', () => {
       'password',
       'slug',
     ]);
+  });
+
+  it("requires the owner's mobile number and stores it as E.164", async () => {
+    for (const phone of [undefined, '', '12345']) {
+      const res = await testClient().post('/api/v1/registration', signup({ phone }));
+      expect(res.status).toBe(422);
+      expect(res.body?.error.details.fields.map((f: { path: string }) => f.path)).toEqual([
+        'phone',
+      ]);
+    }
+    const body = signup({ phone: '98765 43210' });
+    const client = testClient();
+    const res = await client.post('/api/v1/registration', body);
+    expect(res.status).toBe(201);
+    expect(res.body?.data.user.phoneE164).toBe('+919876543210');
+    const me = await client.get('/api/v1/auth/me');
+    expect(me.body?.data.user.phoneE164).toBe('+919876543210');
   });
 
   it('refuses reserved slugs and unknown fields', async () => {

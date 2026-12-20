@@ -75,3 +75,10 @@ export function formatSince(ms: number, now: number): string {
   const days = Math.floor(hours / 24);
   return days === 1 ? '1 day' : `${days} days`;
 }
+
+/** An E.164 number for reading: Indian mobiles as "+91 98765 43210", others unchanged. */
+export function formatPhone(e164: string | null | undefined): string {
+  if (!e164) return 'Not given';
+  const india = /^\+91(\d{5})(\d{5})$/.exec(e164);
+  return india ? `+91 ${india[1]} ${india[2]}` : e164;
+}

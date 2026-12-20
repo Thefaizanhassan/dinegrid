@@ -47,17 +47,24 @@ export function findTenant(db: Database, id: string) {
   return db.select().from(tenants).where(eq(tenants.id, id)).get();
 }
 
-/** The first owner of each tenant: tenantId → { name, email }. */
+/** The first owner of each tenant: tenantId → { name, email, phone }. */
+type Owner = { name: string; email: string; phone: string | null };
+
 export async function ownersOf(db: Database, tenantIds: string[]) {
-  if (tenantIds.length === 0) return new Map<string, { name: string; email: string }>();
+  if (tenantIds.length === 0) return new Map<string, Owner>();
   const rows = await db
-    .select({ tenantId: memberships.tenantId, name: users.displayName, email: users.email })
+    .select({
+      tenantId: memberships.tenantId,
+      name: users.displayName,
+      email: users.email,
+      phone: users.phoneE164,
+    })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(inArray(memberships.tenantId, tenantIds), eq(memberships.role, 'owner')))
     .orderBy(asc(memberships.createdAt), asc(memberships.id))
     .all();
-  const owners = new Map<string, { name: string; email: string }>();
+  const owners = new Map<string, Owner>();
   for (const r of rows) if (!owners.has(r.tenantId)) owners.set(r.tenantId, r);
   return owners;
 }

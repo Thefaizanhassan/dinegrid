@@ -26,6 +26,7 @@ import { api, errorMessage } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { CopyButton } from '../components/CopyButton';
 
 type Filter = 'active' | 'archived' | 'all';
 type Message = { kind: 'error' | 'success'; text: string } | null;
@@ -571,16 +572,6 @@ function QrPreview({
   floor: string | undefined;
   printHref: string;
 }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
   return (
     <div className="qr-preview" id={id}>
       <QrCode value={url} label={`QR code for table ${tableCode}`} size={112} />
@@ -596,9 +587,7 @@ function QrPreview({
         </p>
         <div className="qr-preview__actions">
           <QrDownloadButton info={{ url, tableCode }} className="button small" />
-          <button type="button" className="small" onClick={() => void copy()}>
-            {copied ? 'Copied' : 'Copy link'}
-          </button>
+          <CopyButton text={url} className="small" />
           <Link className="button small" to={printHref}>
             Print this code
           </Link>

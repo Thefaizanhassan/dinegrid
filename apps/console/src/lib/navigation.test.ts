@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import type { SessionUser } from '@dinegrid/shared';
 import { homeFor, safeNext } from './navigation';
 import type { Me } from './session';
 
-const user = { id: 'u', email: 'a@b.co', displayName: 'A', platformRole: null };
+const user = {
+  id: 'u',
+  email: 'a@b.co',
+  displayName: 'A',
+  phoneE164: null,
+  platformRole: null,
+} satisfies SessionUser;
 const membership = {
   membershipId: 'm',
   tenantId: 't',

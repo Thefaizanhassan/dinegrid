@@ -13,6 +13,7 @@ import type { AppEnv } from '../../env';
 import { created, ok } from '../../lib/response';
 import { parseWith, readJson } from '../../lib/validation';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
+import * as assignmentsRepo from '../assignments/repo';
 import { auditActor } from '../audit/service';
 import { sessionMeta } from '../auth/routes';
 import { readGuestCookie } from '../dining/cookie';
@@ -68,9 +69,18 @@ export const orderRoutes = new Hono<AppEnv>()
       c.var.clock.now(),
       auditActor(c),
     );
+    // D-225: the waiter the table has now (given automatically if it had none).
+    const waiter = order.table
+      ? await assignmentsRepo.activeWaiterOfTable(tenantDb(c), order.table.id)
+      : undefined;
     c.header('Cache-Control', 'no-store');
     if (replayed) c.header('Idempotent-Replayed', 'true');
-    return created(c, { order });
+    return created(c, {
+      order,
+      waiter: waiter
+        ? { membershipId: waiter.a.waiterMembershipId, displayName: waiter.waiterName }
+        : null,
+    });
   })
 
   .get('/branches/:branchId/orders', async (c) => {

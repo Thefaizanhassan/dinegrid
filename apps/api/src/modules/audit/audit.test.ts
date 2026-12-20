@@ -39,6 +39,7 @@ describe('audit entries for existing flows', () => {
       ownerName: 'Asha',
       email,
       password: PASSWORD,
+      phone: '+919876543210',
     });
     expect(res.status).toBe(201);
     const tenantId = res.body?.data.tenant.id as string;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dateInputToEndOfDayIst,
+  formatPhone,
   formatSince,
   inputToMinor,
   minorToInput,
@@ -58,5 +59,13 @@ describe('formatSince', () => {
     expect(formatSince(ago(60 * 72), now)).toBe('3 days');
     // A clock slightly behind the server never shows a negative time.
     expect(formatSince(now + 5_000, now)).toBe('just now');
+  });
+});
+
+describe('formatPhone', () => {
+  it('spaces Indian mobile numbers and leaves others as stored', () => {
+    expect(formatPhone('+919876543210')).toBe('+91 98765 43210');
+    expect(formatPhone('+447911123456')).toBe('+447911123456');
+    expect(formatPhone(null)).toBe('Not given');
   });
 });

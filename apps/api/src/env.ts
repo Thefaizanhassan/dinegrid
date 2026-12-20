@@ -9,6 +9,7 @@ export type AuthContext = {
     id: string;
     email: string;
     displayName: string;
+    phoneE164: string | null;
     platformRole: 'super_admin' | null;
   };
   session: {

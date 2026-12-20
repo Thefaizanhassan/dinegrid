@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { displayNameSchema, emailSchema, newPasswordSchema, phoneE164Schema } from './auth';
+import { displayNameSchema, emailSchema, mobileNumberSchema, newPasswordSchema } from './auth';
 import { PLAN_CODES } from './subscriptions';
 import { isReservedSlug, isValidSlug, SLUG_MAX_LENGTH, SLUG_MIN_LENGTH } from './platform';
 
@@ -31,7 +31,8 @@ export const registerRestaurantSchema = z.strictObject({
   ownerName: displayNameSchema,
   email: emailSchema,
   password: newPasswordSchema,
-  phone: phoneE164Schema.optional(),
+  /** The owner's mobile number (required since 2026-12). */
+  phone: mobileNumberSchema,
   /** The plan to trial; defaults to DEFAULT_SIGNUP_PLAN. Must be a public plan. */
   planCode: z.enum(PLAN_CODES).optional(),
   /** Required when the server has Turnstile configured (it always is outside local dev). */

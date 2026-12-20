@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
 import { auditLogs, kitchenItems, orders, outboxEvents } from '../../db/schema';
 import type { TestClient } from '../../../test/helpers/http';
+import { signIn } from '../../../test/helpers/tenants';
+import { createUser } from '../../../test/helpers/users';
 import {
   G,
   guest,
@@ -184,5 +186,84 @@ describe('staff take an order at a table', () => {
     expect((await owner.post(`${T}/tables/${t2}/archive`)).status).toBe(200);
     const res = await take(owner, t2, sampleOrder(menu));
     expect(res.status).toBe(409);
+  });
+});
+
+describe('a waiter for orders staff take (D-225)', () => {
+  const settingsPath = (branchId: string) => `${T}/branches/${branchId}/settings`;
+  const dutyPath = (branchId: string) => `${T}/branches/${branchId}/duty`;
+
+  it('assigns a waiter even when the outlet does not assign automatically and nobody is on duty', async () => {
+    const { tenant, branchId, owner, menu } = await setup();
+    const { t1 } = await tablesOf(owner, branchId);
+    expect((await owner.put(settingsPath(branchId), { autoAssignWaiters: false })).status).toBe(
+      200,
+    );
+    const waiter = await staff(tenant.id, 'waiter');
+    const counter = await staff(tenant.id, 'counter');
+
+    const res = await take(counter.client, t1, sampleOrder(menu));
+    expect(res.status).toBe(201);
+    // Nobody is on duty: the outlet's waiter is chosen before the owner.
+    expect(res.body?.data.waiter).toEqual({
+      membershipId: waiter.membershipId,
+      displayName: expect.any(String),
+    });
+    const floor = await owner.get(`${T}/branches/${branchId}/floor`);
+    const tile = (
+      floor.body?.data.floor.floors as {
+        tables: { table: { id: string }; waiter: { membershipId: string } | null }[];
+      }[]
+    )
+      .flatMap((f) => f.tables)
+      .find((t) => t.table.id === t1);
+    expect(tile?.waiter?.membershipId).toBe(waiter.membershipId);
+  });
+
+  it('prefers an on-duty waiter and keeps a waiter someone chose by hand', async () => {
+    const { tenant, branchId, owner, menu } = await setup();
+    const { t1, t2 } = await tablesOf(owner, branchId);
+    const offDuty = await staff(tenant.id, 'waiter');
+    const onDuty = await staff(tenant.id, 'waiter');
+    const counter = await staff(tenant.id, 'counter');
+    expect((await onDuty.client.put(dutyPath(branchId), { onDuty: true })).status).toBe(200);
+
+    const first = await take(counter.client, t1, sampleOrder(menu));
+    expect(first.body?.data.waiter?.membershipId).toBe(onDuty.membershipId);
+
+    expect(
+      (
+        await owner.put(`${T}/tables/${t2}/assignment`, {
+          waiterMembershipId: offDuty.membershipId,
+        })
+      ).status,
+    ).toBe(200);
+    const second = await take(counter.client, t2, sampleOrder(menu));
+    expect(second.body?.data.waiter?.membershipId).toBe(offDuty.membershipId);
+  });
+});
+
+describe('the Super Admin reads an order from the activity log', () => {
+  it('only as a Super Admin, and only within the restaurant named in the path', async () => {
+    const { tenant, branchId, owner, menu } = await setup();
+    const other = await setup();
+    const { t1 } = await tablesOf(owner, branchId);
+    const order = (await take(owner, t1, sampleOrder(menu))).body?.data.order;
+
+    const admin = await createUser({ platformRole: 'super_admin' });
+    const client = await signIn(admin.email, admin.password);
+    const read = await client.get(`/api/v1/platform/tenants/${tenant.id}/orders/${order.id}`);
+    expect(read.status).toBe(200);
+    expect(read.body?.data.order).toMatchObject({ id: order.id, number: order.number });
+    expect(read.body?.data.order.lines).toHaveLength(2);
+
+    // Another restaurant's id in the path does not reach this order.
+    expect(
+      (await client.get(`/api/v1/platform/tenants/${other.tenant.id}/orders/${order.id}`)).status,
+    ).toBe(404);
+    // Restaurant staff cannot use the platform route.
+    expect(
+      (await owner.get(`/api/v1/platform/tenants/${tenant.id}/orders/${order.id}`)).status,
+    ).toBe(403);
   });
 });

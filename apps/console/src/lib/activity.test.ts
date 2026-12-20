@@ -1,6 +1,6 @@
 import type { AuditLogDto } from '@dinegrid/shared';
 import { describe, expect, it } from 'vitest';
-import { dayLabel, describeActivity, fieldLabel } from './activity';
+import { dayLabel, describeActivity, fieldLabel, orderLineText, orderPathOf } from './activity';
 
 const ID = '0190d7a4-0000-7000-8000-000000000001';
 const WAITER = '0190d7a4-0000-7000-8000-000000000002';
@@ -155,5 +155,28 @@ describe('labels', () => {
     const now = Date.UTC(2026, 11, 15, 6, 0);
     expect(dayLabel(now - 3_600_000, now)).toBe('Today');
     expect(dayLabel(now - 86_400_000, now)).toBe('Yesterday');
+  });
+});
+
+describe('order details in the activity log', () => {
+  it('reads the order behind order entries only, through the right API', () => {
+    const taken = entry('order.taken', { tableCode: 'T1' }, 'order');
+    expect(orderPathOf(taken, false)).toBe(`/tenant/orders/${ID}`);
+    expect(orderPathOf(taken, true)).toBe(`/platform/tenants/t/orders/${ID}`);
+    expect(orderPathOf(entry('table.created', {}), false)).toBeNull();
+  });
+
+  it('writes each dish with its option, quantity and add-ons', () => {
+    expect(
+      orderLineText({
+        quantity: 2,
+        itemName: 'Paneer Tikka',
+        variantName: 'Half',
+        addons: [{ name: 'Extra cheese' }, { name: 'Mint dip' }],
+      }),
+    ).toBe('2 × Paneer Tikka (Half) + Extra cheese, Mint dip');
+    expect(
+      orderLineText({ quantity: 1, itemName: 'Lassi', variantName: 'Regular', addons: [] }),
+    ).toBe('1 × Lassi');
   });
 });

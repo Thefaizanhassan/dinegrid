@@ -18,6 +18,7 @@ import { formatDate } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { CopyButton } from '../components/CopyButton';
 
 type Data = { members: MemberDto[]; invitations: InvitationDto[]; branches: BranchDto[] };
 
@@ -96,9 +97,7 @@ export function StaffPage() {
               aria-label="Invitation link"
               onFocus={(e) => e.target.select()}
             />
-            <button type="button" onClick={() => navigator.clipboard?.writeText(acceptUrl)}>
-              Copy
-            </button>
+            <CopyButton text={acceptUrl} />
           </div>
         </div>
       ) : null}

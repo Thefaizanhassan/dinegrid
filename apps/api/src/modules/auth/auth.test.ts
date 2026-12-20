@@ -30,6 +30,7 @@ describe('POST /api/v1/auth/login', () => {
           id: user.id,
           email: 'login-ok@example.com',
           displayName: 'Asha Rao',
+          phoneE164: null,
           platformRole: null,
         },
       },

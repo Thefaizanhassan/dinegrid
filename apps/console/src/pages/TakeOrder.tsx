@@ -48,7 +48,7 @@ export function TakeOrderPage() {
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState<OrderDto | null>(null);
+  const [sent, setSent] = useState<{ order: OrderDto; waiter: string | null } | null>(null);
   // One key per attempt: a retry after a lost answer cannot place the order twice.
   const attemptKey = useRef<string | null>(null);
 
@@ -117,12 +117,13 @@ export function TakeOrderPage() {
     setError(null);
     attemptKey.current ??= crypto.randomUUID();
     try {
-      const { order } = await api.post<{ order: OrderDto }>(
-        `/tenant/tables/${table.id}/orders`,
-        takeOrderBody(lines, note, pricing.totalMinor),
-        { 'Idempotency-Key': attemptKey.current },
-      );
-      setSent(order);
+      const { order, waiter } = await api.post<{
+        order: OrderDto;
+        waiter: { membershipId: string; displayName: string } | null;
+      }>(`/tenant/tables/${table.id}/orders`, takeOrderBody(lines, note, pricing.totalMinor), {
+        'Idempotency-Key': attemptKey.current,
+      });
+      setSent({ order, waiter: waiter?.displayName ?? null });
       setLines([]);
       setNote('');
       attemptKey.current = null;
@@ -175,7 +176,10 @@ export function TakeOrderPage() {
           ) : null}
           {sent ? (
             <Alert kind="success">
-              Order #{sent.number} for table {sent.table?.code} is sent to the kitchen.{' '}
+              Order #{sent.order.number} for table {sent.order.table?.code} is sent to the kitchen.{' '}
+              {sent.waiter
+                ? `${sent.waiter} is the table's waiter. `
+                : 'No waiter could be given this table: add a waiter to the outlet. '}
               <Link to={`/orders?outlet=${branch.id}`}>See orders</Link>
             </Alert>
           ) : null}

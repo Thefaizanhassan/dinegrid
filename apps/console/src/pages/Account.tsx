@@ -7,6 +7,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { Alert, PageHeader, TextField } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
+import { formatPhone } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { useSubmit } from '../lib/forms';
 import { useSession } from '../lib/session';
@@ -37,6 +38,8 @@ export function AccountPage() {
           <dd>{me.user.displayName}</dd>
           <dt>Email</dt>
           <dd>{me.user.email}</dd>
+          <dt>Mobile number</dt>
+          <dd>{formatPhone(me.user.phoneE164)}</dd>
         </dl>
       </section>
       <NotificationPreferences />

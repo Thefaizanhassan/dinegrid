@@ -45,6 +45,16 @@ export const platformRoutes = new Hono<AppEnv>()
     return ok(c, { tenant });
   })
 
+  .get('/tenants/:tenantId/orders/:orderId', async (c) => {
+    const order = await service.tenantOrder(
+      createDb(c.env.DB),
+      c.req.param('tenantId'),
+      c.req.param('orderId'),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { order });
+  })
+
   .get('/insights', async (c) => {
     const insights = await growth.platformInsights(createDb(c.env.DB), c.var.clock.now());
     c.header('Cache-Control', 'no-store');

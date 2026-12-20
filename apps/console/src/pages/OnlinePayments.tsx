@@ -11,6 +11,7 @@ import { formatDateTime } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { gatewayInput, toGatewayForm, type GatewayForm } from '../lib/gateway';
 import { useLoad } from '../lib/hooks';
+import { CopyButton } from '../components/CopyButton';
 
 /**
  * The restaurant's own Razorpay account (Task 4.5, D-016, D-195). Guests' money goes
@@ -208,12 +209,7 @@ export function OnlinePaymentsPage() {
                     aria-label="Webhook address"
                     onFocus={(e) => e.target.select()}
                   />
-                  <button
-                    type="button"
-                    onClick={() => void navigator.clipboard?.writeText(gateway.webhookUrl)}
-                  >
-                    Copy
-                  </button>
+                  <CopyButton text={gateway.webhookUrl} label="Copy address" />
                 </div>
               ) : (
                 <p className="small muted">The address appears once the keys are saved.</p>

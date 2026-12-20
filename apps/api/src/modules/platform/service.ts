@@ -12,6 +12,7 @@ import { isUuid, newId } from '../../lib/id';
 import { auditEntryIf, changes, type AuditActor } from '../audit/service';
 import { TenantDb } from '../../db/tenant';
 import { auditEntry } from '../audit/service';
+import { orderForPlatform } from '../orders/service';
 import { findPlanByCode } from '../plans/repo';
 import * as subscriptionRepo from '../subscriptions/repo';
 import { subscriptionView } from '../subscriptions/service';
@@ -29,7 +30,10 @@ export function containsPattern(text: string): string {
   return pattern;
 }
 
-function toDto(t: Tenant, owner: { name: string; email: string } | undefined): PlatformTenantDto {
+function toDto(
+  t: Tenant,
+  owner: { name: string; email: string; phone: string | null } | undefined,
+): PlatformTenantDto {
   return {
     id: t.id,
     slug: t.slug,
@@ -37,6 +41,7 @@ function toDto(t: Tenant, owner: { name: string; email: string } | undefined): P
     status: t.status,
     ownerName: owner?.name ?? null,
     ownerEmail: owner?.email ?? null,
+    ownerPhone: owner?.phone ?? null,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
   };
@@ -143,6 +148,13 @@ export async function getTenantSubscription(db: Database, tenantId: string, now:
  * Until online payments (Phase 4) this is the only way a subscription becomes `active`;
  * the browser can never mark one as paid.
  */
+/** One order of a restaurant, for the platform activity log. */
+export async function tenantOrder(db: Database, tenantId: string, orderId: string) {
+  const tenant = isUuid(tenantId) ? await repo.findTenant(db, tenantId) : undefined;
+  if (!tenant) throw errors.notFound('Restaurant');
+  return orderForPlatform(new TenantDb(db, tenant.id), orderId);
+}
+
 export async function setTenantSubscription(
   db: Database,
   tenantId: string,

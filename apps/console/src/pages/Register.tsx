@@ -127,7 +127,6 @@ export function RegisterPage() {
     const body = {
       ...values,
       planCode,
-      phone: values.phone.trim() || undefined,
       ...(token ? { turnstileToken: token } : {}),
     };
     await submit(registerRestaurantSchema, body, async (input) => {
@@ -281,10 +280,12 @@ export function RegisterPage() {
           onChange={(e) => set('password', e.target.value)}
         />
         <TextField
-          label="Mobile (optional)"
+          label="Mobile number"
           type="tel"
           autoComplete="tel"
-          placeholder="+919876543210"
+          required
+          placeholder="+91 98765 43210"
+          hint="With country code; a 10-digit Indian number gets +91"
           value={values.phone}
           error={errors.phone}
           onChange={(e) => set('phone', e.target.value)}

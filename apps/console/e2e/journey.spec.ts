@@ -193,6 +193,8 @@ test('an owner registers a restaurant and waits for approval', async () => {
   await owner.getByLabel('Password').fill('short');
   await owner.getByRole('button', { name: 'Create restaurant' }).click();
   await expect(owner.getByText('Password must be at least 10 characters')).toBeVisible();
+  await expect(owner.getByText('Mobile number is required')).toBeVisible();
+  await owner.getByLabel('Mobile number').fill('98765 43210');
 
   await owner.getByLabel('Password').fill(OWNER.password);
   await owner.getByRole('button', { name: 'Create restaurant' }).click();
@@ -274,6 +276,11 @@ test('the owner invites a waiter for that outlet', async () => {
   await expect(owner.getByText(`Invitation created for ${WAITER.email}.`)).toBeVisible();
   acceptUrl = await owner.getByLabel('Invitation link').inputValue();
   expect(acceptUrl).toMatch(/\/accept-invite#token=[\w-]{20,}$/);
+  // The copy button really copies (D-225).
+  await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await owner.getByRole('button', { name: 'Copy link' }).click();
+  await expect(owner.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(acceptUrl);
   await expect(owner.getByRole('cell', { name: WAITER.email })).toBeVisible();
 });
 

@@ -123,6 +123,18 @@ In progress (tasks in `architecture.md` §12, D-207, D-222).
 - [ ] 5.5 Suppliers and purchase orders, weighted-average cost
 - [ ] 5.6 Food cost report
 
+## Owner requests, December 2026 (in progress)
+
+Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, a patch file per phase.
+
+- [x] Phase 1 (D-225): mobile number required at sign-up and shown on Account and the Super Admin's restaurant page; a waiter for every order staff take; order details from the activity log; working copy buttons everywhere
+- [ ] Phase 2: no table closed without its bill
+- [ ] Phase 3: Cloudflare email (verification, password reset, invitations), staff invitation by mobile with WhatsApp
+- [ ] Phase 4: social links and guest feedback
+- [ ] Phase 5: 3D floor view with movable tables
+- [ ] Phase 6: Super Admin clears a restaurant's data
+- [ ] Phase 7: restaurant setup manual and final review
+
 ## Phases 6–8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
@@ -676,7 +688,15 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/console/e2e/journey.spec.ts` | extended (the owner opens Recipes, adds 150 g Paneer to Paneer Tikka · Half, sees portion cost ₹60.00 and food cost 31.6 % before saving, and the row after) | Chromium | D-223 |
 | `apps/api/src/modules/gateway/gateway.test.ts` | +1, updated (on Starter: the page shows the saved account with `inPlan: false`, saving and checking keys 403 `FEATURE_NOT_IN_PLAN`, guests not offered online payment and cannot start one, a payment started before the change is recorded by the phone and the webhook, keys can be removed) | Workers | D-224 |
 | `apps/console/src/lib/home.test.ts` | +1 (the home page's example bill: CGST equals SGST, the total is whole rupees and adds up, the two payments sum to the total) | Node | home page |
-| **Total** | **1088** unit/integration (293 shared, 634 api, 108 console, 53 guest) + **34** end-to-end | | |
+| `apps/api/src/modules/registration/registration.test.ts` | +1 (the mobile number is required; missing, empty or too short 422; `98765 43210` stored as `+919876543210` and returned by `/auth/me`) | Workers | D-225 |
+| `apps/api/src/modules/platform/platform.test.ts` | updated (the restaurant list carries the owner's mobile) | Workers | D-225 |
+| `apps/api/src/modules/orders/staff-orders.test.ts` | +3 (automatic assignment off and nobody on duty: the order staff take gives the table a waiter, not the owner; an on-duty waiter is preferred; a waiter assigned by hand is kept; the Super Admin reads a restaurant's order, another restaurant's id 404, an owner 403) | Workers | D-225 |
+| `apps/console/src/lib/format.test.ts` | +1 (mobile numbers shown with spaces, *Not given* when missing) | Node | D-225 |
+| `apps/console/src/lib/activity.test.ts` | +2 (which entries link to an order and where from; order lines in words) | Node | D-225 |
+| `apps/console/src/lib/copy.test.ts` | 3 (Clipboard API; fallback when it is refused; failure reported) | Node | D-225 |
+| `apps/console/e2e/journey.spec.ts` | extended (sign-up needs the mobile number; *Copy link* copies the invitation link to the clipboard) | Chromium | D-225 |
+| `packages/shared/src/registration.test.ts` | +1, updated (the mobile number is required; spaces, dashes, brackets and a leading 0 accepted, 10-digit Indian numbers get +91; empty or too short refused) | Node | D-225 |
+| **Total** | **1100** unit/integration (295 shared, 638 api, 114 console, 53 guest) + **34** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

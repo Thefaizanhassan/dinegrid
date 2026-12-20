@@ -459,3 +459,27 @@ export function timeText(ms: number) {
     timeZone: 'Asia/Kolkata',
   });
 }
+
+/**
+ * Where to read the order behind an activity entry, or null when the entry is not about an
+ * order. Restaurant staff read it with their own permissions; the Super Admin through the
+ * platform API.
+ */
+export function orderPathOf(entry: AuditLogDto, platform: boolean): string | null {
+  if (entry.entityType !== 'order' || !entry.entityId) return null;
+  if (!platform) return `/tenant/orders/${entry.entityId}`;
+  return entry.tenantId ? `/platform/tenants/${entry.tenantId}/orders/${entry.entityId}` : null;
+}
+
+/** "2 × Paneer Tikka (Half) + Extra cheese, Mint dip". */
+export function orderLineText(line: {
+  quantity: number;
+  itemName: string;
+  variantName: string;
+  addons: readonly { name: string }[];
+}): string {
+  const variant =
+    line.variantName && line.variantName !== 'Regular' ? ` (${line.variantName})` : '';
+  const addons = line.addons.length > 0 ? ` + ${line.addons.map((a) => a.name).join(', ')}` : '';
+  return `${line.quantity} × ${line.itemName}${variant}${addons}`;
+}

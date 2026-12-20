@@ -72,7 +72,7 @@ export async function registerRestaurant(
   const user = {
     id: newId(),
     email: input.email,
-    phoneE164: input.phone ?? null,
+    phoneE164: input.phone,
     passwordHash: await hashPassword(input.password),
     displayName: input.ownerName,
     platformRole: null,

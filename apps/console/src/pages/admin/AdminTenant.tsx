@@ -18,6 +18,7 @@ import {
   dateInputToEndOfDayIst,
   formatDate,
   formatDateTime,
+  formatPhone,
   msToDateInput,
 } from '../../lib/format';
 import { useSubmit } from '../../lib/forms';
@@ -166,6 +167,8 @@ export function AdminTenantPage() {
               {tenant.ownerName ?? '—'}
               {tenant.ownerEmail ? <span className="facts__sub">{tenant.ownerEmail}</span> : null}
             </dd>
+            <dt>Owner's mobile</dt>
+            <dd>{formatPhone(tenant.ownerPhone)}</dd>
             <dt>Members</dt>
             <dd>{tenant.memberCount}</dd>
             <dt>Outlets</dt>

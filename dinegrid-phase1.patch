@@ -1,0 +1,1747 @@
+diff --git a/apps/api/src/env.ts b/apps/api/src/env.ts
+index 124bbf8..f84bf6b 100644
+--- a/apps/api/src/env.ts
++++ b/apps/api/src/env.ts
+@@ -9,6 +9,7 @@ export type AuthContext = {
+     id: string;
+     email: string;
+     displayName: string;
++    phoneE164: string | null;
+     platformRole: 'super_admin' | null;
+   };
+   session: {
+diff --git a/apps/api/src/modules/assignments/repo.ts b/apps/api/src/modules/assignments/repo.ts
+index c11c634..defbb6a 100644
+--- a/apps/api/src/modules/assignments/repo.ts
++++ b/apps/api/src/modules/assignments/repo.ts
+@@ -147,6 +147,19 @@ export function findActiveForTable(tdb: TenantDb, tableId: string) {
+     .get();
+ }
+ 
++/** The table's current waiter with their name, or undefined. */
++export function activeWaiterOfTable(tdb: TenantDb, tableId: string) {
++  return selectAssignments(tdb)
++    .where(
++      tdb.scope(
++        tableAssignments.tenantId,
++        eq(tableAssignments.tableId, tableId),
++        isNull(tableAssignments.releasedAt),
++      ),
++    )
++    .get();
++}
++
+ /** A table's assignment history, newest first (UUIDv7 ids are time-ordered). */
+ export function history(tdb: TenantDb, tableId: string, limit: number, cursor?: string) {
+   return selectAssignments(tdb)
+diff --git a/apps/api/src/modules/audit/audit.test.ts b/apps/api/src/modules/audit/audit.test.ts
+index f436868..778fbba 100644
+--- a/apps/api/src/modules/audit/audit.test.ts
++++ b/apps/api/src/modules/audit/audit.test.ts
+@@ -39,6 +39,7 @@ describe('audit entries for existing flows', () => {
+       ownerName: 'Asha',
+       email,
+       password: PASSWORD,
++      phone: '+919876543210',
+     });
+     expect(res.status).toBe(201);
+     const tenantId = res.body?.data.tenant.id as string;
+diff --git a/apps/api/src/modules/auth/auth.test.ts b/apps/api/src/modules/auth/auth.test.ts
+index d8d78f3..630c8db 100644
+--- a/apps/api/src/modules/auth/auth.test.ts
++++ b/apps/api/src/modules/auth/auth.test.ts
+@@ -30,6 +30,7 @@ describe('POST /api/v1/auth/login', () => {
+           id: user.id,
+           email: 'login-ok@example.com',
+           displayName: 'Asha Rao',
++          phoneE164: null,
+           platformRole: null,
+         },
+       },
+diff --git a/apps/api/src/modules/auth/routes.ts b/apps/api/src/modules/auth/routes.ts
+index 79e7cdc..504ce00 100644
+--- a/apps/api/src/modules/auth/routes.ts
++++ b/apps/api/src/modules/auth/routes.ts
+@@ -31,6 +31,7 @@ export function toSessionUser(user: AuthContext['user']): SessionUser {
+     id: user.id,
+     email: user.email,
+     displayName: user.displayName,
++    phoneE164: user.phoneE164,
+     platformRole: user.platformRole,
+   };
+ }
+diff --git a/apps/api/src/modules/auth/sessions.ts b/apps/api/src/modules/auth/sessions.ts
+index fbb9263..3a6c37a 100644
+--- a/apps/api/src/modules/auth/sessions.ts
++++ b/apps/api/src/modules/auth/sessions.ts
+@@ -81,6 +81,7 @@ export async function resolveSession(
+       id: user.id,
+       email: user.email,
+       displayName: user.displayName,
++      phoneE164: user.phoneE164,
+       platformRole: user.platformRole,
+     },
+     session: {
+diff --git a/apps/api/src/modules/orders/routes.ts b/apps/api/src/modules/orders/routes.ts
+index 097cbba..77b5e64 100644
+--- a/apps/api/src/modules/orders/routes.ts
++++ b/apps/api/src/modules/orders/routes.ts
+@@ -13,6 +13,7 @@ import type { AppEnv } from '../../env';
+ import { created, ok } from '../../lib/response';
+ import { parseWith, readJson } from '../../lib/validation';
+ import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
++import * as assignmentsRepo from '../assignments/repo';
+ import { auditActor } from '../audit/service';
+ import { sessionMeta } from '../auth/routes';
+ import { readGuestCookie } from '../dining/cookie';
+@@ -68,9 +69,18 @@ export const orderRoutes = new Hono<AppEnv>()
+       c.var.clock.now(),
+       auditActor(c),
+     );
++    // D-225: the waiter the table has now (given automatically if it had none).
++    const waiter = order.table
++      ? await assignmentsRepo.activeWaiterOfTable(tenantDb(c), order.table.id)
++      : undefined;
+     c.header('Cache-Control', 'no-store');
+     if (replayed) c.header('Idempotent-Replayed', 'true');
+-    return created(c, { order });
++    return created(c, {
++      order,
++      waiter: waiter
++        ? { membershipId: waiter.a.waiterMembershipId, displayName: waiter.waiterName }
++        : null,
++    });
+   })
+ 
+   .get('/branches/:branchId/orders', async (c) => {
+diff --git a/apps/api/src/modules/orders/service.ts b/apps/api/src/modules/orders/service.ts
+index 28fb788..ed91c53 100644
+--- a/apps/api/src/modules/orders/service.ts
++++ b/apps/api/src/modules/orders/service.ts
+@@ -551,6 +551,17 @@ export async function getOrder(tdb: TenantDb, ctx: TenantContext, id: string): P
+   return order;
+ }
+ 
++/**
++ * One order of a restaurant for the Super Admin's activity log (support work). The caller
++ * has checked the platform role; the read stays inside `tdb`'s restaurant.
++ */
++export async function orderForPlatform(tdb: TenantDb, id: string): Promise<OrderDto> {
++  const row = isUuid(id) ? await repo.findOrder(tdb, id) : undefined;
++  const [order] = row ? await loadOrders(tdb, [row]) : [];
++  if (!order) throw errors.notFound('Order');
++  return order;
++}
++
+ const alreadyDecided = (status: OrderStatus) =>
+   errors.conflict(
+     status === 'confirmed'
+@@ -799,10 +810,12 @@ export async function takeOrder(
+         },
+         now,
+       ),
+-      // D-210: the table goes to whoever took the order if they are on duty, else fairly.
++      // D-210, D-225: a table without a waiter gets one, whatever the outlet's automatic
++      // assignment setting: whoever took the order if they are an on-duty waiter, else the
++      // least busy on-duty waiter, else the outlet's least busy waiter.
+       ...staffRepo.autoAssign(
+         tdb,
+-        { branchId: table.branchId, tableId: table.id, prefer: ctx.membership.id },
++        { branchId: table.branchId, tableId: table.id, prefer: ctx.membership.id, always: true },
+         now,
+       ).statements,
+     ]);
+diff --git a/apps/api/src/modules/orders/staff-orders.test.ts b/apps/api/src/modules/orders/staff-orders.test.ts
+index 083190e..6b639c0 100644
+--- a/apps/api/src/modules/orders/staff-orders.test.ts
++++ b/apps/api/src/modules/orders/staff-orders.test.ts
+@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
+ import { createDb } from '../../db/client';
+ import { auditLogs, kitchenItems, orders, outboxEvents } from '../../db/schema';
+ import type { TestClient } from '../../../test/helpers/http';
++import { signIn } from '../../../test/helpers/tenants';
++import { createUser } from '../../../test/helpers/users';
+ import {
+   G,
+   guest,
+@@ -186,3 +188,82 @@ describe('staff take an order at a table', () => {
+     expect(res.status).toBe(409);
+   });
+ });
++
++describe('a waiter for orders staff take (D-225)', () => {
++  const settingsPath = (branchId: string) => `${T}/branches/${branchId}/settings`;
++  const dutyPath = (branchId: string) => `${T}/branches/${branchId}/duty`;
++
++  it('assigns a waiter even when the outlet does not assign automatically and nobody is on duty', async () => {
++    const { tenant, branchId, owner, menu } = await setup();
++    const { t1 } = await tablesOf(owner, branchId);
++    expect((await owner.put(settingsPath(branchId), { autoAssignWaiters: false })).status).toBe(
++      200,
++    );
++    const waiter = await staff(tenant.id, 'waiter');
++    const counter = await staff(tenant.id, 'counter');
++
++    const res = await take(counter.client, t1, sampleOrder(menu));
++    expect(res.status).toBe(201);
++    // Nobody is on duty: the outlet's waiter is chosen before the owner.
++    expect(res.body?.data.waiter).toEqual({
++      membershipId: waiter.membershipId,
++      displayName: expect.any(String),
++    });
++    const floor = await owner.get(`${T}/branches/${branchId}/floor`);
++    const tile = (
++      floor.body?.data.floor.floors as {
++        tables: { table: { id: string }; waiter: { membershipId: string } | null }[];
++      }[]
++    )
++      .flatMap((f) => f.tables)
++      .find((t) => t.table.id === t1);
++    expect(tile?.waiter?.membershipId).toBe(waiter.membershipId);
++  });
++
++  it('prefers an on-duty waiter and keeps a waiter someone chose by hand', async () => {
++    const { tenant, branchId, owner, menu } = await setup();
++    const { t1, t2 } = await tablesOf(owner, branchId);
++    const offDuty = await staff(tenant.id, 'waiter');
++    const onDuty = await staff(tenant.id, 'waiter');
++    const counter = await staff(tenant.id, 'counter');
++    expect((await onDuty.client.put(dutyPath(branchId), { onDuty: true })).status).toBe(200);
++
++    const first = await take(counter.client, t1, sampleOrder(menu));
++    expect(first.body?.data.waiter?.membershipId).toBe(onDuty.membershipId);
++
++    expect(
++      (
++        await owner.put(`${T}/tables/${t2}/assignment`, {
++          waiterMembershipId: offDuty.membershipId,
++        })
++      ).status,
++    ).toBe(200);
++    const second = await take(counter.client, t2, sampleOrder(menu));
++    expect(second.body?.data.waiter?.membershipId).toBe(offDuty.membershipId);
++  });
++});
++
++describe('the Super Admin reads an order from the activity log', () => {
++  it('only as a Super Admin, and only within the restaurant named in the path', async () => {
++    const { tenant, branchId, owner, menu } = await setup();
++    const other = await setup();
++    const { t1 } = await tablesOf(owner, branchId);
++    const order = (await take(owner, t1, sampleOrder(menu))).body?.data.order;
++
++    const admin = await createUser({ platformRole: 'super_admin' });
++    const client = await signIn(admin.email, admin.password);
++    const read = await client.get(`/api/v1/platform/tenants/${tenant.id}/orders/${order.id}`);
++    expect(read.status).toBe(200);
++    expect(read.body?.data.order).toMatchObject({ id: order.id, number: order.number });
++    expect(read.body?.data.order.lines).toHaveLength(2);
++
++    // Another restaurant's id in the path does not reach this order.
++    expect(
++      (await client.get(`/api/v1/platform/tenants/${other.tenant.id}/orders/${order.id}`)).status,
++    ).toBe(404);
++    // Restaurant staff cannot use the platform route.
++    expect(
++      (await owner.get(`/api/v1/platform/tenants/${tenant.id}/orders/${order.id}`)).status,
++    ).toBe(403);
++  });
++});
+diff --git a/apps/api/src/modules/platform/growth.test.ts b/apps/api/src/modules/platform/growth.test.ts
+index aaa0b5f..bf6f9fe 100644
+--- a/apps/api/src/modules/platform/growth.test.ts
++++ b/apps/api/src/modules/platform/growth.test.ts
+@@ -79,6 +79,7 @@ describe('growth insights', () => {
+       ownerName: 'Asha',
+       email: `growth-${Date.now()}@example.com`,
+       password: 'a long enough password',
++      phone: '+919876543210',
+     });
+     expect(reg.status).toBe(201);
+     const after = (await admin.get(`${BASE}/insights`)).body?.data.insights as PlatformInsightsDto;
+diff --git a/apps/api/src/modules/platform/platform.test.ts b/apps/api/src/modules/platform/platform.test.ts
+index ce00728..70277ee 100644
+--- a/apps/api/src/modules/platform/platform.test.ts
++++ b/apps/api/src/modules/platform/platform.test.ts
+@@ -59,7 +59,10 @@ describe('tenant list and detail', () => {
+         name: `${marker} Kitchen ${i}`,
+         status: i === 0 ? 'pending' : 'active',
+       });
+-      const owner = await createUser({ displayName: `Owner ${i}` });
++      const owner = await createUser({
++        displayName: `Owner ${i}`,
++        phoneE164: i === 2 ? '+919812345678' : null,
++      });
+       await addMember(t.id, owner.id);
+       created.push({ t, owner });
+     }
+@@ -74,6 +77,7 @@ describe('tenant list and detail', () => {
+     expect(page1.body?.data.tenants[0]).toMatchObject({
+       ownerName: 'Owner 2',
+       ownerEmail: created[2]!.owner.email,
++      ownerPhone: '+919812345678',
+       status: 'active',
+     });
+     const cursor = page1.body?.meta.nextCursor;
+diff --git a/apps/api/src/modules/platform/repo.ts b/apps/api/src/modules/platform/repo.ts
+index cf9fc71..bb50a5f 100644
+--- a/apps/api/src/modules/platform/repo.ts
++++ b/apps/api/src/modules/platform/repo.ts
+@@ -47,17 +47,24 @@ export function findTenant(db: Database, id: string) {
+   return db.select().from(tenants).where(eq(tenants.id, id)).get();
+ }
+ 
+-/** The first owner of each tenant: tenantId → { name, email }. */
++/** The first owner of each tenant: tenantId → { name, email, phone }. */
++type Owner = { name: string; email: string; phone: string | null };
++
+ export async function ownersOf(db: Database, tenantIds: string[]) {
+-  if (tenantIds.length === 0) return new Map<string, { name: string; email: string }>();
++  if (tenantIds.length === 0) return new Map<string, Owner>();
+   const rows = await db
+-    .select({ tenantId: memberships.tenantId, name: users.displayName, email: users.email })
++    .select({
++      tenantId: memberships.tenantId,
++      name: users.displayName,
++      email: users.email,
++      phone: users.phoneE164,
++    })
+     .from(memberships)
+     .innerJoin(users, eq(users.id, memberships.userId))
+     .where(and(inArray(memberships.tenantId, tenantIds), eq(memberships.role, 'owner')))
+     .orderBy(asc(memberships.createdAt), asc(memberships.id))
+     .all();
+-  const owners = new Map<string, { name: string; email: string }>();
++  const owners = new Map<string, Owner>();
+   for (const r of rows) if (!owners.has(r.tenantId)) owners.set(r.tenantId, r);
+   return owners;
+ }
+diff --git a/apps/api/src/modules/platform/routes.ts b/apps/api/src/modules/platform/routes.ts
+index 2b14ad4..321a214 100644
+--- a/apps/api/src/modules/platform/routes.ts
++++ b/apps/api/src/modules/platform/routes.ts
+@@ -45,6 +45,16 @@ export const platformRoutes = new Hono<AppEnv>()
+     return ok(c, { tenant });
+   })
+ 
++  .get('/tenants/:tenantId/orders/:orderId', async (c) => {
++    const order = await service.tenantOrder(
++      createDb(c.env.DB),
++      c.req.param('tenantId'),
++      c.req.param('orderId'),
++    );
++    c.header('Cache-Control', 'no-store');
++    return ok(c, { order });
++  })
++
+   .get('/insights', async (c) => {
+     const insights = await growth.platformInsights(createDb(c.env.DB), c.var.clock.now());
+     c.header('Cache-Control', 'no-store');
+diff --git a/apps/api/src/modules/platform/service.ts b/apps/api/src/modules/platform/service.ts
+index 9603bfa..0ea5a52 100644
+--- a/apps/api/src/modules/platform/service.ts
++++ b/apps/api/src/modules/platform/service.ts
+@@ -12,6 +12,7 @@ import { isUuid, newId } from '../../lib/id';
+ import { auditEntryIf, changes, type AuditActor } from '../audit/service';
+ import { TenantDb } from '../../db/tenant';
+ import { auditEntry } from '../audit/service';
++import { orderForPlatform } from '../orders/service';
+ import { findPlanByCode } from '../plans/repo';
+ import * as subscriptionRepo from '../subscriptions/repo';
+ import { subscriptionView } from '../subscriptions/service';
+@@ -29,7 +30,10 @@ export function containsPattern(text: string): string {
+   return pattern;
+ }
+ 
+-function toDto(t: Tenant, owner: { name: string; email: string } | undefined): PlatformTenantDto {
++function toDto(
++  t: Tenant,
++  owner: { name: string; email: string; phone: string | null } | undefined,
++): PlatformTenantDto {
+   return {
+     id: t.id,
+     slug: t.slug,
+@@ -37,6 +41,7 @@ function toDto(t: Tenant, owner: { name: string; email: string } | undefined): P
+     status: t.status,
+     ownerName: owner?.name ?? null,
+     ownerEmail: owner?.email ?? null,
++    ownerPhone: owner?.phone ?? null,
+     createdAt: t.createdAt,
+     updatedAt: t.updatedAt,
+   };
+@@ -143,6 +148,13 @@ export async function getTenantSubscription(db: Database, tenantId: string, now:
+  * Until online payments (Phase 4) this is the only way a subscription becomes `active`;
+  * the browser can never mark one as paid.
+  */
++/** One order of a restaurant, for the platform activity log. */
++export async function tenantOrder(db: Database, tenantId: string, orderId: string) {
++  const tenant = isUuid(tenantId) ? await repo.findTenant(db, tenantId) : undefined;
++  if (!tenant) throw errors.notFound('Restaurant');
++  return orderForPlatform(new TenantDb(db, tenant.id), orderId);
++}
++
+ export async function setTenantSubscription(
+   db: Database,
+   tenantId: string,
+diff --git a/apps/api/src/modules/registration/registration.test.ts b/apps/api/src/modules/registration/registration.test.ts
+index d369f53..310cccc 100644
+--- a/apps/api/src/modules/registration/registration.test.ts
++++ b/apps/api/src/modules/registration/registration.test.ts
+@@ -22,6 +22,7 @@ function signup(overrides: Record<string, unknown> = {}) {
+     ownerName: 'Asha Rao',
+     email: `owner${seq}@spicegarden.in`,
+     password: 'a long enough password',
++    phone: '+919876543210',
+     ...overrides,
+   };
+ }
+@@ -171,6 +172,23 @@ describe('POST /api/v1/registration', () => {
+     ]);
+   });
+ 
++  it("requires the owner's mobile number and stores it as E.164", async () => {
++    for (const phone of [undefined, '', '12345']) {
++      const res = await testClient().post('/api/v1/registration', signup({ phone }));
++      expect(res.status).toBe(422);
++      expect(res.body?.error.details.fields.map((f: { path: string }) => f.path)).toEqual([
++        'phone',
++      ]);
++    }
++    const body = signup({ phone: '98765 43210' });
++    const client = testClient();
++    const res = await client.post('/api/v1/registration', body);
++    expect(res.status).toBe(201);
++    expect(res.body?.data.user.phoneE164).toBe('+919876543210');
++    const me = await client.get('/api/v1/auth/me');
++    expect(me.body?.data.user.phoneE164).toBe('+919876543210');
++  });
++
+   it('refuses reserved slugs and unknown fields', async () => {
+     const reserved = await testClient().post('/api/v1/registration', signup({ slug: 'admin' }));
+     expect(reserved.status).toBe(422);
+diff --git a/apps/api/src/modules/registration/service.ts b/apps/api/src/modules/registration/service.ts
+index afb0e73..107bb40 100644
+--- a/apps/api/src/modules/registration/service.ts
++++ b/apps/api/src/modules/registration/service.ts
+@@ -72,7 +72,7 @@ export async function registerRestaurant(
+   const user = {
+     id: newId(),
+     email: input.email,
+-    phoneE164: input.phone ?? null,
++    phoneE164: input.phone,
+     passwordHash: await hashPassword(input.password),
+     displayName: input.ownerName,
+     platformRole: null,
+diff --git a/apps/api/src/modules/staff/repo.ts b/apps/api/src/modules/staff/repo.ts
+index c46beaa..3774d84 100644
+--- a/apps/api/src/modules/staff/repo.ts
++++ b/apps/api/src/modules/staff/repo.ts
+@@ -347,6 +347,27 @@ function candidateSql(tdb: TenantDb, branchId: string, prefer: string | null): S
+     LIMIT 1`;
+ }
+ 
++/**
++ * Fallback for orders staff take (D-225): when nobody is on duty, the outlet's least busy
++ * member who may serve its tables, waiters before owners and managers. NULL when the outlet
++ * has no such member.
++ */
++function anyServerSql(tdb: TenantDb, branchId: string): SQL {
++  const mine = sql`a.tenant_id = ${tdb.tenantId} AND a.branch_id = ${branchId}
++    AND a.waiter_membership_id = m.id`;
++  return sql`SELECT m.id FROM ${memberships} m
++    WHERE m.tenant_id = ${tdb.tenantId}
++      AND ${eligibleWaiterSql(tdb, sql`m.id`, branchId)}
++    ORDER BY (m.role = 'waiter') DESC,
++      (SELECT count(*) FROM ${tableAssignments} a WHERE ${mine} AND a.released_at IS NULL
++        AND EXISTS (SELECT 1 FROM ${diningSessions} s WHERE s.tenant_id = a.tenant_id
++          AND s.table_id = a.table_id AND s.status = 'open')),
++      (SELECT count(*) FROM ${tableAssignments} a WHERE ${mine} AND a.released_at IS NULL),
++      coalesce((SELECT max(a.assigned_at) FROM ${tableAssignments} a WHERE ${mine}), 0),
++      m.id
++    LIMIT 1`;
++}
++
+ export type AutoAssignInput = {
+   branchId: string;
+   tableId: string;
+@@ -356,6 +377,11 @@ export type AutoAssignInput = {
+   handoverFromId?: string | null;
+   /** Leave out the outbox event (the caller sends its own). */
+   quiet?: boolean;
++  /**
++   * An order staff took (D-225): assign even when the outlet does not assign automatically,
++   * and when nobody is on duty fall back to the outlet's least busy server.
++   */
++  always?: boolean;
+ };
+ 
+ /**
+@@ -369,8 +395,11 @@ export type AutoAssignInput = {
+  */
+ export function autoAssign(tdb: TenantDb, a: AutoAssignInput, now: number) {
+   const id = newId();
+-  const on = autoAssignOnSql(tdb, a.branchId);
+-  const candidate = candidateSql(tdb, a.branchId, a.prefer ?? null);
++  const on = a.always ? sql`1 = 1` : autoAssignOnSql(tdb, a.branchId);
++  const onDuty = candidateSql(tdb, a.branchId, a.prefer ?? null);
++  const candidate = a.always
++    ? sql`SELECT coalesce((${onDuty}), (${anyServerSql(tdb, a.branchId)}))`
++    : onDuty;
+   const noWaiter = sql`NOT EXISTS (SELECT 1 FROM ${tableAssignments} ta
+     WHERE ta.tenant_id = ${tdb.tenantId} AND ta.table_id = ${a.tableId} AND ta.released_at IS NULL)`;
+   const seated = sql`${openSittingSql(tdb, a.tableId, 'id')} IS NOT NULL`;
+diff --git a/apps/api/src/modules/subscriptions/subscriptions.test.ts b/apps/api/src/modules/subscriptions/subscriptions.test.ts
+index 044af10..bad9345 100644
+--- a/apps/api/src/modules/subscriptions/subscriptions.test.ts
++++ b/apps/api/src/modules/subscriptions/subscriptions.test.ts
+@@ -60,6 +60,7 @@ function signup(client: TestClient, extra: Record<string, unknown> = {}) {
+     ownerName: 'Asha',
+     email: `plan-owner-${seq}-${Date.now()}@example.com`,
+     password: PASSWORD,
++    phone: '+919876543210',
+     ...extra,
+   });
+ }
+diff --git a/apps/console/e2e/journey.spec.ts b/apps/console/e2e/journey.spec.ts
+index 205f10a..0b62c5b 100644
+--- a/apps/console/e2e/journey.spec.ts
++++ b/apps/console/e2e/journey.spec.ts
+@@ -193,6 +193,8 @@ test('an owner registers a restaurant and waits for approval', async () => {
+   await owner.getByLabel('Password').fill('short');
+   await owner.getByRole('button', { name: 'Create restaurant' }).click();
+   await expect(owner.getByText('Password must be at least 10 characters')).toBeVisible();
++  await expect(owner.getByText('Mobile number is required')).toBeVisible();
++  await owner.getByLabel('Mobile number').fill('98765 43210');
+ 
+   await owner.getByLabel('Password').fill(OWNER.password);
+   await owner.getByRole('button', { name: 'Create restaurant' }).click();
+@@ -274,6 +276,11 @@ test('the owner invites a waiter for that outlet', async () => {
+   await expect(owner.getByText(`Invitation created for ${WAITER.email}.`)).toBeVisible();
+   acceptUrl = await owner.getByLabel('Invitation link').inputValue();
+   expect(acceptUrl).toMatch(/\/accept-invite#token=[\w-]{20,}$/);
++  // The copy button really copies (D-225).
++  await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
++  await owner.getByRole('button', { name: 'Copy link' }).click();
++  await expect(owner.getByRole('button', { name: 'Copied' })).toBeVisible();
++  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(acceptUrl);
+   await expect(owner.getByRole('cell', { name: WAITER.email })).toBeVisible();
+ });
+ 
+diff --git a/apps/console/src/components/AuditOrder.tsx b/apps/console/src/components/AuditOrder.tsx
+new file mode 100644
+index 0000000..7ae10c2
+--- /dev/null
++++ b/apps/console/src/components/AuditOrder.tsx
+@@ -0,0 +1,95 @@
++import { FULFILMENT_LABELS, ORDER_SOURCE_LABELS, type OrderDto } from '@dinegrid/shared';
++import { useState } from 'react';
++import { orderLineText } from '../lib/activity';
++import { api, errorMessage } from '../lib/api';
++import { formatDateTime, formatInr } from '../lib/format';
++
++const STATUS_TEXT: Record<OrderDto['status'], string> = {
++  placed: 'New',
++  confirmed: 'Confirmed',
++  rejected: 'Turned down',
++  cancelled: 'Cancelled',
++};
++
++/**
++ * "Show order" under an activity entry about an order: read when first opened, with the
++ * reader's own permissions, and kept while the page is open.
++ */
++export function AuditOrder({ path }: { path: string }) {
++  const [state, setState] = useState<
++    | { kind: 'idle' }
++    | { kind: 'loading' }
++    | { kind: 'ready'; order: OrderDto }
++    | { kind: 'error'; text: string }
++  >({ kind: 'idle' });
++
++  async function load() {
++    if (state.kind !== 'idle' && state.kind !== 'error') return;
++    setState({ kind: 'loading' });
++    try {
++      const { order } = await api.get<{ order: OrderDto }>(path);
++      setState({ kind: 'ready', order });
++    } catch (e) {
++      setState({ kind: 'error', text: errorMessage(e) });
++    }
++  }
++
++  return (
++    <details
++      className="activity__order"
++      onToggle={(e) => {
++        if (e.currentTarget.open) void load();
++      }}
++    >
++      <summary>Show order</summary>
++      {state.kind === 'loading' ? <p className="small">Loading the order…</p> : null}
++      {state.kind === 'error' ? <p className="small field__error">{state.text}</p> : null}
++      {state.kind === 'ready' ? <OrderSummary order={state.order} /> : null}
++    </details>
++  );
++}
++
++function OrderSummary({ order: o }: { order: OrderDto }) {
++  const where = o.table
++    ? `Table ${o.table.code}`
++    : `${ORDER_SOURCE_LABELS[o.source]} · ${FULFILMENT_LABELS[o.fulfilment]}`;
++  const by = o.takenBy
++    ? `taken by ${o.takenBy.displayName}`
++    : o.guest
++      ? `from guest ${o.guest.displayName ?? o.guest.guestNumber}`
++      : null;
++  return (
++    <div className="activity__order-body">
++      <p className="activity__order-head">
++        <strong>Order #{o.number}</strong> · {where} · {STATUS_TEXT[o.status]}
++        {by ? ` · ${by}` : ''} · {formatDateTime(o.placedAt)}
++      </p>
++      <ul className="activity__order-lines" aria-label={`Dishes in order ${o.number}`}>
++        {o.lines.map((l) => (
++          <li key={l.id}>
++            <span>
++              {orderLineText(l)}
++              {l.note ? <span className="activity__order-note"> · {l.note}</span> : null}
++            </span>
++            <span>{formatInr(l.totalMinor)}</span>
++          </li>
++        ))}
++      </ul>
++      {o.note ? <p className="small">Note: {o.note}</p> : null}
++      <dl className="activity__order-totals">
++        <div>
++          <dt>Subtotal</dt>
++          <dd>{formatInr(o.subtotalMinor)}</dd>
++        </div>
++        <div>
++          <dt>Tax{o.taxInclusive ? ' (included)' : ''}</dt>
++          <dd>{formatInr(o.taxMinor)}</dd>
++        </div>
++        <div>
++          <dt>Total</dt>
++          <dd>{formatInr(o.totalMinor)}</dd>
++        </div>
++      </dl>
++    </div>
++  );
++}
+diff --git a/apps/console/src/components/AuditTable.tsx b/apps/console/src/components/AuditTable.tsx
+index d71409d..98fc0e7 100644
+--- a/apps/console/src/components/AuditTable.tsx
++++ b/apps/console/src/components/AuditTable.tsx
+@@ -6,12 +6,14 @@ import {
+   dayLabel,
+   describeActivity,
+   groupOf,
++  orderPathOf,
+   timeText,
+   type ActivityGroup,
+   type ActivityNames,
+ } from '../lib/activity';
+ import { request, errorMessage } from '../lib/api';
+ import { formatDateTime } from '../lib/format';
++import { AuditOrder } from './AuditOrder';
+ import { Icon, type IconName } from './Icon';
+ import { Alert, Loading, SelectField, TextField } from './ui';
+ 
+@@ -55,6 +57,7 @@ export function AuditTable({
+   /** Platform log only: one restaurant's entries. */
+   tenantId?: string;
+ }) {
++  const platform = path.startsWith('/platform');
+   const [action, setAction] = useState('');
+   const [search, setSearch] = useState('');
+   const [entries, setEntries] = useState<AuditLogDto[]>([]);
+@@ -187,6 +190,9 @@ export function AuditTable({
+                       ))}
+                     </dl>
+                   ) : null}
++                  {orderPathOf(entry, platform) ? (
++                    <AuditOrder path={orderPathOf(entry, platform) ?? ''} />
++                  ) : null}
+                 </div>
+               </li>
+             ))}
+diff --git a/apps/console/src/components/CopyButton.tsx b/apps/console/src/components/CopyButton.tsx
+new file mode 100644
+index 0000000..83d6dac
+--- /dev/null
++++ b/apps/console/src/components/CopyButton.tsx
+@@ -0,0 +1,52 @@
++import { useEffect, useRef, useState } from 'react';
++import { copyText } from '../lib/copy';
++
++/**
++ * The one copy button (owner request, D-225): copies `text`, says "Copied" for a moment or
++ * that copying was blocked, and announces the result to screen readers.
++ */
++export function CopyButton({
++  text,
++  label = 'Copy link',
++  className,
++  describedBy,
++}: {
++  text: string;
++  label?: string;
++  className?: string;
++  /** What is copied, for screen readers ("Copy link" alone is ambiguous in a list). */
++  describedBy?: string;
++}) {
++  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
++  const timer = useRef<number | undefined>(undefined);
++  useEffect(() => () => window.clearTimeout(timer.current), []);
++  // A new link starts fresh.
++  useEffect(() => setState('idle'), [text]);
++
++  async function copy() {
++    const ok = await copyText(text);
++    setState(ok ? 'copied' : 'failed');
++    window.clearTimeout(timer.current);
++    timer.current = window.setTimeout(() => setState('idle'), ok ? 2500 : 6000);
++  }
++
++  return (
++    <span className="copy-button">
++      <button
++        type="button"
++        className={['copy-button__button', className].filter(Boolean).join(' ')}
++        onClick={() => void copy()}
++        aria-describedby={describedBy}
++        data-state={state}
++      >
++        {state === 'copied' ? 'Copied' : label}
++      </button>
++      <span className="copy-button__note" role="status" aria-live="polite">
++        {state === 'failed' ? 'Copying is blocked here: select the link and copy it.' : ''}
++        {state === 'copied' ? (
++          <span className="visually-hidden">Copied to the clipboard</span>
++        ) : null}
++      </span>
++    </span>
++  );
++}
+diff --git a/apps/console/src/lib/activity.test.ts b/apps/console/src/lib/activity.test.ts
+index 4b2f51b..e6ea6e1 100644
+--- a/apps/console/src/lib/activity.test.ts
++++ b/apps/console/src/lib/activity.test.ts
+@@ -1,6 +1,6 @@
+ import type { AuditLogDto } from '@dinegrid/shared';
+ import { describe, expect, it } from 'vitest';
+-import { dayLabel, describeActivity, fieldLabel } from './activity';
++import { dayLabel, describeActivity, fieldLabel, orderLineText, orderPathOf } from './activity';
+ 
+ const ID = '0190d7a4-0000-7000-8000-000000000001';
+ const WAITER = '0190d7a4-0000-7000-8000-000000000002';
+@@ -157,3 +157,26 @@ describe('labels', () => {
+     expect(dayLabel(now - 86_400_000, now)).toBe('Yesterday');
+   });
+ });
++
++describe('order details in the activity log', () => {
++  it('reads the order behind order entries only, through the right API', () => {
++    const taken = entry('order.taken', { tableCode: 'T1' }, 'order');
++    expect(orderPathOf(taken, false)).toBe(`/tenant/orders/${ID}`);
++    expect(orderPathOf(taken, true)).toBe(`/platform/tenants/t/orders/${ID}`);
++    expect(orderPathOf(entry('table.created', {}), false)).toBeNull();
++  });
++
++  it('writes each dish with its option, quantity and add-ons', () => {
++    expect(
++      orderLineText({
++        quantity: 2,
++        itemName: 'Paneer Tikka',
++        variantName: 'Half',
++        addons: [{ name: 'Extra cheese' }, { name: 'Mint dip' }],
++      }),
++    ).toBe('2 × Paneer Tikka (Half) + Extra cheese, Mint dip');
++    expect(
++      orderLineText({ quantity: 1, itemName: 'Lassi', variantName: 'Regular', addons: [] }),
++    ).toBe('1 × Lassi');
++  });
++});
+diff --git a/apps/console/src/lib/activity.ts b/apps/console/src/lib/activity.ts
+index df0f29b..1821168 100644
+--- a/apps/console/src/lib/activity.ts
++++ b/apps/console/src/lib/activity.ts
+@@ -459,3 +459,27 @@ export function timeText(ms: number) {
+     timeZone: 'Asia/Kolkata',
+   });
+ }
++
++/**
++ * Where to read the order behind an activity entry, or null when the entry is not about an
++ * order. Restaurant staff read it with their own permissions; the Super Admin through the
++ * platform API.
++ */
++export function orderPathOf(entry: AuditLogDto, platform: boolean): string | null {
++  if (entry.entityType !== 'order' || !entry.entityId) return null;
++  if (!platform) return `/tenant/orders/${entry.entityId}`;
++  return entry.tenantId ? `/platform/tenants/${entry.tenantId}/orders/${entry.entityId}` : null;
++}
++
++/** "2 × Paneer Tikka (Half) + Extra cheese, Mint dip". */
++export function orderLineText(line: {
++  quantity: number;
++  itemName: string;
++  variantName: string;
++  addons: readonly { name: string }[];
++}): string {
++  const variant =
++    line.variantName && line.variantName !== 'Regular' ? ` (${line.variantName})` : '';
++  const addons = line.addons.length > 0 ? ` + ${line.addons.map((a) => a.name).join(', ')}` : '';
++  return `${line.quantity} × ${line.itemName}${variant}${addons}`;
++}
+diff --git a/apps/console/src/lib/copy.test.ts b/apps/console/src/lib/copy.test.ts
+new file mode 100644
+index 0000000..cf70bf6
+--- /dev/null
++++ b/apps/console/src/lib/copy.test.ts
+@@ -0,0 +1,41 @@
++import { describe, expect, it } from 'vitest';
++import { copyText } from './copy';
++
++describe('copyText', () => {
++  it('uses the Clipboard API when it works', async () => {
++    const written: string[] = [];
++    const ok = await copyText('https://x', {
++      clipboard: { writeText: async (t) => void written.push(t) },
++      fallback: () => {
++        throw new Error('not used');
++      },
++    });
++    expect(ok).toBe(true);
++    expect(written).toEqual(['https://x']);
++  });
++
++  it('falls back when the Clipboard API is missing or refused', async () => {
++    const fallen: string[] = [];
++    const fallback = (t: string) => (fallen.push(t), true);
++    expect(await copyText('a', { clipboard: undefined, fallback })).toBe(true);
++    expect(
++      await copyText('b', {
++        clipboard: { writeText: () => Promise.reject(new Error('NotAllowedError')) },
++        fallback,
++      }),
++    ).toBe(true);
++    expect(fallen).toEqual(['a', 'b']);
++  });
++
++  it('reports failure when nothing could copy', async () => {
++    expect(await copyText('c', { clipboard: undefined, fallback: () => false })).toBe(false);
++    expect(
++      await copyText('d', {
++        clipboard: undefined,
++        fallback: () => {
++          throw new Error('no document');
++        },
++      }),
++    ).toBe(false);
++  });
++});
+diff --git a/apps/console/src/lib/copy.ts b/apps/console/src/lib/copy.ts
+new file mode 100644
+index 0000000..0609a64
+--- /dev/null
++++ b/apps/console/src/lib/copy.ts
+@@ -0,0 +1,53 @@
++/**
++ * Copies text for the copy buttons. The Clipboard API needs a secure page and permission;
++ * where it is missing or refused (an http address on the local network, an older browser,
++ * a locked-down WebView), a hidden text area and `execCommand('copy')` are tried instead.
++ * Resolves to true only when one of them reports success.
++ */
++export type CopyDeps = {
++  clipboard?: { writeText(text: string): Promise<void> } | undefined;
++  fallback: (text: string) => boolean;
++};
++
++export async function copyText(text: string, deps: CopyDeps = browserDeps()): Promise<boolean> {
++  if (deps.clipboard) {
++    try {
++      await deps.clipboard.writeText(text);
++      return true;
++    } catch {
++      // Refused or not allowed here: try the older way below.
++    }
++  }
++  try {
++    return deps.fallback(text);
++  } catch {
++    return false;
++  }
++}
++
++function browserDeps(): CopyDeps {
++  return {
++    clipboard: typeof navigator !== 'undefined' ? navigator.clipboard : undefined,
++    fallback: textAreaCopy,
++  };
++}
++
++function textAreaCopy(text: string): boolean {
++  if (typeof document === 'undefined') return false;
++  const area = document.createElement('textarea');
++  area.value = text;
++  area.setAttribute('readonly', '');
++  area.style.position = 'fixed';
++  area.style.top = '0';
++  area.style.left = '0';
++  area.style.opacity = '0';
++  document.body.append(area);
++  const active = document.activeElement as HTMLElement | null;
++  area.select();
++  area.setSelectionRange(0, text.length);
++  // Deprecated but still the only way without the Clipboard API.
++  const ok = document.execCommand('copy');
++  area.remove();
++  active?.focus();
++  return ok;
++}
+diff --git a/apps/console/src/lib/format.test.ts b/apps/console/src/lib/format.test.ts
+index cf48e1d..972466d 100644
+--- a/apps/console/src/lib/format.test.ts
++++ b/apps/console/src/lib/format.test.ts
+@@ -1,6 +1,7 @@
+ import { describe, expect, it } from 'vitest';
+ import {
+   dateInputToEndOfDayIst,
++  formatPhone,
+   formatSince,
+   inputToMinor,
+   minorToInput,
+@@ -60,3 +61,11 @@ describe('formatSince', () => {
+     expect(formatSince(now + 5_000, now)).toBe('just now');
+   });
+ });
++
++describe('formatPhone', () => {
++  it('spaces Indian mobile numbers and leaves others as stored', () => {
++    expect(formatPhone('+919876543210')).toBe('+91 98765 43210');
++    expect(formatPhone('+447911123456')).toBe('+447911123456');
++    expect(formatPhone(null)).toBe('Not given');
++  });
++});
+diff --git a/apps/console/src/lib/format.ts b/apps/console/src/lib/format.ts
+index cf5f651..260397e 100644
+--- a/apps/console/src/lib/format.ts
++++ b/apps/console/src/lib/format.ts
+@@ -75,3 +75,10 @@ export function formatSince(ms: number, now: number): string {
+   const days = Math.floor(hours / 24);
+   return days === 1 ? '1 day' : `${days} days`;
+ }
++
++/** An E.164 number for reading: Indian mobiles as "+91 98765 43210", others unchanged. */
++export function formatPhone(e164: string | null | undefined): string {
++  if (!e164) return 'Not given';
++  const india = /^\+91(\d{5})(\d{5})$/.exec(e164);
++  return india ? `+91 ${india[1]} ${india[2]}` : e164;
++}
+diff --git a/apps/console/src/lib/navigation.test.ts b/apps/console/src/lib/navigation.test.ts
+index 80df7f4..c95ce1c 100644
+--- a/apps/console/src/lib/navigation.test.ts
++++ b/apps/console/src/lib/navigation.test.ts
+@@ -1,8 +1,15 @@
+ import { describe, expect, it } from 'vitest';
++import type { SessionUser } from '@dinegrid/shared';
+ import { homeFor, safeNext } from './navigation';
+ import type { Me } from './session';
+ 
+-const user = { id: 'u', email: 'a@b.co', displayName: 'A', platformRole: null };
++const user = {
++  id: 'u',
++  email: 'a@b.co',
++  displayName: 'A',
++  phoneE164: null,
++  platformRole: null,
++} satisfies SessionUser;
+ const membership = {
+   membershipId: 'm',
+   tenantId: 't',
+diff --git a/apps/console/src/pages/Account.tsx b/apps/console/src/pages/Account.tsx
+index 3601eaa..6053dd1 100644
+--- a/apps/console/src/pages/Account.tsx
++++ b/apps/console/src/pages/Account.tsx
+@@ -7,6 +7,7 @@ import {
+ import { useState, type FormEvent } from 'react';
+ import { Alert, PageHeader, TextField } from '../components/ui';
+ import { api, errorMessage } from '../lib/api';
++import { formatPhone } from '../lib/format';
+ import { useLoad } from '../lib/hooks';
+ import { useSubmit } from '../lib/forms';
+ import { useSession } from '../lib/session';
+@@ -37,6 +38,8 @@ export function AccountPage() {
+           <dd>{me.user.displayName}</dd>
+           <dt>Email</dt>
+           <dd>{me.user.email}</dd>
++          <dt>Mobile number</dt>
++          <dd>{formatPhone(me.user.phoneE164)}</dd>
+         </dl>
+       </section>
+       <NotificationPreferences />
+diff --git a/apps/console/src/pages/OnlinePayments.tsx b/apps/console/src/pages/OnlinePayments.tsx
+index bcacbbf..6af18ed 100644
+--- a/apps/console/src/pages/OnlinePayments.tsx
++++ b/apps/console/src/pages/OnlinePayments.tsx
+@@ -11,6 +11,7 @@ import { formatDateTime } from '../lib/format';
+ import { useSubmit } from '../lib/forms';
+ import { gatewayInput, toGatewayForm, type GatewayForm } from '../lib/gateway';
+ import { useLoad } from '../lib/hooks';
++import { CopyButton } from '../components/CopyButton';
+ 
+ /**
+  * The restaurant's own Razorpay account (Task 4.5, D-016, D-195). Guests' money goes
+@@ -208,12 +209,7 @@ export function OnlinePaymentsPage() {
+                     aria-label="Webhook address"
+                     onFocus={(e) => e.target.select()}
+                   />
+-                  <button
+-                    type="button"
+-                    onClick={() => void navigator.clipboard?.writeText(gateway.webhookUrl)}
+-                  >
+-                    Copy
+-                  </button>
++                  <CopyButton text={gateway.webhookUrl} label="Copy address" />
+                 </div>
+               ) : (
+                 <p className="small muted">The address appears once the keys are saved.</p>
+diff --git a/apps/console/src/pages/Register.tsx b/apps/console/src/pages/Register.tsx
+index 974ee14..ad64fc3 100644
+--- a/apps/console/src/pages/Register.tsx
++++ b/apps/console/src/pages/Register.tsx
+@@ -127,7 +127,6 @@ export function RegisterPage() {
+     const body = {
+       ...values,
+       planCode,
+-      phone: values.phone.trim() || undefined,
+       ...(token ? { turnstileToken: token } : {}),
+     };
+     await submit(registerRestaurantSchema, body, async (input) => {
+@@ -281,10 +280,12 @@ export function RegisterPage() {
+           onChange={(e) => set('password', e.target.value)}
+         />
+         <TextField
+-          label="Mobile (optional)"
++          label="Mobile number"
+           type="tel"
+           autoComplete="tel"
+-          placeholder="+919876543210"
++          required
++          placeholder="+91 98765 43210"
++          hint="With country code; a 10-digit Indian number gets +91"
+           value={values.phone}
+           error={errors.phone}
+           onChange={(e) => set('phone', e.target.value)}
+diff --git a/apps/console/src/pages/Staff.tsx b/apps/console/src/pages/Staff.tsx
+index 13614ad..dcc32d5 100644
+--- a/apps/console/src/pages/Staff.tsx
++++ b/apps/console/src/pages/Staff.tsx
+@@ -18,6 +18,7 @@ import { formatDate } from '../lib/format';
+ import { useSubmit } from '../lib/forms';
+ import { useLoad } from '../lib/hooks';
+ import { useSession } from '../lib/session';
++import { CopyButton } from '../components/CopyButton';
+ 
+ type Data = { members: MemberDto[]; invitations: InvitationDto[]; branches: BranchDto[] };
+ 
+@@ -96,9 +97,7 @@ export function StaffPage() {
+               aria-label="Invitation link"
+               onFocus={(e) => e.target.select()}
+             />
+-            <button type="button" onClick={() => navigator.clipboard?.writeText(acceptUrl)}>
+-              Copy
+-            </button>
++            <CopyButton text={acceptUrl} />
+           </div>
+         </div>
+       ) : null}
+diff --git a/apps/console/src/pages/Tables.tsx b/apps/console/src/pages/Tables.tsx
+index e63162a..59bdf86 100644
+--- a/apps/console/src/pages/Tables.tsx
++++ b/apps/console/src/pages/Tables.tsx
+@@ -26,6 +26,7 @@ import { api, errorMessage } from '../lib/api';
+ import { useSubmit } from '../lib/forms';
+ import { useLoad } from '../lib/hooks';
+ import { useSession } from '../lib/session';
++import { CopyButton } from '../components/CopyButton';
+ 
+ type Filter = 'active' | 'archived' | 'all';
+ type Message = { kind: 'error' | 'success'; text: string } | null;
+@@ -571,16 +572,6 @@ function QrPreview({
+   floor: string | undefined;
+   printHref: string;
+ }) {
+-  const [copied, setCopied] = useState(false);
+-  async function copy() {
+-    try {
+-      await navigator.clipboard.writeText(url);
+-      setCopied(true);
+-      window.setTimeout(() => setCopied(false), 2000);
+-    } catch {
+-      setCopied(false);
+-    }
+-  }
+   return (
+     <div className="qr-preview" id={id}>
+       <QrCode value={url} label={`QR code for table ${tableCode}`} size={112} />
+@@ -596,9 +587,7 @@ function QrPreview({
+         </p>
+         <div className="qr-preview__actions">
+           <QrDownloadButton info={{ url, tableCode }} className="button small" />
+-          <button type="button" className="small" onClick={() => void copy()}>
+-            {copied ? 'Copied' : 'Copy link'}
+-          </button>
++          <CopyButton text={url} className="small" />
+           <Link className="button small" to={printHref}>
+             Print this code
+           </Link>
+diff --git a/apps/console/src/pages/TakeOrder.tsx b/apps/console/src/pages/TakeOrder.tsx
+index bb74f30..37184ac 100644
+--- a/apps/console/src/pages/TakeOrder.tsx
++++ b/apps/console/src/pages/TakeOrder.tsx
+@@ -48,7 +48,7 @@ export function TakeOrderPage() {
+   const [choosing, setChoosing] = useState<MenuItem | null>(null);
+   const [sending, setSending] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+-  const [sent, setSent] = useState<OrderDto | null>(null);
++  const [sent, setSent] = useState<{ order: OrderDto; waiter: string | null } | null>(null);
+   // One key per attempt: a retry after a lost answer cannot place the order twice.
+   const attemptKey = useRef<string | null>(null);
+ 
+@@ -117,12 +117,13 @@ export function TakeOrderPage() {
+     setError(null);
+     attemptKey.current ??= crypto.randomUUID();
+     try {
+-      const { order } = await api.post<{ order: OrderDto }>(
+-        `/tenant/tables/${table.id}/orders`,
+-        takeOrderBody(lines, note, pricing.totalMinor),
+-        { 'Idempotency-Key': attemptKey.current },
+-      );
+-      setSent(order);
++      const { order, waiter } = await api.post<{
++        order: OrderDto;
++        waiter: { membershipId: string; displayName: string } | null;
++      }>(`/tenant/tables/${table.id}/orders`, takeOrderBody(lines, note, pricing.totalMinor), {
++        'Idempotency-Key': attemptKey.current,
++      });
++      setSent({ order, waiter: waiter?.displayName ?? null });
+       setLines([]);
+       setNote('');
+       attemptKey.current = null;
+@@ -175,7 +176,10 @@ export function TakeOrderPage() {
+           ) : null}
+           {sent ? (
+             <Alert kind="success">
+-              Order #{sent.number} for table {sent.table?.code} is sent to the kitchen.{' '}
++              Order #{sent.order.number} for table {sent.order.table?.code} is sent to the kitchen.{' '}
++              {sent.waiter
++                ? `${sent.waiter} is the table's waiter. `
++                : 'No waiter could be given this table: add a waiter to the outlet. '}
+               <Link to={`/orders?outlet=${branch.id}`}>See orders</Link>
+             </Alert>
+           ) : null}
+diff --git a/apps/console/src/pages/admin/AdminTenant.tsx b/apps/console/src/pages/admin/AdminTenant.tsx
+index 809f25e..1691315 100644
+--- a/apps/console/src/pages/admin/AdminTenant.tsx
++++ b/apps/console/src/pages/admin/AdminTenant.tsx
+@@ -18,6 +18,7 @@ import {
+   dateInputToEndOfDayIst,
+   formatDate,
+   formatDateTime,
++  formatPhone,
+   msToDateInput,
+ } from '../../lib/format';
+ import { useSubmit } from '../../lib/forms';
+@@ -166,6 +167,8 @@ export function AdminTenantPage() {
+               {tenant.ownerName ?? '—'}
+               {tenant.ownerEmail ? <span className="facts__sub">{tenant.ownerEmail}</span> : null}
+             </dd>
++            <dt>Owner's mobile</dt>
++            <dd>{formatPhone(tenant.ownerPhone)}</dd>
+             <dt>Members</dt>
+             <dd>{tenant.memberCount}</dd>
+             <dt>Outlets</dt>
+diff --git a/apps/console/src/pages/admin/TenantPanels.tsx b/apps/console/src/pages/admin/TenantPanels.tsx
+index 27e8088..33e158a 100644
+--- a/apps/console/src/pages/admin/TenantPanels.tsx
++++ b/apps/console/src/pages/admin/TenantPanels.tsx
+@@ -13,6 +13,7 @@ import { Alert, Loading, StatusBadge } from '../../components/ui';
+ import { api, errorMessage } from '../../lib/api';
+ import { formatDate, formatDateTime, formatInr } from '../../lib/format';
+ import { useLoad } from '../../lib/hooks';
++import { CopyButton } from '../../components/CopyButton';
+ 
+ /** One restaurant's trading, for support and sales conversations (owner request). */
+ export function TenantInsights({ tenantId }: { tenantId: string }) {
+@@ -141,12 +142,10 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
+   const [busyFor, setBusyFor] = useState<string | null>(null);
+   const [link, setLink] = useState<PasswordResetLinkDto | null>(null);
+   const [error, setError] = useState<string | null>(null);
+-  const [copied, setCopied] = useState(false);
+ 
+   async function makeLink(userId: string) {
+     setBusyFor(userId);
+     setError(null);
+-    setCopied(false);
+     try {
+       const { link: made } = await api.post<{ link: PasswordResetLinkDto }>(
+         `/platform/tenants/${tenant.id}/password-reset-links`,
+@@ -160,16 +159,6 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
+     }
+   }
+ 
+-  async function copy() {
+-    if (!link) return;
+-    try {
+-      await navigator.clipboard.writeText(link.url);
+-      setCopied(true);
+-    } catch {
+-      setError('Copying is blocked in this browser: select the link and copy it by hand.');
+-    }
+-  }
+-
+   const mail = link
+     ? `mailto:${link.user.email}?subject=${encodeURIComponent('Reset your DineGrid password')}&body=${encodeURIComponent(
+         `Hello ${link.user.displayName},\n\nOpen this link to choose a new DineGrid password. It works once, until ${formatDateTime(link.expiresAt)}:\n\n${link.url}\n\nDineGrid support`,
+@@ -218,9 +207,7 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
+             leaving this page.
+           </p>
+           <div className="actions">
+-            <button type="button" className="primary small" onClick={copy}>
+-              {copied ? 'Copied' : 'Copy link'}
+-            </button>
++            <CopyButton text={link.url} className="primary small" />
+             <a className="button small" href={mail}>
+               Write an email
+             </a>
+diff --git a/apps/console/src/styles.css b/apps/console/src/styles.css
+index d7f0b45..69b3ee1 100644
+--- a/apps/console/src/styles.css
++++ b/apps/console/src/styles.css
+@@ -507,13 +507,32 @@ form > fieldset[disabled] {
+   flex: 1;
+ }
+ .copy-row {
+-  display: flex;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  align-items: start;
+   gap: 0.5rem;
+ }
+ .copy-row input {
++  min-width: 0;
+   font-family: var(--font-mono);
+   font-size: var(--text-xs);
+ }
++.copy-button {
++  display: inline-flex;
++  flex-direction: column;
++  align-items: flex-start;
++}
++.copy-button__button {
++  white-space: nowrap;
++}
++.copy-button__note {
++  max-width: 16rem;
++  font-size: var(--text-xs);
++  color: var(--danger);
++}
++.copy-button__note:not(:empty) {
++  margin-top: 0.25rem;
++}
+ 
+ /* ───────────── Feedback ───────────── */
+ 
+@@ -5762,3 +5781,63 @@ button.primary:disabled {
+     flex-basis: 100%;
+   }
+ }
++
++/* An order under its activity entry (owner request, D-225). */
++.activity__order {
++  margin-top: 0.6rem;
++}
++.activity__order > summary {
++  cursor: pointer;
++  width: fit-content;
++  font-size: var(--text-sm);
++  font-weight: 600;
++  color: var(--brand-strong);
++}
++.activity__order-body {
++  margin-top: 0.5rem;
++  padding: 0.75rem 0.9rem;
++  border-radius: var(--radius-sm);
++  background: var(--sunken);
++  font-size: var(--text-sm);
++}
++.activity__order-head {
++  margin: 0 0 0.5rem;
++  overflow-wrap: anywhere;
++}
++.activity__order-lines {
++  list-style: none;
++  margin: 0;
++  padding: 0;
++  display: grid;
++  gap: 0.3rem;
++}
++.activity__order-lines li,
++.activity__order-totals div {
++  display: flex;
++  justify-content: space-between;
++  gap: 1rem;
++}
++.activity__order-lines li > span:last-child,
++.activity__order-totals dd {
++  font-variant-numeric: tabular-nums;
++  white-space: nowrap;
++}
++.activity__order-note {
++  color: var(--muted);
++}
++.activity__order-totals {
++  margin: 0.6rem 0 0;
++  padding-top: 0.5rem;
++  border-top: 1px dashed var(--line);
++  display: grid;
++  gap: 0.2rem;
++}
++.activity__order-totals dt {
++  color: var(--muted);
++}
++.activity__order-totals dd {
++  margin: 0;
++}
++.activity__order-totals div:last-child {
++  font-weight: 700;
++}
+diff --git a/docs/checklist.md b/docs/checklist.md
+index bf93445..740ea64 100644
+--- a/docs/checklist.md
++++ b/docs/checklist.md
+@@ -123,6 +123,18 @@ In progress (tasks in `architecture.md` §12, D-207, D-222).
+ - [ ] 5.5 Suppliers and purchase orders, weighted-average cost
+ - [ ] 5.6 Food cost report
+ 
++## Owner requests, December 2026 (in progress)
++
++Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, a patch file per phase.
++
++- [x] Phase 1 (D-225): mobile number required at sign-up and shown on Account and the Super Admin's restaurant page; a waiter for every order staff take; order details from the activity log; working copy buttons everywhere
++- [ ] Phase 2: no table closed without its bill
++- [ ] Phase 3: Cloudflare email (verification, password reset, invitations), staff invitation by mobile with WhatsApp
++- [ ] Phase 4: social links and guest feedback
++- [ ] Phase 5: 3D floor view with movable tables
++- [ ] Phase 6: Super Admin clears a restaurant's data
++- [ ] Phase 7: restaurant setup manual and final review
++
+ ## Phases 6–8
+ 
+ Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
+@@ -676,7 +688,15 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
+ | `apps/console/e2e/journey.spec.ts` | extended (the owner opens Recipes, adds 150 g Paneer to Paneer Tikka · Half, sees portion cost ₹60.00 and food cost 31.6 % before saving, and the row after) | Chromium | D-223 |
+ | `apps/api/src/modules/gateway/gateway.test.ts` | +1, updated (on Starter: the page shows the saved account with `inPlan: false`, saving and checking keys 403 `FEATURE_NOT_IN_PLAN`, guests not offered online payment and cannot start one, a payment started before the change is recorded by the phone and the webhook, keys can be removed) | Workers | D-224 |
+ | `apps/console/src/lib/home.test.ts` | +1 (the home page's example bill: CGST equals SGST, the total is whole rupees and adds up, the two payments sum to the total) | Node | home page |
+-| **Total** | **1088** unit/integration (293 shared, 634 api, 108 console, 53 guest) + **34** end-to-end | | |
++| `apps/api/src/modules/registration/registration.test.ts` | +1 (the mobile number is required; missing, empty or too short 422; `98765 43210` stored as `+919876543210` and returned by `/auth/me`) | Workers | D-225 |
++| `apps/api/src/modules/platform/platform.test.ts` | updated (the restaurant list carries the owner's mobile) | Workers | D-225 |
++| `apps/api/src/modules/orders/staff-orders.test.ts` | +3 (automatic assignment off and nobody on duty: the order staff take gives the table a waiter, not the owner; an on-duty waiter is preferred; a waiter assigned by hand is kept; the Super Admin reads a restaurant's order, another restaurant's id 404, an owner 403) | Workers | D-225 |
++| `apps/console/src/lib/format.test.ts` | +1 (mobile numbers shown with spaces, *Not given* when missing) | Node | D-225 |
++| `apps/console/src/lib/activity.test.ts` | +2 (which entries link to an order and where from; order lines in words) | Node | D-225 |
++| `apps/console/src/lib/copy.test.ts` | 3 (Clipboard API; fallback when it is refused; failure reported) | Node | D-225 |
++| `apps/console/e2e/journey.spec.ts` | extended (sign-up needs the mobile number; *Copy link* copies the invitation link to the clipboard) | Chromium | D-225 |
++| `packages/shared/src/registration.test.ts` | +1, updated (the mobile number is required; spaces, dashes, brackets and a leading 0 accepted, 10-digit Indian numbers get +91; empty or too short refused) | Node | D-225 |
++| **Total** | **1100** unit/integration (295 shared, 638 api, 114 console, 53 guest) + **34** end-to-end | | |
+ 
+ ### External integrations
+ | Integration | Status |
+diff --git a/docs/decisions.md b/docs/decisions.md
+index a53bd22..87b2fdb 100644
+--- a/docs/decisions.md
++++ b/docs/decisions.md
+@@ -228,4 +228,5 @@ To change a decision, add a new entry that supersedes it instead of editing the
+ | D-221 | 2026-12-18 | **No two source files may differ only in letter case.** The game components were `TicTacToe.tsx` beside the rules file `tictactoe.ts`; on macOS (and Windows) the file system ignores case, so `import('./TicTacToe')` loaded the rules file and the guest build failed there, while Linux CI passed. The components are now `<Name>Game.tsx`. `scripts/check-file-case.mjs` runs first in `pnpm check` and fails on any pair of tracked `.ts/.tsx/.js/.mjs` files whose names match once the extension is dropped and case ignored | Accepted |
+ | D-222 | 2026-12-18 | **Inventory 5.1: ingredients and a stock ledger per outlet.** Ingredients belong to the restaurant (one list for every outlet), so creating, editing, archiving and restoring them needs `inventory.manage` **and** every outlet; stock is per outlet and follows the member's outlet scope (`inventory.view` to read, `inventory.manage` to change; other outlets 404). Quantities are whole grams, millilitres or pieces; costs are integer paise per 1,000 units (₹/kg, ₹/L, ₹ per piece × 1,000), so nothing is stored as a fraction. Every change is a `stock_movements` row (kind, signed quantity, balance after, cost at the time, reason, who) written in the same D1 batch as the `stock_levels` balance, so the balance always equals the ledger sum (tested). A unique `(kind, source_id, ingredient_id)` lets later tasks (5.3 sales, 5.5 receipts) move stock exactly once per cause. Stock may go below zero (D-207: a sale is never blocked). Opening stock can be set once per outlet and ingredient, guarded in the batch; later corrections are counts (5.4). The unit cannot change once stock has moved, also guarded in the batch. The plan feature `inventory` is checked on the server for reads and writes (`requireFeature`, 403 `FEATURE_NOT_IN_PLAN`), not only by hiding the page. `inventory` is not added to the released plan features until enough of Phase 5 works. Found while building it: in a one-table select Drizzle writes select-list columns without the table name, so a correlated subquery there must name the outer table; `qualified(column)` does that, and the kitchen station counts and the staff hand-over query now use it too (both were already right because of their column names and an extra guard; the change makes them safe against future edits, and their tests now check those numbers). |
+ | D-223 | 2026-12-19 | **Inventory 5.2: recipes and portion cost.** A recipe belongs to a menu target, either a price option of a dish (`menu_item_variants`) or an add-on option (`addon_options`), never to the dish as a whole, because Half and Full use different amounts. `recipe_lines` holds one row per target and ingredient (exactly one target set, enforced by a CHECK; partial unique indexes keep each ingredient once per target; composite foreign keys with `tenant_id` to the target and the ingredient). Menu targets and ingredients are archived, never deleted, so the keys always hold. Recipes are restaurant-wide like the menu and ingredients: reading needs `inventory.view`, saving needs `inventory.manage` and every outlet, and the plan feature `inventory` is checked on the server. Quantities are whole grams, millilitres or pieces (1 to 100,000, at most 30 lines). Portion cost = Σ quantity × cost per 1,000 units, summed exactly and rounded half up once per recipe (`recipeCostMinor`), from the ingredients' **current** costs, so it moves when costs change (weighted-average costs arrive with 5.5). Food cost % is shown in basis points rounded half up (`foodCostBps`), none for a free option, and highlighted from 40 %. Saving replaces the whole recipe (delete then insert) in one batch with a guard that every ingredient is still in use and the audit entry (entity: the dish or the add-on group; data: option, before, after, cost). An archived ingredient stays visible in a recipe so nothing disappears silently, but the recipe cannot be saved until it is taken out. An ingredient used in any recipe keeps its unit (409, also guarded in the batch), like one whose stock has moved. Stock is not yet taken when orders are confirmed: that is 5.3, and the screen says so. |
+-| D-224 | 2026-12-19 | **Online payments are a plan feature, checked on the server** (owner decision). `online_payments` was recorded on Professional and Enterprise but every plan could use it. Now `requireFeature(…, 'online_payments')` refuses saving and checking Razorpay keys (403 `FEATURE_NOT_IN_PLAN`), guests are offered *Pay online* only when the plan includes it, and starting a payment is refused (409, the same plain message as an account switched off). Reading the Online payments page and removing the keys stay open, so a restaurant that moves to a plan without it still sees its saved account (`inPlan: false`, with a notice and a link to the Subscription page) and can disconnect it. Confirming a payment already started and Razorpay webhooks are **never** gated by plan: money a guest has paid is always recorded. Plan features are read at each request from the restaurant's current plan, so moving up or down takes effect at once. The demo seed now registers on a Professional trial so the demo shows online payments and inventory. |
+\ No newline at end of file
++| D-224 | 2026-12-19 | **Online payments are a plan feature, checked on the server** (owner decision). `online_payments` was recorded on Professional and Enterprise but every plan could use it. Now `requireFeature(…, 'online_payments')` refuses saving and checking Razorpay keys (403 `FEATURE_NOT_IN_PLAN`), guests are offered *Pay online* only when the plan includes it, and starting a payment is refused (409, the same plain message as an account switched off). Reading the Online payments page and removing the keys stay open, so a restaurant that moves to a plan without it still sees its saved account (`inPlan: false`, with a notice and a link to the Subscription page) and can disconnect it. Confirming a payment already started and Razorpay webhooks are **never** gated by plan: money a guest has paid is always recorded. Plan features are read at each request from the restaurant's current plan, so moving up or down takes effect at once. The demo seed now registers on a Professional trial so the demo shows online payments and inventory. |
++| D-225 | 2026-12-20 | **Owner requests, Phase 1** (plan `plan-owner-requests-2026-12.md`). (1) **A mobile number is required at sign-up**: `mobileNumberSchema` trims, accepts spaces, dashes and brackets, turns a 10-digit Indian mobile (or one with a leading 0) into `+91…` and stores E.164 in `users.phone_e164`; the session user carries `phoneE164`, the owner's Account page shows it and the Super Admin's restaurant page shows the owner's mobile. Accounts made before this have none and show *Not given*. (2) **Orders staff take always get a waiter** (owner decision "on duty, else any"): when a table has no active assignment, `takeOrder` assigns one even if the outlet's automatic assignment is off: the on-duty table server with the fewest open tables, else the outlet's least busy waiter (then owner or manager). A waiter assigned by hand is never replaced. The response names the waiter and the Take order screen says who it is, or that none could be given. (3) **Order details in the activity log**: an entry about an order has *Show order*, which loads the order (lines, options, add-ons, notes, totals) when opened, from `GET /tenant/orders/:id` for the restaurant (its own permissions) and the new `GET /platform/tenants/:tenantId/orders/:orderId` for the Super Admin (scoped to that restaurant: another restaurant's order is 404). (4) **One copy button**: `CopyButton` copies with the Clipboard API, falls back to a hidden text area, shows *Copied* or that copying was blocked (select the link instead), and announces it; used for invitation links, the Razorpay webhook address, table QR links and password reset links. |
+diff --git a/docs/plan-owner-requests-2026-12.md b/docs/plan-owner-requests-2026-12.md
+new file mode 100644
+index 0000000..758964c
+--- /dev/null
++++ b/docs/plan-owner-requests-2026-12.md
+@@ -0,0 +1,171 @@
++# Owner requests, December 2026: implementation plan
++
++This plan covers the eleven owner requirements dated 2026-12-20. The work is split into phases. Each phase is finished, tested and documented before the next one starts. The checklist at the end is ticked only when an item is implemented, tested **and** documented. The same items are also listed in `docs/checklist.md`.
++
++## What exists today (reviewed before planning)
++
++| Area | Where | Relevant facts |
++| --- | --- | --- |
++| Registration | `modules/registration`, `pages/Register.tsx`, `shared/registration.ts` | `phone` is optional and stored on `users.phone_e164` for the owner. It is not shown anywhere. |
++| Account page, Super Admin restaurant page | `pages/Account.tsx`, `pages/admin/AdminTenant.tsx`, `modules/platform` | Neither shows a phone number. |
++| Staff order entry | `modules/orders/service.ts` (`takeStaffOrder`), `modules/staff/repo.ts` (`autoAssign`) | A table gets a waiter only when the outlet assigns automatically **and** a waiter is on duty. An order taken at the counter by a counter member therefore often leaves the table without a waiter. |
++| Floor | `pages/Floor.tsx`, `modules/floor` | A list of tiles by floor with waiter hand-over (`WaiterControl`). Tables have `seats` but no position. The public home page has a CSS 3D floor (`components/home/Scenes.tsx`, `lib/home.ts` `chairPlaces`). |
++| Closing a table | `modules/dining/service.ts` `closeDiningSession`, `pages/OpenTables.tsx` | Closes the sitting whatever its bills say. Orders stay in the database, but an unbilled sitting can no longer be billed from Bills. |
++| Activity log | `components/AuditTable.tsx`, `modules/audit` | Order entries show only the summary stored in the audit row, not the dishes. |
++| Copy buttons | Staff (invite link), Tables (QR link), Online payments (webhook URL), Super Admin reset link | They are written differently. Two give no feedback, and they fail silently when the clipboard API is missing. |
++| Email | none | DineGrid sends no email. Password reset is a link a Super Admin makes (D-205). Invitations are links copied by hand. There is no email verification. |
++| Invitations | `modules/invitations`, `pages/Staff.tsx`, `pages/AcceptInvite.tsx` | The email is required (`invitations.email NOT NULL`). The invited person signs up with that email. There is no name or phone. |
++| Restaurant profile | `tenant_profiles`, `pages/Branding.tsx` | It has a website and contact details. It has no social links and no guest feedback. |
++| Super Admin | `pages/admin/*`, `modules/platform` | Restaurants can be approved, suspended and reactivated. Their data cannot be cleared. |
++
++## Delivery
++
++Owner decision: each finished phase is delivered as one patch file. Nothing is committed or pushed.
++
++## Phases and order
++
++The phases are ordered by dependency and risk. Small, self-contained fixes come first. Email comes before invitations, because invitations need it. The 3D floor comes after the table-close rule, so the new view shows the same close prompt. The manual comes last, so it describes the finished application.
++
++### Phase 1: small fixes (requirements 2, 3, 6, 9)
++
++- **2. Phone number required at registration.**
++  - `registrationSchema.phone` becomes required.
++  - The register form marks it required and validates it on the client.
++  - The owner's phone is shown on the Account page (from `/auth/me`) and on the Super Admin restaurant page (the owner's phone, from the platform tenant detail).
++  - Restaurants registered before this show "Not given". No migration is needed, because the column exists.
++  - Tests: registration (missing phone → 422; saved phone), platform detail returns the owner phone, `me` returns the phone.
++- **3. A waiter for orders taken at the counter.**
++  - **Owner decision:** when staff take an order and the table has no waiter, the table is given a waiter even if the outlet's automatic assignment is off. The order is: the person who took the order if they are an on-duty waiter, then the on-duty waiter with the fewest open tables. If no one is on duty, it falls back to the least busy active waiter of the outlet.
++  - A waiter assigned by hand is never replaced.
++  - The assignment is saved in the same batch as the order and announced like any assignment.
++  - The order DTO and the Take order confirmation say who the waiter is, and Floor and My tables show it as today.
++  - Tests: counter member takes an order with auto-assign off → a waiter is assigned and saved; nobody on duty → an active waiter is assigned; a hand-assigned waiter is kept.
++- **6. Order details in the activity log.**
++  - An order entry (`entityType = 'order'`) can be opened to show the order: number, table, source, status, each dish with its option, add-ons, quantity and price, the note and the totals. This reads `GET /tenant/orders/:id` with the reader's own permissions.
++  - If the reader may not see orders, the entry says so.
++  - Tests: console unit test for picking the order entries, and e2e (open an order entry in the activity log and see its dishes).
++- **9. Copy buttons.**
++  - One `CopyButton` component is used everywhere:
++    - it uses the clipboard API, and falls back to a hidden text area where that API is missing;
++    - it shows "Copied" or "Could not copy, select the link instead" and announces the result to screen readers;
++    - it has the same size and alignment as the other buttons in its row.
++  - The four places that copy links move to it, and the link text next to them wraps instead of overflowing on phones.
++  - Tests: unit test for the fallback, e2e (copy the invite link and read the clipboard), visual check at 390, 820 and 1440 px.
++
++### Phase 2: no table closes with an unbilled order (requirement 5)
++
++- **Server rule.** A sitting may be closed only when every order that was not turned down is on a bill that was issued or paid, or the sitting has no orders. Otherwise closing answers 409 `BILL_REQUIRED` with the number of orders not yet billed.
++  - The check is guarded inside the close batch, so an order sent at the same moment cannot slip through.
++  - Closing a table from **any** screen (Open tables, Floor, My tables) goes through this rule.
++- **Prompt.** The console shows "This table has orders without a bill" with **Prepare bill** (opens Bills at that table's sitting) and **Cancel**. Nothing is closed and no order is lost.
++- **Idle sweeps.** An automatic close of an idle sitting follows the same rule: a sitting with unbilled orders stays open and shows on Floor as waiting for a bill.
++- **Tests:** API (close refused with an unbilled order; allowed after the bill is issued; allowed for a sitting with only turned-down orders; idle sweep keeps it open), e2e (staff take an order, try to close, get the prompt, prepare the bill, close).
++
++### Phase 3: transactional email (requirement 10) and the staff invitation (requirement 11)
++
++- **Configuration.**
++  - A `send_email` binding `EMAIL` in `wrangler.jsonc` for staging and production.
++  - `EMAIL_FROM` (`DineGrid <no-reply@dinegrid.in>`) and `APP_BASE_URL` (`https://dinegrid.in`) are vars.
++  - Locally there is no binding: emails are not sent, and the log records the kind of email and the recipient's domain, never the link.
++  - The setup guide gets a section on onboarding the domain to Cloudflare Email Service.
++- **Mailer** (`lib/email.ts`):
++  - plain-text and HTML templates, with the HTML built from escaped values;
++  - one `sendEmail` that never throws into the request; a failure is logged and reported to the caller as "not sent";
++  - tests use a recording fake binding.
++- **Email verification.**
++  - Migration 0034 adds `users.email_verified_at` and `email_verification_tokens`. A token is random and 32 bytes; only its SHA-256 is stored; it works once and lasts 30 minutes; a new token ends older ones.
++  - Registration sends the verification email using the given template.
++  - `GET /verify-email?token=…` (the console page) posts the token to `POST /api/v1/auth/verify-email`, which marks the account verified.
++  - **Owner decision:** until the email is verified, the account is frozen. The console shows only the Account section, where the person can change their email address (a new link goes to the new address) and use **Send the link again**, which is rate-limited.
++  - The freeze is enforced by the server, not only hidden in the console: every tenant and platform route answers 403 `EMAIL_NOT_VERIFIED`, except sign-in and sign-out, `/auth/me`, verifying, resending and changing the email.
++  - Once the link is used, everything works as before.
++  - Accounts that exist when the migration runs are marked verified, so live restaurants and their staff are not locked out on deploy.
++  - Accepting an invitation from an emailed link counts as verifying that address.
++  - Tests: token stored hashed, expiry, single use, resend rate limit, verified flag in `/auth/me`, the freeze on a tenant route, change email.
++- **Password reset by email.**
++  - **Forgot password?** on the sign-in page sends a reset link to an existing account.
++  - The answer is always the same, so it never reveals whether an account exists.
++  - It is rate-limited per address and per IP and reuses the D-205 tokens and the `/reset-password#…` page.
++  - The Super Admin's **Make reset link** also emails the link when email is configured.
++  - Tests: link sent for an existing account, same answer for an unknown one, rate limit, link works once.
++- **Invitations (11).**
++  - Migration 0034 also rebuilds `invitations`: `name` (required), `phone_e164` (required), and `email` becomes optional. The pending-invitation index stays unique per email when one is given.
++  - Form fields:
++    - Name (required)
++    - Mobile number (required)
++    - Email (optional)
++    - Role
++    - Outlets
++  - Creating the invitation shows **Copy link** and **Send WhatsApp**. Send WhatsApp opens `https://wa.me/<digits>?text=…` with the given message, using the name, restaurant, role label and link.
++  - If an email was given, the invitation is emailed and the screen says whether it was sent.
++  - Accepting an invitation without an email asks for the person's email.
++  - Accepting through an emailed link marks that email verified.
++  - Tests: API (name and phone required, email optional, email sent only when given, accept without email asks for one), console unit test for the WhatsApp link and message, e2e (invite without email, copy link, accept).
++
++### Phase 4: social links and guest feedback (requirement 1)
++
++- **Profile settings.** Migration 0035 adds to `tenant_profiles`:
++  - `social_enabled` (off by default);
++  - `google_review_url`, `instagram_url`;
++  - `social_links`, a JSON list of up to 5 `{label, url}`, https only.
++- **Feedback table.** Migration 0035 also adds `guest_feedback`: tenant, outlet, sitting, optional rating 1 to 5, message up to 1,000 characters, created_at. There is one per guest session per sitting, and it is rate-limited.
++- **Console.** A **Reviews and feedback** section on Branding with an on/off switch, the Google review and Instagram links, other links ("suggest another link": label and URL), and a preview. A **Feedback** page lists what guests wrote, per outlet, with permission `feedback.view` for owner and managers.
++- **Guest app.** When the feature is on, the guest sees "Thanks for visiting" with **Leave a Google review**, **Instagram** and the other links, and a feedback box. This appears once the bill is paid or the table is closed, and from the account tab during the sitting.
++- **Tests:** API (settings validation, https only, feature off → no links in the guest payload, feedback once per sitting, tenant isolation), guest unit test, e2e (turn on, pay or close, see the links, send feedback, read it in the console).
++
++### Phase 5: 3D floor view (requirement 4)
++
++- **Positions.** Migration 0036 adds `dining_tables.pos_x` and `pos_y` (nullable, 0 to 1,000) and an `arranged_at` per floor.
++  - `PUT /tenant/branches/:id/floors/:floorId/layout` saves positions, with permission `table.manage`.
++  - Tables without a position are laid out in a grid until moved.
++- **View.**
++  - The Floor page gets a **List | 3D** switch at the top right, remembered per device. The current list is unchanged.
++  - The 3D view reuses the home page's table, chair and status styles: chairs equal to `seats` around each table; a round table for fewer than 4 seats; a square table for 4; a long table for 5 or more.
++  - Selecting a table opens a side panel with what the tile shows today: status, time, orders, waiter with the existing hand-over control, Take order, and Close (with the Phase 2 prompt).
++  - Live order, staff-request and waiter-called notifications appear as pins on the table and as the existing alerts.
++- **Moving tables.** **Arrange tables** lets people with `table.manage` drag tables, with a keyboard alternative (arrow keys move the selected table), then **Save layout** or **Cancel**.
++- **Tests:** unit (table shape and chair count per seat count, grid fallback, position clamping), API (layout save validation, other outlet 404, permission), e2e (switch to 3D, see a 6-seat table with 6 chairs, move a table and save, hand over a waiter from the panel), visual check at three widths.
++
++### Phase 6: clear a restaurant's data (requirement 8)
++
++- **Super Admin action (owner decision: delete everything).** A Super Admin can clear all the data of a selected restaurant.
++  - Confirming requires typing the restaurant's address name (slug) and a reason.
++  - It is refused for an active restaurant until it has been suspended, so it cannot be clicked by accident.
++- **What it removes.** A server routine deletes every row with that `tenant_id` in dependency order, in D1 batches, and the restaurant's R2 media.
++  - It also removes the restaurant's members' accounts when they belong to no other restaurant and are not Super Admins.
++  - It keeps the platform audit entry and the tenant row, marked `cleared`, so the action stays on record.
++  - Its D-number decision records which tables are cleared and that tax records (invoices) are removed with it.
++- **Tests:** API (only Super Admin; a slug mismatch is refused; an active restaurant is refused; after clearing, no row of that tenant remains in any table (checked against the schema list) and other restaurants are untouched), e2e.
++
++### Phase 7: setup manual (requirement 7) and final review
++
++- **Manual.** `docs/restaurant-setup-manual.md` is a step-by-step guide in the order given, with what each screen does, where to find it and what the owner should check:
++  1. logo and colours
++  2. outlet
++  3. tables
++  4. QR codes
++  5. staff
++  6. menu categories
++  7. dishes and add-ons
++  8. settings
++  9. kitchen stations
++  10. dish routing
++
++  It then describes every feature and a table of what each role sees, checked against `ROLE_PERMISSIONS` and the navigation.
++- **Final review.** Check every requirement against this checklist, run the full check and e2e, and update the docs (README, checklist, decisions, release status, product overview, roles and permissions, setup and deployment).
++
++## Checklist
++
++| # | Requirement | Phase | Implemented | Tested | Documented |
++| --- | --- | --- | --- | --- | --- |
++| 1 | Social links and guest feedback | 4 | ☐ | ☐ | ☐ |
++| 2 | Phone required at registration; shown to the owner and the Super Admin | 1 | ☑ | ☑ | ☑ |
++| 3 | Waiter assigned automatically for orders taken at the counter | 1 | ☑ | ☑ | ☑ |
++| 4 | 3D floor view with chairs by seat count, movable tables, hand-over and alerts | 5 | ☐ | ☐ | ☐ |
++| 5 | No table closes with orders not billed | 2 | ☐ | ☐ | ☐ |
++| 6 | Order details in the activity log | 1 | ☑ | ☑ | ☑ |
++| 7 | Restaurant setup manual | 7 | ☐ | ☐ | ☐ |
++| 8 | Super Admin clears a restaurant's data | 6 | ☐ | ☐ | ☐ |
++| 9 | Copy buttons fixed everywhere | 1 | ☑ | ☑ | ☑ |
++| 10 | Cloudflare Email Service: verification, password reset, invitations | 3 | ☐ | ☐ | ☐ |
++| 11 | Staff invitation with name, mobile, optional email, Copy link and WhatsApp | 3 | ☐ | ☐ | ☐ |
+diff --git a/docs/release-status.md b/docs/release-status.md
+index 70c2e86..edf687c 100644
+--- a/docs/release-status.md
++++ b/docs/release-status.md
+@@ -35,14 +35,14 @@
+ | 7 | Takeaway, delivery, reservations, analytics, staff performance | Planned |
+ | 8 | Production hardening, load tests, monitoring, backups | Planned |
+  
+-### Not yet deployed
+- 
+-**DineGrid is not deployed to production.** No Cloudflare account is configured for it, and no production database, bucket or domain exists. Everything below has been verified locally and in CI:
+- 
++### Deployment
++
++Production runs at dinegrid.in and is deployed by the CI workflow from `main` once its checks pass. Every change is first verified locally and in CI:
++
+ - unit and integration tests in the Workers runtime;
+ - Playwright end-to-end tests against `wrangler dev`.
+  
+-Test count: 1088 unit/integration tests and 34 end-to-end journeys.
++Test count: 1100 unit/integration tests and 34 end-to-end journeys.
+  
+ ---
+  
+@@ -72,7 +72,8 @@ Test count: 1088 unit/integration tests and 34 end-to-end journeys.
+ | Orders from platforms | Typed in by staff with source and fulfilment; duplicates refused |
+ | Billing | GST settings, service charge, discounts, gapless invoice numbers per outlet and year, cash / card / UPI, split and partial payments, refunds and credit notes, A4 and 80 mm printing |
+ | Inventory (Professional, Enterprise) | Ingredients, stock per outlet with a ledger, opening stock, reorder levels, history (5.1); recipes with portion cost and food cost % (5.2) |
+-| Operator | Restaurant approval and suspension, plans and prices, per-restaurant pricing and limits, integrations switches and approvals, insights, legal pages, password reset links |
++| Operator | Restaurant approval and suspension, plans and prices, per-restaurant pricing and limits, integrations switches and approvals, insights, legal pages, password reset links, the owner's mobile number, order details in the activity log |
++| Owner requests, Phase 1 (D-225) | Mobile number required at sign-up; a waiter for every order staff take; *Show order* in activity logs; copy buttons that work or say why not |
+  
+ ---
+  
+diff --git a/docs/roles-and-permissions.md b/docs/roles-and-permissions.md
+index de402b9..5194890 100644
+--- a/docs/roles-and-permissions.md
++++ b/docs/roles-and-permissions.md
+@@ -6,7 +6,7 @@ What each person may do in DineGrid, and how the server enforces it. The matrix
+ 
+ | Who | How they are identified | What they reach |
+ |---|---|---|
+-| **Super Admin** (`platformRole = super_admin`) | Staff sign-in session (`__Host-dg_session`) | The **Platform** pages and `/api/v1/platform/*`: restaurants (approve, suspend, reactivate), plans and each restaurant's own price and limits, plan requests, integration providers and connections, legal pages, platform activity. Not a restaurant's day-to-day screens unless also a member of it |
++| **Super Admin** (`platformRole = super_admin`) | Staff sign-in session (`__Host-dg_session`) | The **Platform** pages and `/api/v1/platform/*`: restaurants (approve, suspend, reactivate), plans and each restaurant's own price and limits, plan requests, integration providers and connections, legal pages, platform activity (with each order's details, read only, D-225). Not a restaurant's day-to-day screens unless also a member of it |
+ | **Restaurant member** (one of the eight roles below) | Staff sign-in session; the restaurant comes from the session, never from the browser | `/api/v1/tenant/*`, limited by the role's permissions and, for outlet-limited members, by their outlets |
+ | **Guest at a table** | `__Host-dg_guest` cookie, given when they join a table from its QR code | The table's menu, their table's orders and bill, calling a waiter, asking for the bill; their own verified account (name, preferences, their own orders) |
+ | **Visitor** | Nobody | The home page, pricing, registration, sign-in, legal pages, and a table's public QR look-up |
+diff --git a/packages/shared/src/auth.ts b/packages/shared/src/auth.ts
+index c0ec17b..4f2944e 100644
+--- a/packages/shared/src/auth.ts
++++ b/packages/shared/src/auth.ts
+@@ -68,10 +68,31 @@ export const phoneE164Schema = z
+   .trim()
+   .regex(/^\+[1-9]\d{6,14}$/, 'Enter the number with country code, e.g. +919876543210');
+ 
++/**
++ * A mobile number typed by a person: spaces, dashes, dots and brackets are dropped, and a
++ * 10-digit Indian mobile number (starting 6–9) gets +91. The result is E.164.
++ */
++export function normalisePhoneInput(raw: string): string {
++  const compact = raw.trim().replace(/[\s\-().]/g, '');
++  if (/^[6-9]\d{9}$/.test(compact)) return `+91${compact}`;
++  if (/^0[6-9]\d{9}$/.test(compact)) return `+91${compact.slice(1)}`;
++  return compact;
++}
++
++/** A required mobile number in any common written form, stored as E.164. */
++export const mobileNumberSchema = z
++  .string()
++  .trim()
++  .min(1, 'Mobile number is required')
++  .transform(normalisePhoneInput)
++  .pipe(phoneE164Schema);
++
+ /** The signed-in user, as returned by the API. */
+ export type SessionUser = {
+   id: string;
+   email: string;
+   displayName: string;
++  /** E.164; null for accounts made before a mobile number was asked for. */
++  phoneE164: string | null;
+   platformRole: 'super_admin' | null;
+ };
+diff --git a/packages/shared/src/platform-admin.ts b/packages/shared/src/platform-admin.ts
+index f2f80b6..1818c1b 100644
+--- a/packages/shared/src/platform-admin.ts
++++ b/packages/shared/src/platform-admin.ts
+@@ -24,6 +24,8 @@ export type PlatformTenantDto = {
+   status: TenantStatus;
+   ownerName: string | null;
+   ownerEmail: string | null;
++  /** The owner's mobile number (E.164), given at registration. */
++  ownerPhone: string | null;
+   createdAt: number;
+   updatedAt: number;
+ };
+diff --git a/packages/shared/src/registration.test.ts b/packages/shared/src/registration.test.ts
+index 94a2a6b..73e7200 100644
+--- a/packages/shared/src/registration.test.ts
++++ b/packages/shared/src/registration.test.ts
+@@ -8,6 +8,7 @@ const valid = {
+   ownerName: ' Asha Rao ',
+   email: ' Owner@SpiceGarden.in ',
+   password: 'a long enough password',
++  phone: '+919876543210',
+ };
+ 
+ describe('slugify', () => {
+@@ -58,19 +59,27 @@ describe('registerRestaurantSchema', () => {
+       ownerName: 'Asha Rao',
+       email: 'owner@spicegarden.in',
+       password: 'a long enough password',
++      phone: '+919876543210',
+     });
+   });
+ 
+-  it('accepts an optional phone and Turnstile token', () => {
+-    const parsed = registerRestaurantSchema.parse({
+-      ...valid,
+-      phone: '+919876543210',
+-      turnstileToken: 'token',
+-    });
+-    expect(parsed.phone).toBe('+919876543210');
++  it('accepts a Turnstile token', () => {
++    const parsed = registerRestaurantSchema.parse({ ...valid, turnstileToken: 'token' });
+     expect(parsed.turnstileToken).toBe('token');
+   });
+ 
++  it('requires the mobile number and stores it as E.164 (D-225)', () => {
++    expect(registerRestaurantSchema.safeParse({ ...valid, phone: undefined }).success).toBe(false);
++    for (const typed of ['98765 43210', '098765-43210', '(+91) 98765 43210', '+91 98765 43210']) {
++      expect(registerRestaurantSchema.parse({ ...valid, phone: typed }).phone).toBe(
++        '+919876543210',
++      );
++    }
++    expect(registerRestaurantSchema.parse({ ...valid, phone: '+44 20 7946 0958' }).phone).toBe(
++      '+442079460958',
++    );
++  });
++
+   it('rejects unknown fields (no tenantId, status or role can be smuggled in)', () => {
+     const result = registerRestaurantSchema.safeParse({ ...valid, status: 'active' });
+     expect(result.success).toBe(false);
+@@ -84,7 +93,8 @@ describe('registerRestaurantSchema', () => {
+     ['ownerName', '   '],
+     ['email', 'not-an-email'],
+     ['password', 'short'],
+-    ['phone', '9876543210'],
++    ['phone', ''],
++    ['phone', '12345'],
+     ['turnstileToken', 'x'.repeat(2049)],
+   ])('rejects an invalid %s', (field, value) => {
+     const result = registerRestaurantSchema.safeParse({ ...valid, [field]: value });
+diff --git a/packages/shared/src/registration.ts b/packages/shared/src/registration.ts
+index c663b68..4d65fb4 100644
+--- a/packages/shared/src/registration.ts
++++ b/packages/shared/src/registration.ts
+@@ -1,5 +1,5 @@
+ import { z } from 'zod';
+-import { displayNameSchema, emailSchema, newPasswordSchema, phoneE164Schema } from './auth';
++import { displayNameSchema, emailSchema, mobileNumberSchema, newPasswordSchema } from './auth';
+ import { PLAN_CODES } from './subscriptions';
+ import { isReservedSlug, isValidSlug, SLUG_MAX_LENGTH, SLUG_MIN_LENGTH } from './platform';
+ 
+@@ -31,7 +31,8 @@ export const registerRestaurantSchema = z.strictObject({
+   ownerName: displayNameSchema,
+   email: emailSchema,
+   password: newPasswordSchema,
+-  phone: phoneE164Schema.optional(),
++  /** The owner's mobile number (required since 2026-12). */
++  phone: mobileNumberSchema,
+   /** The plan to trial; defaults to DEFAULT_SIGNUP_PLAN. Must be a public plan. */
+   planCode: z.enum(PLAN_CODES).optional(),
+   /** Required when the server has Turnstile configured (it always is outside local dev). */
+diff --git a/packages/shared/src/subscriptions.test.ts b/packages/shared/src/subscriptions.test.ts
+index 0560be3..94cf181 100644
+--- a/packages/shared/src/subscriptions.test.ts
++++ b/packages/shared/src/subscriptions.test.ts
+@@ -95,6 +95,7 @@ describe('plan and subscription schemas', () => {
+       ownerName: 'A',
+       email: 'a@b.co',
+       password: 'x'.repeat(10),
++      phone: '+919876543210',
+     };
+     expect(registerRestaurantSchema.safeParse({ ...base, planCode: 'professional' }).success).toBe(
+       true,
+diff --git a/scripts/seed-demo.mjs b/scripts/seed-demo.mjs
+index a8ea607..77fd000 100644
+--- a/scripts/seed-demo.mjs
++++ b/scripts/seed-demo.mjs
+@@ -149,6 +149,7 @@ async function signInOwner() {
+       ownerName: owner.name,
+       email: owner.email,
+       password: owner.password,
++      phone: '+919876543210',
+       // Professional, so the demo shows online payments and inventory (plan features).
+       planCode: 'professional',
+     });

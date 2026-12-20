@@ -24,6 +24,8 @@ export type PlatformTenantDto = {
   status: TenantStatus;
   ownerName: string | null;
   ownerEmail: string | null;
+  /** The owner's mobile number (E.164), given at registration. */
+  ownerPhone: string | null;
   createdAt: number;
   updatedAt: number;
 };

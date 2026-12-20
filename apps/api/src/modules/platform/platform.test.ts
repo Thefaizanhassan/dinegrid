@@ -59,7 +59,10 @@ describe('tenant list and detail', () => {
         name: `${marker} Kitchen ${i}`,
         status: i === 0 ? 'pending' : 'active',
       });
-      const owner = await createUser({ displayName: `Owner ${i}` });
+      const owner = await createUser({
+        displayName: `Owner ${i}`,
+        phoneE164: i === 2 ? '+919812345678' : null,
+      });
       await addMember(t.id, owner.id);
       created.push({ t, owner });
     }
@@ -74,6 +77,7 @@ describe('tenant list and detail', () => {
     expect(page1.body?.data.tenants[0]).toMatchObject({
       ownerName: 'Owner 2',
       ownerEmail: created[2]!.owner.email,
+      ownerPhone: '+919812345678',
       status: 'active',
     });
     const cursor = page1.body?.meta.nextCursor;

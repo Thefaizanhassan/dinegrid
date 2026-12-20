@@ -31,6 +31,7 @@ export function toSessionUser(user: AuthContext['user']): SessionUser {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
+    phoneE164: user.phoneE164,
     platformRole: user.platformRole,
   };
 }

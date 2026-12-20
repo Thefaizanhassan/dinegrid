@@ -6,12 +6,14 @@ import {
   dayLabel,
   describeActivity,
   groupOf,
+  orderPathOf,
   timeText,
   type ActivityGroup,
   type ActivityNames,
 } from '../lib/activity';
 import { request, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { AuditOrder } from './AuditOrder';
 import { Icon, type IconName } from './Icon';
 import { Alert, Loading, SelectField, TextField } from './ui';
 
@@ -55,6 +57,7 @@ export function AuditTable({
   /** Platform log only: one restaurant's entries. */
   tenantId?: string;
 }) {
+  const platform = path.startsWith('/platform');
   const [action, setAction] = useState('');
   const [search, setSearch] = useState('');
   const [entries, setEntries] = useState<AuditLogDto[]>([]);
@@ -186,6 +189,9 @@ export function AuditTable({
                         </div>
                       ))}
                     </dl>
+                  ) : null}
+                  {orderPathOf(entry, platform) ? (
+                    <AuditOrder path={orderPathOf(entry, platform) ?? ''} />
                   ) : null}
                 </div>
               </li>

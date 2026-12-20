@@ -149,6 +149,7 @@ async function signInOwner() {
       ownerName: owner.name,
       email: owner.email,
       password: owner.password,
+      phone: '+919876543210',
       // Professional, so the demo shows online payments and inventory (plan features).
       planCode: 'professional',
     });

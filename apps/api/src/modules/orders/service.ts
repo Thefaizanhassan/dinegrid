@@ -551,6 +551,17 @@ export async function getOrder(tdb: TenantDb, ctx: TenantContext, id: string): P
   return order;
 }
 
+/**
+ * One order of a restaurant for the Super Admin's activity log (support work). The caller
+ * has checked the platform role; the read stays inside `tdb`'s restaurant.
+ */
+export async function orderForPlatform(tdb: TenantDb, id: string): Promise<OrderDto> {
+  const row = isUuid(id) ? await repo.findOrder(tdb, id) : undefined;
+  const [order] = row ? await loadOrders(tdb, [row]) : [];
+  if (!order) throw errors.notFound('Order');
+  return order;
+}
+
 const alreadyDecided = (status: OrderStatus) =>
   errors.conflict(
     status === 'confirmed'
@@ -799,10 +810,12 @@ export async function takeOrder(
         },
         now,
       ),
-      // D-210: the table goes to whoever took the order if they are on duty, else fairly.
+      // D-210, D-225: a table without a waiter gets one, whatever the outlet's automatic
+      // assignment setting: whoever took the order if they are an on-duty waiter, else the
+      // least busy on-duty waiter, else the outlet's least busy waiter.
       ...staffRepo.autoAssign(
         tdb,
-        { branchId: table.branchId, tableId: table.id, prefer: ctx.membership.id },
+        { branchId: table.branchId, tableId: table.id, prefer: ctx.membership.id, always: true },
         now,
       ).statements,
     ]);

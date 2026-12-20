@@ -60,6 +60,7 @@ function signup(client: TestClient, extra: Record<string, unknown> = {}) {
     ownerName: 'Asha',
     email: `plan-owner-${seq}-${Date.now()}@example.com`,
     password: PASSWORD,
+    phone: '+919876543210',
     ...extra,
   });
 }

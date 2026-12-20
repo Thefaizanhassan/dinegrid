@@ -68,10 +68,31 @@ export const phoneE164Schema = z
   .trim()
   .regex(/^\+[1-9]\d{6,14}$/, 'Enter the number with country code, e.g. +919876543210');
 
+/**
+ * A mobile number typed by a person: spaces, dashes, dots and brackets are dropped, and a
+ * 10-digit Indian mobile number (starting 6–9) gets +91. The result is E.164.
+ */
+export function normalisePhoneInput(raw: string): string {
+  const compact = raw.trim().replace(/[\s\-().]/g, '');
+  if (/^[6-9]\d{9}$/.test(compact)) return `+91${compact}`;
+  if (/^0[6-9]\d{9}$/.test(compact)) return `+91${compact.slice(1)}`;
+  return compact;
+}
+
+/** A required mobile number in any common written form, stored as E.164. */
+export const mobileNumberSchema = z
+  .string()
+  .trim()
+  .min(1, 'Mobile number is required')
+  .transform(normalisePhoneInput)
+  .pipe(phoneE164Schema);
+
 /** The signed-in user, as returned by the API. */
 export type SessionUser = {
   id: string;
   email: string;
   displayName: string;
+  /** E.164; null for accounts made before a mobile number was asked for. */
+  phoneE164: string | null;
   platformRole: 'super_admin' | null;
 };

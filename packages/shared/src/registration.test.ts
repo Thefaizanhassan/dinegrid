@@ -8,6 +8,7 @@ const valid = {
   ownerName: ' Asha Rao ',
   email: ' Owner@SpiceGarden.in ',
   password: 'a long enough password',
+  phone: '+919876543210',
 };
 
 describe('slugify', () => {
@@ -58,17 +59,25 @@ describe('registerRestaurantSchema', () => {
       ownerName: 'Asha Rao',
       email: 'owner@spicegarden.in',
       password: 'a long enough password',
+      phone: '+919876543210',
     });
   });
 
-  it('accepts an optional phone and Turnstile token', () => {
-    const parsed = registerRestaurantSchema.parse({
-      ...valid,
-      phone: '+919876543210',
-      turnstileToken: 'token',
-    });
-    expect(parsed.phone).toBe('+919876543210');
+  it('accepts a Turnstile token', () => {
+    const parsed = registerRestaurantSchema.parse({ ...valid, turnstileToken: 'token' });
     expect(parsed.turnstileToken).toBe('token');
+  });
+
+  it('requires the mobile number and stores it as E.164 (D-225)', () => {
+    expect(registerRestaurantSchema.safeParse({ ...valid, phone: undefined }).success).toBe(false);
+    for (const typed of ['98765 43210', '098765-43210', '(+91) 98765 43210', '+91 98765 43210']) {
+      expect(registerRestaurantSchema.parse({ ...valid, phone: typed }).phone).toBe(
+        '+919876543210',
+      );
+    }
+    expect(registerRestaurantSchema.parse({ ...valid, phone: '+44 20 7946 0958' }).phone).toBe(
+      '+442079460958',
+    );
   });
 
   it('rejects unknown fields (no tenantId, status or role can be smuggled in)', () => {
@@ -84,7 +93,8 @@ describe('registerRestaurantSchema', () => {
     ['ownerName', '   '],
     ['email', 'not-an-email'],
     ['password', 'short'],
-    ['phone', '9876543210'],
+    ['phone', ''],
+    ['phone', '12345'],
     ['turnstileToken', 'x'.repeat(2049)],
   ])('rejects an invalid %s', (field, value) => {
     const result = registerRestaurantSchema.safeParse({ ...valid, [field]: value });

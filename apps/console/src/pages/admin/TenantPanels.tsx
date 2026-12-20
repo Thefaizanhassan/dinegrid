@@ -13,6 +13,7 @@ import { Alert, Loading, StatusBadge } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime, formatInr } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
+import { CopyButton } from '../../components/CopyButton';
 
 /** One restaurant's trading, for support and sales conversations (owner request). */
 export function TenantInsights({ tenantId }: { tenantId: string }) {
@@ -141,12 +142,10 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
   const [busyFor, setBusyFor] = useState<string | null>(null);
   const [link, setLink] = useState<PasswordResetLinkDto | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   async function makeLink(userId: string) {
     setBusyFor(userId);
     setError(null);
-    setCopied(false);
     try {
       const { link: made } = await api.post<{ link: PasswordResetLinkDto }>(
         `/platform/tenants/${tenant.id}/password-reset-links`,
@@ -157,16 +156,6 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
       setError(errorMessage(e));
     } finally {
       setBusyFor(null);
-    }
-  }
-
-  async function copy() {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link.url);
-      setCopied(true);
-    } catch {
-      setError('Copying is blocked in this browser: select the link and copy it by hand.');
     }
   }
 
@@ -218,9 +207,7 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
             leaving this page.
           </p>
           <div className="actions">
-            <button type="button" className="primary small" onClick={copy}>
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
+            <CopyButton text={link.url} className="primary small" />
             <a className="button small" href={mail}>
               Write an email
             </a>

@@ -95,6 +95,7 @@ describe('plan and subscription schemas', () => {
       ownerName: 'A',
       email: 'a@b.co',
       password: 'x'.repeat(10),
+      phone: '+919876543210',
     };
     expect(registerRestaurantSchema.safeParse({ ...base, planCode: 'professional' }).success).toBe(
       true,

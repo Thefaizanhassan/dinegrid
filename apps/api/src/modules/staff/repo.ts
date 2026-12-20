@@ -347,6 +347,27 @@ function candidateSql(tdb: TenantDb, branchId: string, prefer: string | null): S
     LIMIT 1`;
 }
 
+/**
+ * Fallback for orders staff take (D-225): when nobody is on duty, the outlet's least busy
+ * member who may serve its tables, waiters before owners and managers. NULL when the outlet
+ * has no such member.
+ */
+function anyServerSql(tdb: TenantDb, branchId: string): SQL {
+  const mine = sql`a.tenant_id = ${tdb.tenantId} AND a.branch_id = ${branchId}
+    AND a.waiter_membership_id = m.id`;
+  return sql`SELECT m.id FROM ${memberships} m
+    WHERE m.tenant_id = ${tdb.tenantId}
+      AND ${eligibleWaiterSql(tdb, sql`m.id`, branchId)}
+    ORDER BY (m.role = 'waiter') DESC,
+      (SELECT count(*) FROM ${tableAssignments} a WHERE ${mine} AND a.released_at IS NULL
+        AND EXISTS (SELECT 1 FROM ${diningSessions} s WHERE s.tenant_id = a.tenant_id
+          AND s.table_id = a.table_id AND s.status = 'open')),
+      (SELECT count(*) FROM ${tableAssignments} a WHERE ${mine} AND a.released_at IS NULL),
+      coalesce((SELECT max(a.assigned_at) FROM ${tableAssignments} a WHERE ${mine}), 0),
+      m.id
+    LIMIT 1`;
+}
+
 export type AutoAssignInput = {
   branchId: string;
   tableId: string;
@@ -356,6 +377,11 @@ export type AutoAssignInput = {
   handoverFromId?: string | null;
   /** Leave out the outbox event (the caller sends its own). */
   quiet?: boolean;
+  /**
+   * An order staff took (D-225): assign even when the outlet does not assign automatically,
+   * and when nobody is on duty fall back to the outlet's least busy server.
+   */
+  always?: boolean;
 };
 
 /**
@@ -369,8 +395,11 @@ export type AutoAssignInput = {
  */
 export function autoAssign(tdb: TenantDb, a: AutoAssignInput, now: number) {
   const id = newId();
-  const on = autoAssignOnSql(tdb, a.branchId);
-  const candidate = candidateSql(tdb, a.branchId, a.prefer ?? null);
+  const on = a.always ? sql`1 = 1` : autoAssignOnSql(tdb, a.branchId);
+  const onDuty = candidateSql(tdb, a.branchId, a.prefer ?? null);
+  const candidate = a.always
+    ? sql`SELECT coalesce((${onDuty}), (${anyServerSql(tdb, a.branchId)}))`
+    : onDuty;
   const noWaiter = sql`NOT EXISTS (SELECT 1 FROM ${tableAssignments} ta
     WHERE ta.tenant_id = ${tdb.tenantId} AND ta.table_id = ${a.tableId} AND ta.released_at IS NULL)`;
   const seated = sql`${openSittingSql(tdb, a.tableId, 'id')} IS NOT NULL`;

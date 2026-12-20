@@ -79,6 +79,7 @@ describe('growth insights', () => {
       ownerName: 'Asha',
       email: `growth-${Date.now()}@example.com`,
       password: 'a long enough password',
+      phone: '+919876543210',
     });
     expect(reg.status).toBe(201);
     const after = (await admin.get(`${BASE}/insights`)).body?.data.insights as PlatformInsightsDto;

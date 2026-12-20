@@ -147,6 +147,19 @@ export function findActiveForTable(tdb: TenantDb, tableId: string) {
     .get();
 }
 
+/** The table's current waiter with their name, or undefined. */
+export function activeWaiterOfTable(tdb: TenantDb, tableId: string) {
+  return selectAssignments(tdb)
+    .where(
+      tdb.scope(
+        tableAssignments.tenantId,
+        eq(tableAssignments.tableId, tableId),
+        isNull(tableAssignments.releasedAt),
+      ),
+    )
+    .get();
+}
+
 /** A table's assignment history, newest first (UUIDv7 ids are time-ordered). */
 export function history(tdb: TenantDb, tableId: string, limit: number, cursor?: string) {
   return selectAssignments(tdb)
