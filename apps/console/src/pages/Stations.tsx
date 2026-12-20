@@ -326,8 +326,19 @@ function Routing({
   );
   const [draft, setDraft] = useState<RouteDraft>(() => draftFrom(data.routes));
   const [saving, setSaving] = useState(false);
-  // Saved routes changed (a save, an archive): start again from them.
-  useEffect(() => setDraft(draftFrom(data.routes)), [data.routes]);
+
+  // Compare the actual saved routes, not the array reference.
+  // Refreshing station data should not discard unsaved route edits.
+  const savedRoutesKey = JSON.stringify(
+    data.routes
+      .map(({ itemId, stationId }) => [itemId, stationId] as const)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+
+  useEffect(() => {
+    const savedRoutes = JSON.parse(savedRoutesKey) as [string, string][];
+    setDraft(Object.fromEntries(savedRoutes));
+  }, [savedRoutesKey]);
 
   const active = data.stations.filter((s) => s.status === 'active');
   const fallback = active.find((s) => s.isDefault);

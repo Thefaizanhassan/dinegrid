@@ -7,7 +7,8 @@
     "build": "tsc -p tsconfig.json && vite build && pnpm --filter @dinegrid/guest build",
     "typecheck": "tsc -p tsconfig.json && tsc -p e2e/tsconfig.json",
     "preview": "vite preview",
-    "e2e": "pnpm build && playwright test",
+    "build:e2e": "tsc -p tsconfig.json && vite build --mode e2e && pnpm --filter @dinegrid/guest build",
+    "e2e": "pnpm build:e2e && playwright test",
     "test": "vitest run",
     "build:staging": "tsc -p tsconfig.json && vite build --mode staging && pnpm --filter @dinegrid/guest build",
     "build:production": "tsc -p tsconfig.json && vite build --mode production && pnpm --filter @dinegrid/guest build"
