@@ -193,6 +193,13 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open,
           },
           {
+            to: '/reviews',
+            label: 'Reviews & feedback',
+            icon: 'book',
+            hint: 'Review links and guest feedback',
+            show: open && (can('tenant.profile.manage') || can('feedback.view')),
+          },
+          {
             to: '/guest-menu',
             label: 'Guest menu design',
             icon: 'grid',

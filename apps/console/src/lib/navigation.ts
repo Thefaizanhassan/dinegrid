@@ -13,6 +13,8 @@ export function safeNext(value: string | null): string | null {
 
 export function homeFor(me: Me, next: string | null): string {
   if (next) return next;
+  // Until the email is verified only Account works (D-227).
+  if (!me.user.emailVerified) return '/account';
   if (me.activeTenantId) return CONSOLE_HOME;
   if (me.memberships.length > 0) return '/choose-restaurant';
   if (me.user.platformRole === 'super_admin') return '/admin/growth';

@@ -209,6 +209,15 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
     uses: ['email'],
   },
   'auth.password_reset': { text: () => 'Set a new password from a reset link' },
+  'auth.password_reset_requested': { text: () => 'Asked for a password reset email' },
+  'auth.email_verified': {
+    text: (c) => `Verified their email address ${String(c.d.email ?? '')}`.trim(),
+    uses: ['email'],
+  },
+  'auth.email_changed': {
+    text: (c) => `Changed their email address to ${String(c.d.email ?? '')}`.trim(),
+    uses: ['email'],
+  },
   'tenant.registered': { text: (c) => `Registered the restaurant ${c.s}`, uses: ['name'] },
   'tenant.approved': { text: (c) => `Approved the restaurant ${c.s}` },
   'tenant.suspended': { text: (c) => `Suspended the restaurant ${c.s}` },
@@ -236,12 +245,13 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'branch.restored': { text: (c) => `Restored the outlet ${c.s}` },
   'branch.settings_updated': { text: (c) => `Changed the settings of ${c.s}` },
   'member.invited': {
-    text: (c) => `Invited ${String(c.d.email ?? 'someone')} as ${valueText('role', c.d.role, {})}`,
-    uses: ['email', 'role'],
+    text: (c) =>
+      `Invited ${String(c.d.name ?? c.d.email ?? 'someone')} as ${valueText('role', c.d.role, {})}`,
+    uses: ['name', 'email', 'role', 'phone'],
   },
   'member.invitation_revoked': {
-    text: (c) => `Cancelled the invitation for ${String(c.d.email ?? 'someone')}`,
-    uses: ['email'],
+    text: (c) => `Cancelled the invitation for ${String(c.d.name ?? c.d.email ?? 'someone')}`,
+    uses: ['name', 'email'],
   },
   'member.joined': {
     text: (c) => `Joined the team as ${valueText('role', c.d.role, {})}`,
@@ -329,6 +339,7 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
     uses: ['tableCode', 'totalMinor'],
   },
   'billing.settings_updated': { text: () => 'Changed GST and service charge settings' },
+  'reviews.settings_updated': { text: () => 'Changed the reviews and feedback section' },
   'bill.issued': {
     text: (c) =>
       `Issued bill ${String(c.d.invoiceNumber ?? '')}${amount(c, 'totalMinor').replace(' of', ' for')}${at(c)}`,

@@ -33,3 +33,4 @@ export * from './designs';
 export * from './staff';
 export * from './legal';
 export * from './inventory';
+export * from './reviews';

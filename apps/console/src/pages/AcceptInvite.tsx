@@ -1,4 +1,4 @@
-import { acceptInvitationSchema, ROLE_LABELS, type MembershipRole } from '@dinegrid/shared';
+import { acceptInvitationSchema, ROLE_LABELS, type InvitationLookupDto } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { KitchenDoodles } from '../components/KitchenDoodles';
@@ -10,30 +10,31 @@ import { useLoad } from '../lib/hooks';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 
-type Lookup = {
-  tenantName: string;
-  email: string;
-  role: MembershipRole;
-  expiresAt: number;
-  accountExists: boolean;
-};
-
 /**
  * The invitation link carries its token after `#`, so it never reaches server logs or the
- * Referer header. It is sent only in POST bodies.
+ * Referer header. It is sent only in POST bodies. An invitation sent without an email
+ * (D-227) asks for the person's own address; a new account then verifies it by email.
  */
 export function AcceptInvitePage() {
   const location = useLocation();
   const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
   const { me, refresh, signOut } = useSession();
   const navigate = useNavigate();
-  const lookup = useLoad((_signal) => api.post<Lookup>('/invitations/lookup', { token }), [token]);
-  const [values, setValues] = useState({ displayName: '', password: '' });
+  const lookup = useLoad(
+    (_signal) => api.post<InvitationLookupDto>('/invitations/lookup', { token }),
+    [token],
+  );
+  const [values, setValues] = useState({ email: '', displayName: '', password: '' });
   const { busy, errors, message, submit } = useSubmit();
 
   async function accept(event: FormEvent) {
     event.preventDefault();
-    const body = lookup.data?.accountExists ? { token } : { token, ...values };
+    const inv = lookup.data;
+    let body: Record<string, string> = { token, ...values };
+    if (inv?.accountExists) body = { token };
+    else if (inv && !inv.email && me) body = { token, email: me.user.email };
+    else if (inv?.email)
+      body = { token, displayName: values.displayName, password: values.password };
     await submit(acceptInvitationSchema, body, async (input) => {
       await api.post('/invitations/accept', input);
       await refresh();
@@ -50,7 +51,7 @@ export function AcceptInvitePage() {
     body = <Alert>{lookup.error ?? 'Invitation not found.'}</Alert>;
   else {
     const inv = lookup.data;
-    const signedInAsOther = me && me.user.email !== inv.email;
+    const signedInAsOther = me && inv.email !== null && me.user.email !== inv.email;
     body = (
       <form onSubmit={accept} noValidate>
         <p>
@@ -58,7 +59,7 @@ export function AcceptInvitePage() {
           <strong>{ROLE_LABELS[inv.role]}</strong>.
         </p>
         <p className="small muted">
-          For {inv.email} · expires {formatDateTime(inv.expiresAt)}
+          For {inv.email ?? inv.name} · expires {formatDateTime(inv.expiresAt)}
         </p>
         <Alert>{message}</Alert>
         {signedInAsOther ? (
@@ -77,12 +78,23 @@ export function AcceptInvitePage() {
               Sign in
             </Link>
           </>
-        ) : inv.accountExists ? (
+        ) : inv.accountExists || (!inv.email && me) ? (
           <button type="submit" className="primary" disabled={busy}>
             {busy ? 'Joining…' : `Join ${inv.tenantName}`}
           </button>
         ) : (
           <>
+            {inv.email ? null : (
+              <TextField
+                label="Your email"
+                type="email"
+                autoComplete="email"
+                hint="We will send a link to verify it. Have an account? Sign in first."
+                value={values.email}
+                error={errors.email}
+                onChange={(e) => setValues({ ...values, email: e.target.value })}
+              />
+            )}
             <TextField
               label="Your name"
               autoComplete="name"

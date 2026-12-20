@@ -96,7 +96,12 @@ export const invitations = sqliteTable(
     tenantId: text('tenant_id')
       .notNull()
       .references(() => tenants.id),
-    email: text('email').notNull(),
+    /** The person's name as the inviter typed it (D-227). */
+    name: text('name').notNull(),
+    /** Their mobile number, E.164, for the WhatsApp message; null on invitations before D-227. */
+    phoneE164: text('phone_e164'),
+    /** Optional since D-227: without one the person gives their email when accepting. */
+    email: text('email'),
     role: text('role', { enum: MEMBERSHIP_ROLES }).notNull(),
     allBranches: integer('all_branches', { mode: 'boolean' }).notNull(),
     /** JSON array of branch ids, re-checked against live branches when accepted. */
@@ -117,11 +122,20 @@ export const invitations = sqliteTable(
     // At most one open invitation per person per restaurant.
     uniqueIndex('invitations_pending_email_unique')
       .on(t.tenantId, t.email)
-      .where(sql`${col(t.status)} = 'pending'`),
+      .where(sql`${col(t.status)} = 'pending' AND ${col(t.email)} IS NOT NULL`),
+    uniqueIndex('invitations_pending_phone_unique')
+      .on(t.tenantId, t.phoneE164)
+      .where(sql`${col(t.status)} = 'pending' AND ${col(t.phoneE164)} IS NOT NULL`),
     index('invitations_tenant_status_idx').on(t.tenantId, t.status),
     check(
       'invitations_email_check',
-      sql`${col(t.email)} = lower(${col(t.email)}) AND length(${col(t.email)}) BETWEEN 3 AND 254 AND ${col(t.email)} LIKE '%_@_%'`,
+      sql`${col(t.email)} IS NULL OR (${col(t.email)} = lower(${col(t.email)}) AND length(${col(t.email)}) BETWEEN 3 AND 254 AND ${col(t.email)} LIKE '%_@_%')`,
+    ),
+    check(
+      'invitations_person_check',
+      sql`length(trim(${col(t.name)})) BETWEEN 1 AND 120
+        AND (${col(t.phoneE164)} IS NULL OR (${col(t.phoneE164)} GLOB '+[1-9]*' AND ${col(t.phoneE164)} NOT GLOB '+*[^0-9]*' AND length(${col(t.phoneE164)}) BETWEEN 8 AND 16))
+        AND (${col(t.email)} IS NOT NULL OR ${col(t.phoneE164)} IS NOT NULL)`,
     ),
     check(
       'invitations_role_check',

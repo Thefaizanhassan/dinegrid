@@ -104,6 +104,8 @@ The phases are ordered by dependency and risk. Small, self-contained fixes come 
 
 ### Phase 4: social links and guest feedback (requirement 1)
 
+> As built (D-228): the settings are in their own `review_settings` table, settings and feedback share one **Reviews & feedback** page, and guests see the section once their bill is **issued** (closing a table ends the guests' sessions, so there is no phone to show it to after closing). New accounts from invitations start unverified (D-227).
+
 - **Profile settings.** Migration 0035 adds to `tenant_profiles`:
   - `social_enabled` (off by default);
   - `google_review_url`, `instagram_url`;
@@ -158,14 +160,14 @@ The phases are ordered by dependency and risk. Small, self-contained fixes come 
 
 | # | Requirement | Phase | Implemented | Tested | Documented |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Social links and guest feedback | 4 | ☐ | ☐ | ☐ |
+| 1 | Social links and guest feedback | 4 | ☑ | ☑ | ☑ |
 | 2 | Phone required at registration; shown to the owner and the Super Admin | 1 | ☑ | ☑ | ☑ |
 | 3 | Waiter assigned automatically for orders taken at the counter | 1 | ☑ | ☑ | ☑ |
 | 4 | 3D floor view with chairs by seat count, movable tables, hand-over and alerts | 5 | ☐ | ☐ | ☐ |
-| 5 | No table closes with orders not billed | 2 | ☐ | ☐ | ☐ |
+| 5 | No table closes with orders not billed | 2 | ☑ | ☑ | ☑ |
 | 6 | Order details in the activity log | 1 | ☑ | ☑ | ☑ |
 | 7 | Restaurant setup manual | 7 | ☐ | ☐ | ☐ |
 | 8 | Super Admin clears a restaurant's data | 6 | ☐ | ☐ | ☐ |
 | 9 | Copy buttons fixed everywhere | 1 | ☑ | ☑ | ☑ |
-| 10 | Cloudflare Email Service: verification, password reset, invitations | 3 | ☐ | ☐ | ☐ |
-| 11 | Staff invitation with name, mobile, optional email, Copy link and WhatsApp | 3 | ☐ | ☐ | ☐ |
+| 10 | Cloudflare Email Service: verification, password reset, invitations | 3 | ☑ | ☑ | ☑ |
+| 11 | Staff invitation with name, mobile, optional email, Copy link and WhatsApp | 3 | ☑ | ☑ | ☑ |

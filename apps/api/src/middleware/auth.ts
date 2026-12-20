@@ -39,5 +39,6 @@ export const authRequired = createMiddleware<AppEnv>(async (c, next) => {
 export const superAdminRequired = createMiddleware<AppEnv>(async (c, next) => {
   const auth = requireAuth(c);
   if (auth.user.platformRole !== 'super_admin') throw errors.forbidden();
+  if (!auth.user.emailVerified) throw errors.emailNotVerified();
   await next();
 });

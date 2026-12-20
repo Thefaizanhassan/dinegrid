@@ -1,10 +1,12 @@
 import {
   ASSIGNABLE_ROLES,
   canAssign,
+  invitationWhatsApp,
   inviteMemberSchema,
   ROLE_LABELS,
   updateMemberSchema,
   type BranchDto,
+  type InvitationCreatedDto,
   type InvitationDto,
   type MemberDto,
   type MembershipRole,
@@ -14,7 +16,7 @@ import { useState, type FormEvent } from 'react';
 import { ScopePicker } from '../components/ScopePicker';
 import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextField } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
-import { formatDate } from '../lib/format';
+import { formatDate, formatPhone } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
@@ -35,7 +37,7 @@ export function StaffPage() {
   });
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<MemberDto | null>(null);
-  const [acceptUrl, setAcceptUrl] = useState<string | null>(null);
+  const [created, setCreated] = useState<InvitationCreatedDto | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -76,7 +78,7 @@ export function StaffPage() {
             className="primary"
             onClick={() => {
               setInviting(true);
-              setAcceptUrl(null);
+              setCreated(null);
             }}
           >
             Invite staff
@@ -84,23 +86,7 @@ export function StaffPage() {
         ) : null}
       </PageHeader>
       {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {acceptUrl ? (
-        <div className="panel">
-          <h2>Invitation link</h2>
-          <p>
-            Send this link to the person you invited. It is shown only once and works for 7 days.
-          </p>
-          <div className="copy-row">
-            <input
-              readOnly
-              value={acceptUrl}
-              aria-label="Invitation link"
-              onFocus={(e) => e.target.select()}
-            />
-            <CopyButton text={acceptUrl} />
-          </div>
-        </div>
-      ) : null}
+      {created ? <InvitationLink created={created} restaurantName={active.tenantName} /> : null}
       {data.loading && !data.data ? <Loading /> : null}
       {data.error ? <Alert>{data.error}</Alert> : null}
       {inviting && data.data ? (
@@ -108,10 +94,13 @@ export function StaffPage() {
           actor={actor}
           branches={data.data.branches}
           onCancel={() => setInviting(false)}
-          onInvited={(url, email) => {
+          onInvited={(result) => {
             setInviting(false);
-            setAcceptUrl(url);
-            setMessage({ kind: 'success', text: `Invitation created for ${email}.` });
+            setCreated(result);
+            setMessage({
+              kind: 'success',
+              text: `Invitation created for ${result.invitation.name}.`,
+            });
             data.reload();
           }}
         />
@@ -209,6 +198,8 @@ export function StaffPage() {
             <table className="table table--stack">
               <thead>
                 <tr>
+                  <th>Name</th>
+                  <th>Mobile</th>
                   <th>Email</th>
                   <th>Role</th>
                   <th>Outlets</th>
@@ -220,7 +211,9 @@ export function StaffPage() {
               <tbody>
                 {data.data.invitations.map((inv) => (
                   <tr key={inv.id}>
-                    <td>{inv.email}</td>
+                    <td>{inv.name}</td>
+                    <td>{formatPhone(inv.phoneE164)}</td>
+                    <td>{inv.email ?? <span className="muted">Not given</span>}</td>
                     <td>{ROLE_LABELS[inv.role]}</td>
                     <td>{scopeText(inv)}</td>
                     <td>
@@ -234,7 +227,7 @@ export function StaffPage() {
                             type="button"
                             disabled={busy}
                             onClick={() =>
-                              run(`Invitation for ${inv.email} revoked.`, () =>
+                              run(`Invitation for ${inv.name} revoked.`, () =>
                                 api.post(`/tenant/members/invitations/${inv.id}/revoke`),
                               )
                             }
@@ -255,6 +248,61 @@ export function StaffPage() {
   );
 }
 
+/**
+ * The new invitation's link, shown once (only its hash is stored): copy it, or send it on
+ * WhatsApp with the owner's message (D-227). Says whether the email went out.
+ */
+function InvitationLink({
+  created,
+  restaurantName,
+}: {
+  created: InvitationCreatedDto;
+  restaurantName: string;
+}) {
+  const { invitation, acceptUrl, emailed } = created;
+  const whatsapp = invitation.phoneE164
+    ? invitationWhatsApp({
+        name: invitation.name,
+        restaurantName,
+        roleLabel: ROLE_LABELS[invitation.role],
+        acceptUrl,
+        phoneE164: invitation.phoneE164,
+      })
+    : null;
+  let emailNote: string | null = null;
+  if (emailed === 'sent') emailNote = `We also emailed it to ${invitation.email ?? ''}.`;
+  else if (emailed === 'failed') emailNote = 'The email could not be sent; share the link instead.';
+  else if (emailed === 'not_configured') emailNote = 'Email is not set up yet; share the link.';
+
+  return (
+    <div className="panel">
+      <h2>Invitation link</h2>
+      <p>
+        Send this link to {invitation.name}. It is shown only once and works for 7 days.
+        {emailNote ? ` ${emailNote}` : ''}
+      </p>
+      <div className="copy-row">
+        <input
+          readOnly
+          value={acceptUrl}
+          aria-label="Invitation link"
+          onFocus={(e) => e.target.select()}
+        />
+        <CopyButton text={acceptUrl} />
+        {whatsapp ? (
+          <button
+            type="button"
+            className="button whatsapp-button"
+            onClick={() => window.open(whatsapp.url, '_blank', 'noopener,noreferrer')}
+          >
+            Send WhatsApp
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function roleOptions(actor: RoleScope) {
   return ASSIGNABLE_ROLES[actor.role].map((r) => [r, ROLE_LABELS[r]] as const);
 }
@@ -267,11 +315,13 @@ function InviteForm({
 }: {
   actor: RoleScope;
   branches: BranchDto[];
-  onInvited: (acceptUrl: string, email: string) => void;
+  onInvited: (result: InvitationCreatedDto) => void;
   onCancel: () => void;
 }) {
   const options = roleOptions(actor);
   const [values, setValues] = useState({
+    name: '',
+    phone: '',
     email: '',
     role: (options[0]?.[0] ?? 'waiter') as MembershipRole,
     allBranches: false,
@@ -282,11 +332,7 @@ function InviteForm({
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     await submit(inviteMemberSchema, values, async (input) => {
-      const res = await api.post<{ invitation: InvitationDto; acceptUrl: string }>(
-        '/tenant/members/invitations',
-        input,
-      );
-      onInvited(res.acceptUrl, res.invitation.email);
+      onInvited(await api.post<InvitationCreatedDto>('/tenant/members/invitations', input));
     });
   }
 
@@ -295,8 +341,27 @@ function InviteForm({
       <h2>Invite staff</h2>
       <Alert>{message}</Alert>
       <TextField
-        label="Email"
+        label="Name"
+        autoComplete="off"
+        value={values.name}
+        error={errors.name}
+        onChange={(e) => setValues({ ...values, name: e.target.value })}
+      />
+      <TextField
+        label="Mobile number"
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+        hint="For sending the invitation on WhatsApp"
+        value={values.phone}
+        error={errors.phone}
+        onChange={(e) => setValues({ ...values, phone: e.target.value })}
+      />
+      <TextField
+        label="Email (optional)"
         type="email"
+        autoComplete="off"
+        hint="If given, we also email the invitation"
         value={values.email}
         error={errors.email}
         onChange={(e) => setValues({ ...values, email: e.target.value })}

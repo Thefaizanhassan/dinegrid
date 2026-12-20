@@ -12,6 +12,7 @@ import { diningSessions, diningTables } from '../../db/schema';
 import type { TestClient } from '../../../test/helpers/http';
 import { open, received } from '../../../test/helpers/live';
 import {
+  billSitting,
   G,
   guest,
   key,
@@ -125,6 +126,7 @@ describe('the table status engine', () => {
 
     // Staff close the table: closed for a while, then free.
     const [sitting] = await sittingOf(branchId, 'T1');
+    await billSitting(owner, sitting?.id ?? ''); // a table closes only once billed (D-226)
     expect((await owner.post(`${T}/dining-sessions/${sitting?.id}/close`)).status).toBe(200);
     const closed = await floor(owner, branchId);
     const t1 = closed.floors[0]?.tables.find((t) => t.table.code === 'T1') as FloorTableDto;

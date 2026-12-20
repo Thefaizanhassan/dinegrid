@@ -48,6 +48,7 @@ describe('migrations', () => {
       status: { type: 'TEXT', notNull: true, pk: false },
       created_at: { type: 'INTEGER', notNull: true, pk: false },
       updated_at: { type: 'INTEGER', notNull: true, pk: false },
+      email_verified_at: { type: 'INTEGER', notNull: false, pk: false },
     });
   });
 

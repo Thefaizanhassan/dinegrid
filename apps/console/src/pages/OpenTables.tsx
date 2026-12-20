@@ -5,10 +5,12 @@ import {
   type RealtimeEventType,
 } from '@dinegrid/shared';
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
 import { Alert, Loading, PageHeader } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
+import { billGapOf, billGapText, type BillGap } from '../lib/close-table';
 import { formatDateTime, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
@@ -28,6 +30,7 @@ export function OpenTablesPage() {
   const { branch, picker } = useOutlet();
   const { can } = useSession();
   const canClose = can('table.session.close');
+  const canBill = can('bill.manage');
   const canAssign = can('table.assign');
   const board = useWaiterBoard(branch?.id, canAssign);
   const [message, setMessage] = useState<Message>(null);
@@ -97,6 +100,7 @@ export function OpenTablesPage() {
                     session={s}
                     now={data.data?.loadedAt ?? Date.now()}
                     canClose={canClose}
+                    canBill={canBill}
                     onDone={done}
                     onError={failed}
                     waiterControl={
@@ -127,6 +131,7 @@ function SessionRow({
   session: s,
   now,
   canClose,
+  canBill,
   onDone,
   onError,
   waiterControl,
@@ -135,11 +140,14 @@ function SessionRow({
   now: number;
   waiterControl: ReactNode;
   canClose: boolean;
+  canBill: boolean;
   onDone: (text: string) => void;
   onError: (error: unknown) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Set when the server refused to close because orders are not billed (D-226).
+  const [gap, setGap] = useState<BillGap | null>(null);
 
   async function close() {
     setBusy(true);
@@ -147,7 +155,9 @@ function SessionRow({
       await api.post<{ session: DiningSessionDto }>(`/tenant/dining-sessions/${s.id}/close`);
       onDone(`Table ${s.table.code} is closed and free for the next guests.`);
     } catch (error) {
-      onError(error);
+      const missing = billGapOf(error);
+      if (missing) setGap(missing);
+      else onError(error);
       setConfirming(false);
     } finally {
       setBusy(false);
@@ -186,7 +196,30 @@ function SessionRow({
       </td>
       {canClose ? (
         <td>
-          {confirming ? (
+          {gap ? (
+            <div
+              className="bill-needed"
+              role="alertdialog"
+              aria-labelledby={`bill-needed-${s.id}`}
+              aria-describedby={`bill-needed-text-${s.id}`}
+            >
+              <strong id={`bill-needed-${s.id}`}>This table has orders without a bill</strong>
+              <p id={`bill-needed-text-${s.id}`} className="small">
+                {billGapText(gap)}
+                {canBill ? null : ' Ask someone who prepares bills.'}
+              </p>
+              <div className="inline-form">
+                {canBill ? (
+                  <Link className="button primary" to={`/bills?session=${s.id}`}>
+                    Prepare bill
+                  </Link>
+                ) : null}
+                <button type="button" onClick={() => setGap(null)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : confirming ? (
             <div className="inline-form" role="group" aria-label={`Close table ${s.table.code}?`}>
               <button type="button" className="danger" disabled={busy} onClick={() => void close()}>
                 {busy ? 'Closing…' : `Close ${s.table.code}`}

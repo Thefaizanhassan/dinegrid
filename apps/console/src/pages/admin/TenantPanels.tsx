@@ -205,6 +205,8 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
           <p className="small muted">
             Works once, until {formatDateTime(link.expiresAt)}. It is shown only now: copy it before
             leaving this page.
+            {link.emailed === 'sent' ? ` We also emailed it to ${link.user.email}.` : null}
+            {link.emailed === 'failed' ? ' The email could not be sent; pass the link on.' : null}
           </p>
           <div className="actions">
             <CopyButton text={link.url} className="primary small" />

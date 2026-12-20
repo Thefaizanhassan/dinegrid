@@ -6,7 +6,8 @@ import * as rateLimit from '../../lib/rate-limit';
 import { ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
 import { setSessionCookie } from '../auth/cookie';
-import { sessionMeta } from '../auth/routes';
+import { linkBase, sessionMeta } from '../auth/routes';
+import { emailVerificationLink } from '../auth/verify';
 import * as service from './service';
 
 /** `/api/v1/invitations`: public endpoints used by the accept-invitation page. */
@@ -41,10 +42,15 @@ export const invitationRoutes = new Hono<AppEnv>()
       input,
       meta,
       now,
+      linkBase(c),
       c.var.requestId,
     );
     if (result.session) {
       setSessionCookie(c, result.session.token, result.session.session.absoluteExpiresAt, now);
     }
-    return ok(c, { tenant: result.tenant, membership: result.membership });
+    const verification = result.verification
+      ? await emailVerificationLink(c.env, result.verification.user, result.verification.url)
+      : null;
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { tenant: result.tenant, membership: result.membership, verification });
   });

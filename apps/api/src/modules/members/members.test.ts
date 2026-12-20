@@ -10,7 +10,7 @@ import { DAY_MS } from '../../lib/time';
 import { manualClock } from '../../../test/helpers/clock';
 import { testClient, type TestClient } from '../../../test/helpers/http';
 import { signIn, tenantWithMember } from '../../../test/helpers/tenants';
-import { createUser } from '../../../test/helpers/users';
+import { createUser, invitee, markEmailVerified } from '../../../test/helpers/users';
 
 const db = createDb(env.DB);
 const MEMBERS = '/api/v1/tenant/members';
@@ -42,7 +42,7 @@ async function inviteAndJoin(
   body: Record<string, unknown>,
 ): Promise<{ client: TestClient; email: string }> {
   const to = (body.email as string | undefined) ?? email();
-  const res = await inviter.post(INVITES, { email: to, ...body });
+  const res = await inviter.post(INVITES, { ...invitee(), email: to, ...body });
   if (res.status !== 201) throw new Error(`invite failed: ${JSON.stringify(res.body)}`);
   const client = testClient();
   const accepted = await client.post('/api/v1/invitations/accept', {
@@ -51,6 +51,8 @@ async function inviteAndJoin(
     password: PASSWORD,
   });
   if (accepted.status !== 200) throw new Error(`accept failed: ${JSON.stringify(accepted.body)}`);
+  // A new account verifies its email before it can work (D-227).
+  await markEmailVerified(to);
   return { client, email: to };
 }
 
@@ -60,6 +62,7 @@ describe('inviting staff', () => {
     const branch = await createBranch(owner);
     const to = email();
     const res = await owner.post(INVITES, {
+      ...invitee(),
       email: to.toUpperCase(),
       role: 'waiter',
       allBranches: false,
@@ -98,7 +101,7 @@ describe('inviting staff', () => {
     const { client: owner } = await tenantWithMember();
     const res = await owner.post(
       INVITES,
-      { email: email(), role: 'counter', allBranches: true },
+      { ...invitee(), email: email(), role: 'counter', allBranches: true },
       { origin: 'http://localhost:5173' },
     );
     expect(res.body?.data.acceptUrl).toMatch(/^http:\/\/localhost:5173\/accept-invite#token=/);
@@ -107,8 +110,18 @@ describe('inviting staff', () => {
   it('replaces an open invitation for the same email', async () => {
     const { client: owner } = await tenantWithMember();
     const to = email();
-    const first = await owner.post(INVITES, { email: to, role: 'counter', allBranches: true });
-    const second = await owner.post(INVITES, { email: to, role: 'waiter', allBranches: true });
+    const first = await owner.post(INVITES, {
+      ...invitee(),
+      email: to,
+      role: 'counter',
+      allBranches: true,
+    });
+    const second = await owner.post(INVITES, {
+      ...invitee(),
+      email: to,
+      role: 'waiter',
+      allBranches: true,
+    });
     expect(second.status).toBe(201);
 
     const lookup = (token: string) => testClient().post('/api/v1/invitations/lookup', { token });
@@ -117,9 +130,136 @@ describe('inviting staff', () => {
     expect((await owner.get(INVITES)).body?.data.invitations).toHaveLength(1);
   });
 
+  it('replaces an open invitation for the same mobile number', async () => {
+    const { client: owner } = await tenantWithMember();
+    const person = invitee();
+    const first = await owner.post(INVITES, { ...person, role: 'counter', allBranches: true });
+    const second = await owner.post(INVITES, { ...person, role: 'waiter', allBranches: true });
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect(
+      (await testClient().post('/api/v1/invitations/lookup', { token: tokenOf(first) })).status,
+    ).toBe(404);
+    expect((await owner.get(INVITES)).body?.data.invitations).toHaveLength(1);
+  });
+
+  it('needs a name and a mobile number; the email is optional (D-227)', async () => {
+    const { client: owner } = await tenantWithMember();
+    const missing = await owner.post(INVITES, { role: 'waiter', allBranches: true });
+    expect(missing.status).toBe(422);
+    expect(missing.body?.error.details.fields.map((f: { path: string }) => f.path).sort()).toEqual([
+      'name',
+      'phone',
+    ]);
+
+    const res = await owner.post(INVITES, {
+      name: 'Rahul',
+      phone: '98765 12345',
+      email: '',
+      role: 'waiter',
+      allBranches: true,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body?.data).toMatchObject({
+      invitation: { name: 'Rahul', phoneE164: '+919876512345', email: null },
+      emailed: null,
+    });
+  });
+
+  it('emails the invitation only when an address is given', async () => {
+    const sent: { to: string; subject: string; text: string; html: string }[] = [];
+    const EMAIL = { send: async (m: (typeof sent)[number]) => (sent.push(m), { messageId: 'x' }) };
+    const { user } = await tenantWithMember({ tenant: { name: 'Masala House' } });
+    const owner = await signIn(
+      user.email,
+      user.password,
+      testClient({ env: { EMAIL: EMAIL as unknown as SendEmail } }),
+    );
+
+    const withEmail = await owner.post(INVITES, {
+      name: 'Rahul',
+      phone: invitee().phone,
+      email: email(),
+      role: 'waiter',
+      allBranches: true,
+    });
+    expect(withEmail.body?.data.emailed).toBe('sent');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.subject).toBe("You're invited to join Masala House on DineGrid");
+    expect(sent[0]?.text).toContain(
+      "You've been invited to join Masala House on DineGrid as a Waiter.",
+    );
+    expect(sent[0]?.text).toContain(String(withEmail.body?.data.acceptUrl));
+
+    const withoutEmail = await owner.post(INVITES, {
+      ...invitee(),
+      role: 'waiter',
+      allBranches: true,
+    });
+    expect(withoutEmail.body?.data.emailed).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('reports a refused email without failing the invitation', async () => {
+    const EMAIL = {
+      send: async () => {
+        throw Object.assign(new Error('domain not verified'), { code: 'E_SENDER_NOT_VERIFIED' });
+      },
+    };
+    const { user } = await tenantWithMember();
+    const owner = await signIn(
+      user.email,
+      user.password,
+      testClient({ env: { EMAIL: EMAIL as unknown as SendEmail } }),
+    );
+    const res = await owner.post(INVITES, {
+      ...invitee(),
+      email: email(),
+      role: 'waiter',
+      allBranches: true,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body?.data.emailed).toBe('failed');
+  });
+
+  it('asks for the person’s email when the invitation has none', async () => {
+    const { client: owner } = await tenantWithMember();
+    const res = await owner.post(INVITES, { ...invitee(), role: 'counter', allBranches: true });
+    const token = tokenOf(res);
+    const lookup = await testClient().post('/api/v1/invitations/lookup', { token });
+    expect(lookup.body?.data).toMatchObject({ email: null, accountExists: false });
+
+    const client = testClient();
+    const noEmail = await client.post('/api/v1/invitations/accept', {
+      token,
+      displayName: 'Rahul',
+      password: PASSWORD,
+    });
+    expect(noEmail.status).toBe(422);
+    expect(noEmail.body?.error.details.fields).toEqual([
+      { path: 'email', message: 'Enter your email address' },
+    ]);
+
+    const to = email();
+    const accepted = await client.post('/api/v1/invitations/accept', {
+      token,
+      displayName: 'Rahul',
+      password: PASSWORD,
+      email: to,
+    });
+    expect(accepted.status).toBe(200);
+    const me = await client.get('/api/v1/auth/me');
+    expect(me.body?.data.user).toMatchObject({ email: to, emailVerified: false });
+    expect(me.body?.data.user.phoneE164).toMatch(/^\+919/);
+  });
+
   it('refuses people who are already members', async () => {
     const { client: owner, user } = await tenantWithMember();
-    const res = await owner.post(INVITES, { email: user.email, role: 'waiter', allBranches: true });
+    const res = await owner.post(INVITES, {
+      ...invitee(),
+      email: user.email,
+      role: 'waiter',
+      allBranches: true,
+    });
     expect(res.status).toBe(409);
   });
 
@@ -132,6 +272,7 @@ describe('inviting staff', () => {
 
     for (const branchId of [foreign, archived, newId()]) {
       const res = await owner.post(INVITES, {
+        ...invitee(),
         email: email(),
         role: 'waiter',
         allBranches: false,
@@ -146,7 +287,12 @@ describe('inviting staff', () => {
 
   it('can be revoked, after which the link no longer works', async () => {
     const { client: owner } = await tenantWithMember();
-    const res = await owner.post(INVITES, { email: email(), role: 'counter', allBranches: true });
+    const res = await owner.post(INVITES, {
+      ...invitee(),
+      email: email(),
+      role: 'counter',
+      allBranches: true,
+    });
     const id = res.body?.data.invitation.id;
     expect((await owner.post(`${INVITES}/${id}/revoke`)).status).toBe(200);
     expect((await owner.post(`${INVITES}/${id}/revoke`)).status).toBe(409);
@@ -163,6 +309,7 @@ describe('accepting an invitation', () => {
     await createBranch(owner);
     const to = email();
     const invite = await owner.post(INVITES, {
+      ...invitee(),
       email: to,
       role: 'waiter',
       allBranches: false,
@@ -192,9 +339,22 @@ describe('accepting an invitation', () => {
     expect(accepted.body?.data).toMatchObject({
       tenant: { id: tenant.id },
       membership: { role: 'waiter', allBranches: false },
+      // No email service in tests: the dev link comes back instead (D-227).
+      verification: { emailed: 'not_configured' },
     });
 
-    // Signed in, working in the restaurant, seeing only the assigned branch.
+    // Signed in, but the new account verifies its email first (D-227).
+    const frozen = await client.get('/api/v1/tenant');
+    expect(frozen.status).toBe(403);
+    expect(frozen.body?.error.code).toBe('EMAIL_NOT_VERIFIED');
+    const devUrl = String(accepted.body?.data.verification.devUrl);
+    expect(devUrl).toMatch(/^http:\/\/dinegrid\.test\/verify-email\?token=/);
+    const verified = await testClient().post('/api/v1/auth/verify-email', {
+      token: new URL(devUrl).searchParams.get('token'),
+    });
+    expect(verified.body?.data).toEqual({ verified: true, email: to });
+
+    // Working in the restaurant, seeing only the assigned branch.
     expect((await client.get('/api/v1/tenant')).body?.data.membership).toMatchObject({
       role: 'waiter',
     });
@@ -216,6 +376,7 @@ describe('accepting an invitation', () => {
     const { client: owner } = await tenantWithMember();
     const existing = await createUser();
     const invite = await owner.post(INVITES, {
+      ...invitee(),
       email: existing.email,
       role: 'accountant',
       allBranches: true,
@@ -236,11 +397,11 @@ describe('accepting an invitation', () => {
     const someoneElse = await signIn((await createUser()).email, 'correct horse battery');
     expect((await someoneElse.post('/api/v1/invitations/accept', { token })).status).toBe(409);
 
-    const invitee = await signIn(existing.email, existing.password);
-    const accepted = await invitee.post('/api/v1/invitations/accept', { token });
+    const member = await signIn(existing.email, existing.password);
+    const accepted = await member.post('/api/v1/invitations/accept', { token });
     expect(accepted.status).toBe(200);
     expect(accepted.setCookie).toBeNull(); // same session, now pointed at the new restaurant
-    expect((await invitee.get('/api/v1/tenant')).body?.data.membership.role).toBe('accountant');
+    expect((await member.get('/api/v1/tenant')).body?.data.membership.role).toBe('accountant');
   });
 
   it('expires after 7 days', async () => {
@@ -248,6 +409,7 @@ describe('accepting an invitation', () => {
     const { user } = await tenantWithMember();
     const owner = await signIn(user.email, user.password, testClient({ clock }));
     const invite = await owner.post(INVITES, {
+      ...invitee(),
       email: email(),
       role: 'counter',
       allBranches: true,
@@ -277,9 +439,15 @@ describe('accepting an invitation', () => {
 describe('role and branch rules', () => {
   it('lets owners invite any role except owner', async () => {
     const { client: owner } = await tenantWithMember();
-    const asOwner = await owner.post(INVITES, { email: email(), role: 'owner', allBranches: true });
+    const asOwner = await owner.post(INVITES, {
+      ...invitee(),
+      email: email(),
+      role: 'owner',
+      allBranches: true,
+    });
     expect(asOwner.status).toBe(422);
     const manager = await owner.post(INVITES, {
+      ...invitee(),
       email: email(),
       role: 'restaurant_manager',
       allBranches: true,
@@ -294,12 +462,14 @@ describe('role and branch rules', () => {
       allBranches: true,
     });
     const peer = await manager.post(INVITES, {
+      ...invitee(),
       email: email(),
       role: 'restaurant_manager',
       allBranches: true,
     });
     expect(peer.status).toBe(403);
     const below = await manager.post(INVITES, {
+      ...invitee(),
       email: email(),
       role: 'branch_manager',
       allBranches: true,
@@ -317,7 +487,8 @@ describe('role and branch rules', () => {
       branchIds: [b1],
     });
 
-    const invite = (body: Record<string, unknown>) => bm.post(INVITES, { email: email(), ...body });
+    const invite = (body: Record<string, unknown>) =>
+      bm.post(INVITES, { ...invitee(), email: email(), ...body });
     expect((await invite({ role: 'waiter', allBranches: false, branchIds: [b1] })).status).toBe(
       201,
     );
@@ -334,7 +505,14 @@ describe('role and branch rules', () => {
     const { client: owner } = await tenantWithMember();
     const { client: waiter } = await inviteAndJoin(owner, { role: 'waiter', allBranches: true });
     expect(
-      (await waiter.post(INVITES, { email: email(), role: 'waiter', allBranches: true })).status,
+      (
+        await waiter.post(INVITES, {
+          ...invitee(),
+          email: email(),
+          role: 'waiter',
+          allBranches: true,
+        })
+      ).status,
     ).toBe(403);
     expect((await waiter.get(MEMBERS)).status).toBe(403);
   });
@@ -457,6 +635,7 @@ describe('member isolation between restaurants', () => {
     const a = await tenantWithMember();
     const b = await tenantWithMember();
     const invite = await b.client.post(INVITES, {
+      ...invitee(),
       email: email(),
       role: 'waiter',
       allBranches: true,
@@ -503,6 +682,8 @@ describe('invitations table constraints', () => {
       .values({
         id: newId(),
         tenantId: tenant.id,
+        name: 'Rahul',
+        phoneE164: invitee().phone,
         email: email(),
         role: 'waiter',
         allBranches: true,
@@ -533,6 +714,13 @@ describe('invitations table constraints', () => {
     ['revoked without when', { status: 'revoked' }, 'invitations_revoked_check'],
     ['an upper-case email', { email: 'Someone@Example.com' }, 'invitations_email_check'],
     ['expiry before creation', { expiresAt: 1 }, 'invitations_expiry_check'],
+    [
+      'neither email nor mobile number',
+      { email: null, phoneE164: null },
+      'invitations_person_check',
+    ],
+    ['a mobile number not in E.164', { phoneE164: '98765 43210' }, 'invitations_person_check'],
+    ['an empty name', { name: '' }, 'invitations_person_check'],
   ])('rejects %s', async (_name, overrides, constraint) => {
     expect(await insert(overrides)).toEqual({ kind: 'check', target: constraint });
   });
@@ -543,6 +731,8 @@ describe('invitations table constraints', () => {
     const row = (status: 'pending' | 'revoked') => ({
       id: newId(),
       tenantId: tenant.id,
+      name: 'Rahul',
+      phoneE164: null,
       email: to,
       role: 'waiter' as const,
       allBranches: true,
@@ -572,6 +762,7 @@ describe('concurrent acceptance', () => {
   it('lets only one of two simultaneous acceptances of a link succeed', async () => {
     const { client: owner } = await tenantWithMember();
     const invite = await owner.post(INVITES, {
+      ...invitee(),
       email: email(),
       role: 'counter',
       allBranches: true,

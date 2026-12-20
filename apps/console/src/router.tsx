@@ -7,6 +7,8 @@ import { CONSOLE_HOME } from './lib/navigation';
 import { AccountPage } from './pages/Account';
 import { AcceptInvitePage } from './pages/AcceptInvite';
 import { ResetPasswordPage } from './pages/ResetPassword';
+import { ForgotPasswordPage } from './pages/ForgotPassword';
+import { VerifyEmailPage } from './pages/VerifyEmail';
 import { AddonGroupsPage } from './pages/AddonGroups';
 import { AssignmentsPage } from './pages/Assignments';
 import { AuditPage } from './pages/Audit';
@@ -15,6 +17,7 @@ import { GuestMenuGalleryPage } from './pages/GuestMenuGallery';
 import { GuestMenuStudioPage } from './pages/GuestMenuStudio';
 import { QrStudioPage } from './pages/QrStudio';
 import { BrandingPage } from './pages/Branding';
+import { ReviewsPage } from './pages/Reviews';
 import { ChooseRestaurantPage } from './pages/ChooseRestaurant';
 import { DashboardPage } from './pages/Dashboard';
 import { HomePage } from './pages/Home';
@@ -66,6 +69,8 @@ export const router = createBrowserRouter([
   { path: '/register', element: <RegisterPage /> },
   { path: '/accept-invite', element: <AcceptInvitePage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/forgot-password', element: <ForgotPasswordPage /> },
+  { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/legal', element: <LegalIndexPage /> },
   { path: '/legal/:slug', element: <LegalPage /> },
   {
@@ -103,6 +108,7 @@ export const router = createBrowserRouter([
               { path: '/menu-availability', element: <MenuAvailabilityPage /> },
               { path: '/staff', element: <StaffPage /> },
               { path: '/branding', element: <BrandingPage /> },
+              { path: '/reviews', element: <ReviewsPage /> },
               { path: '/guest-menu', element: <GuestMenuGalleryPage /> },
               { path: '/guest-menu/studio', element: <GuestMenuStudioPage /> },
               { path: '/qr-studio', element: <QrStudioPage /> },

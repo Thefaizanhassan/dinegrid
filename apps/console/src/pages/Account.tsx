@@ -1,5 +1,7 @@
 import {
+  changeEmailSchema,
   changePasswordSchema,
+  type EmailOutcome,
   NOTIFICATION_KIND_LABELS,
   type NotificationPrefsDto,
   type StaffNotificationKind,
@@ -42,7 +44,7 @@ export function AccountPage() {
           <dd>{formatPhone(me.user.phoneE164)}</dd>
         </dl>
       </section>
-      <NotificationPreferences />
+      {me.user.emailVerified ? <NotificationPreferences /> : <VerifyEmailPanel />}
       <form className="panel form-narrow" onSubmit={onSubmit} noValidate>
         <h2>Change password</h2>
         {done ? (
@@ -75,6 +77,118 @@ export function AccountPage() {
 }
 
 /** What this member is told about (D-210); only kinds their role receives are offered. */
+type LinkSent = { emailed: EmailOutcome; devUrl?: string };
+
+/** What the person sees after a link is sent: where it went, or why it did not go. */
+function SentNote({ sent, email }: { sent: LinkSent; email: string }) {
+  if (sent.emailed === 'sent') {
+    return <Alert kind="success">We sent a new link to {email}. It works for 30 minutes.</Alert>;
+  }
+  return (
+    <Alert>
+      {sent.emailed === 'failed'
+        ? 'The email could not be sent just now. Try again in a few minutes.'
+        : 'Email is not set up on this server yet.'}
+      {sent.devUrl ? (
+        <>
+          {' '}
+          Development only: <a href={sent.devUrl}>open the verification link</a>.
+        </>
+      ) : null}
+    </Alert>
+  );
+}
+
+/**
+ * Until the email address is verified, the account section is all that works (D-227):
+ * send the link again, or correct a mistyped address.
+ */
+function VerifyEmailPanel() {
+  const { me, refresh } = useSession();
+  const [sent, setSent] = useState<LinkSent | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [values, setValues] = useState({ email: '', password: '' });
+  const change = useSubmit();
+  if (!me) return null;
+
+  async function resend() {
+    setResending(true);
+    setResendError(null);
+    try {
+      setSent(await api.post<LinkSent>('/auth/resend-verification', {}));
+    } catch (error) {
+      setResendError(errorMessage(error));
+    } finally {
+      setResending(false);
+    }
+  }
+
+  async function onChange(event: FormEvent) {
+    event.preventDefault();
+    await change.submit(changeEmailSchema, values, async (input) => {
+      const res = await api.post<LinkSent & { email: string }>('/auth/change-email', input);
+      setSent(res);
+      setEditing(false);
+      setValues({ email: '', password: '' });
+      await refresh();
+    });
+  }
+
+  return (
+    <section className="panel form-narrow verify-email" aria-labelledby="verify-email-title">
+      <h2 id="verify-email-title">Verify your email address</h2>
+      <p>
+        We sent a verification link to <strong>{me.user.email}</strong>. Open it to start using
+        DineGrid; until then only this Account page works.
+      </p>
+      {sent ? <SentNote sent={sent} email={me.user.email} /> : null}
+      <Alert>{resendError}</Alert>
+      <div className="actions">
+        <button type="button" className="button" disabled={resending} onClick={() => void resend()}>
+          {resending ? 'Sending…' : 'Send the link again'}
+        </button>
+        <button
+          type="button"
+          className="button button--secondary"
+          aria-expanded={editing}
+          onClick={() => setEditing(!editing)}
+        >
+          Change email address
+        </button>
+        <button type="button" className="button button--secondary" onClick={() => void refresh()}>
+          I have verified
+        </button>
+      </div>
+      {editing ? (
+        <form onSubmit={onChange} noValidate>
+          <Alert>{change.message}</Alert>
+          <TextField
+            label="Correct email address"
+            type="email"
+            autoComplete="email"
+            value={values.email}
+            error={change.errors.email}
+            onChange={(e) => setValues({ ...values, email: e.target.value })}
+          />
+          <TextField
+            label="Your password"
+            type="password"
+            autoComplete="current-password"
+            value={values.password}
+            error={change.errors.password}
+            onChange={(e) => setValues({ ...values, password: e.target.value })}
+          />
+          <button type="submit" className="button" disabled={change.busy}>
+            {change.busy ? 'Saving…' : 'Save and send a new link'}
+          </button>
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
 function NotificationPreferences() {
   const prefs = useLoad(
     async (signal) =>

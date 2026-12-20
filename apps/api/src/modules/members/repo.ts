@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import {
   branches,
   invitations,
@@ -155,17 +155,19 @@ export function findInvitation(tdb: TenantDb, id: string) {
 }
 
 /** Revokes the open invitation for `email`, if any (a new one replaces it). */
-export function revokePendingInvitation(tdb: TenantDb, email: string, now: number) {
+/** Ends the open invitations for the same person (same mobile number or email). */
+export function revokePendingInvitation(
+  tdb: TenantDb,
+  person: { phoneE164: string; email: string | null },
+  now: number,
+) {
+  const samePerson = person.email
+    ? or(eq(invitations.phoneE164, person.phoneE164), eq(invitations.email, person.email))
+    : eq(invitations.phoneE164, person.phoneE164);
   return tdb.db
     .update(invitations)
     .set({ status: 'revoked', revokedAt: now, updatedAt: now })
-    .where(
-      tdb.scope(
-        invitations.tenantId,
-        eq(invitations.email, email),
-        eq(invitations.status, 'pending'),
-      ),
-    );
+    .where(tdb.scope(invitations.tenantId, samePerson, eq(invitations.status, 'pending')));
 }
 
 export function revokeInvitation(tdb: TenantDb, id: string, now: number) {

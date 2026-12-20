@@ -450,10 +450,20 @@ export async function closeDiningSession(
   const row = await getSession(tdb, ctx, id);
   if (!can(ctx, 'table.session.close', { branchId: row.s.branchId })) throw errors.forbidden();
   if (row.s.status !== 'open') throw errors.conflict('This table has already been closed');
+  // Never close a table with orders not billed (owner request, D-226): nothing is lost.
+  const gaps = await repo.billingGaps(tdb, { sessionId: row.s.id });
+  if (gaps.waitingOrders.length + gaps.unbilledOrders.length > 0) {
+    throw errors.billRequired(gaps.waitingOrders, gaps.unbilledOrders);
+  }
   const guests = await repo.activeGuests(tdb, row.s.id);
   try {
     await runBatch(tdb.db, [
       batchAssertion(tdb.db, 'dining_session_open', repo.isOpenSql(tdb, row.s.id)),
+      batchAssertion(
+        tdb.db,
+        'dining_nothing_to_bill',
+        repo.nothingToBillSql(tdb, { sessionId: row.s.id }),
+      ),
       ...repo.closeOpen(tdb, { sessionId: row.s.id }, 'closed_by_staff', actor.userId, now),
       auditEntry(
         tdb.db,
@@ -485,7 +495,14 @@ export async function closeDiningSession(
       ),
     ]);
   } catch (error) {
-    if (isBatchAssertionFailure(error)) throw errors.conflict('This table has already been closed');
+    if (isBatchAssertionFailure(error)) {
+      // Closed by someone else, or an order arrived while closing: say which.
+      const late = await repo.billingGaps(tdb, { sessionId: row.s.id });
+      if (late.waitingOrders.length + late.unbilledOrders.length > 0) {
+        throw errors.billRequired(late.waitingOrders, late.unbilledOrders);
+      }
+      throw errors.conflict('This table has already been closed');
+    }
     throw error;
   }
   return getDiningSession(tdb, ctx, id, now);

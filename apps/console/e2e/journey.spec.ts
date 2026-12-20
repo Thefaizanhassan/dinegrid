@@ -97,6 +97,24 @@ test.afterAll(async () => {
   await admin.context().close();
 });
 
+/**
+ * A new account lands on Account until its email is verified (D-227). Local runs have no
+ * email service, so the page offers the link itself (development only); "Send the link
+ * again" says why nothing was emailed.
+ */
+async function verifyEmail(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Verify your email address' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Send the link again' }).click();
+  await expect(page.getByText('Email is not set up on this server yet.')).toBeVisible();
+  await page.getByRole('link', { name: 'open the verification link' }).click();
+  await expect(
+    page.getByText('Your email address is verified. Welcome to DineGrid!'),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await page.getByRole('link', { name: 'Open the console' }).click();
+}
+
 test('a visitor reads the public home page and finds sign-in and registration', async () => {
   await owner.goto('/');
   await expect(owner).toHaveURL(/\/$/);
@@ -198,6 +216,8 @@ test('an owner registers a restaurant and waits for approval', async () => {
 
   await owner.getByLabel('Password').fill(OWNER.password);
   await owner.getByRole('button', { name: 'Create restaurant' }).click();
+  // Until the email is verified only Account works (D-227).
+  await verifyEmail(owner);
   await expect(owner.getByRole('heading', { name: RESTAURANT })).toBeVisible();
   await expect(owner.getByText(/waiting for approval/)).toBeVisible();
   // While pending, only the dashboard and subscription are offered.
@@ -267,13 +287,19 @@ test('the owner invites a waiter for that outlet', async () => {
     .getByRole('link', { name: 'Staff' })
     .click();
   await owner.getByRole('button', { name: 'Invite staff' }).click();
-  await owner.getByLabel('Email').fill(WAITER.email);
   await owner.getByLabel('Role').selectOption('waiter');
   await owner.getByRole('button', { name: 'Create invitation' }).click();
+  // Name and mobile number are required; the email is optional (D-227).
   await expect(owner.getByText('Choose at least one branch')).toBeVisible();
+  await expect(owner.getByText('Mobile number is required')).toBeVisible();
+  await owner.getByLabel('Name', { exact: true }).fill(WAITER.name);
+  await owner.getByLabel('Mobile number').fill('91234 56789');
+  await owner.getByLabel('Email (optional)').fill(WAITER.email);
   await owner.getByLabel('Indiranagar (BLR-01)').check();
   await owner.getByRole('button', { name: 'Create invitation' }).click();
-  await expect(owner.getByText(`Invitation created for ${WAITER.email}.`)).toBeVisible();
+  await expect(owner.getByText(`Invitation created for ${WAITER.name}.`)).toBeVisible();
+  // No email service in local runs: the page says so, and the link is there to share.
+  await expect(owner.getByText(/Email is not set up yet; share the link/)).toBeVisible();
   acceptUrl = await owner.getByLabel('Invitation link').inputValue();
   expect(acceptUrl).toMatch(/\/accept-invite#token=[\w-]{20,}$/);
   // The copy button really copies (D-225).
@@ -281,7 +307,25 @@ test('the owner invites a waiter for that outlet', async () => {
   await owner.getByRole('button', { name: 'Copy link' }).click();
   await expect(owner.getByRole('button', { name: 'Copied' })).toBeVisible();
   expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(acceptUrl);
+  // Send WhatsApp opens wa.me with the owner's message (stubbed: no traffic leaves the test).
+  await owner
+    .context()
+    .route('https://wa.me/**', (route) =>
+      route.fulfill({ contentType: 'text/plain', body: 'WhatsApp' }),
+    );
+  const [whatsapp] = await Promise.all([
+    owner.context().waitForEvent('page'),
+    owner.getByRole('button', { name: 'Send WhatsApp' }).click(),
+  ]);
+  const wa = new URL(whatsapp.url());
+  expect(wa.origin + wa.pathname).toBe('https://wa.me/919123456789');
+  expect(wa.searchParams.get('text')).toBe(
+    `Hi ${WAITER.name}!\n\nYou've been invited to join ${RESTAURANT} on DineGrid as a Waiter.\n\n` +
+      `Click below to accept your invitation:\n${acceptUrl}\n\nWelcome to the team!`,
+  );
+  await whatsapp.close();
   await expect(owner.getByRole('cell', { name: WAITER.email })).toBeVisible();
+  await expect(owner.getByRole('cell', { name: '+91 91234 56789' })).toBeVisible();
 });
 
 test('the waiter accepts and sees only what a waiter may see', async ({ browser }) => {
@@ -291,6 +335,7 @@ test('the waiter accepts and sees only what a waiter may see', async ({ browser 
   await waiter.getByLabel('Your name').fill(WAITER.name);
   await waiter.getByLabel('Choose a password').fill(WAITER.password);
   await waiter.getByRole('button', { name: 'Create account and join' }).click();
+  await verifyEmail(waiter);
   await expect(waiter.getByRole('heading', { name: RESTAURANT })).toBeVisible();
   await expect(waiter.getByRole('main').getByText('Waiter', { exact: true })).toBeVisible();
   const nav = waiter.getByRole('navigation', { name: 'Main' });
@@ -425,6 +470,25 @@ test('the owner sets branding with a logo', async () => {
   await owner.reload();
   await expect(owner.getByLabel('Promotion message')).toHaveValue('20% off on weekdays');
   await expect(owner.getByRole('img', { name: `Logo of ${RESTAURANT}` })).toBeVisible();
+
+  // Reviews and feedback after service (D-228): https links only, then turned on.
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Reviews & feedback' })
+    .click();
+  await expect(owner.getByText('No feedback yet.', { exact: false })).toBeVisible();
+  await owner.getByLabel('Show reviews and feedback to guests after service').check();
+  await owner.getByLabel('Google review link').fill('http://g.page/masala');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Use a full https:// address')).toBeVisible();
+  await owner.getByLabel('Google review link').fill('https://g.page/r/masala-house/review');
+  await owner.getByRole('button', { name: 'Add a link' }).click();
+  await owner.getByLabel('Link 1 name').fill('Zomato');
+  await owner.getByLabel('Link 1 address').fill('https://www.zomato.com/masala-house');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    owner.getByText('Saved. Guests see these links once their bill is issued.'),
+  ).toBeVisible();
 });
 
 test('the owner builds the menu with add-ons, a photo and outlet availability', async () => {
@@ -676,6 +740,21 @@ test('two guests join a table, order live with the waiter, and the waiter closes
   await expect(row).toContainText('1 guest');
   await expect(meera.getByText('1 person at this table: You (Meera)')).toBeVisible();
 
+  // Order #1 is not billed yet, so the table does not close (D-226): the waiter bills it first.
+  await row.getByRole('button', { name: 'Close table T1' }).click();
+  await row.getByRole('button', { name: 'Close T1' }).click();
+  const prompt = row.getByRole('alertdialog', { name: 'This table has orders without a bill' });
+  await expect(prompt).toContainText('Order #1 is not on a bill yet.');
+  await expect(row).toContainText('1 guest');
+  await prompt.getByRole('link', { name: 'Prepare bill' }).click();
+  const t1Bill = waiter.getByRole('region', { name: 'Bill', exact: true });
+  await expect(t1Bill).toContainText('Paneer Tikka (Half)');
+  await t1Bill.getByRole('button', { name: /^Issue bill for ₹/ }).click();
+  await expect(t1Bill.getByText(/^Bill BLR01\/1 · \d{4}-\d{2} is issued for ₹/)).toBeVisible();
+  await waiter
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Open tables' })
+    .click();
   await row.getByRole('button', { name: 'Close table T1' }).click();
   await row.getByRole('button', { name: 'Close T1' }).click();
   await expect(waiter.getByText('Table T1 is closed and free for the next guests.')).toBeVisible();
@@ -1150,9 +1229,33 @@ test('the floor shows every table’s status live, worked out by the server', as
   await (await openHelp(phone)).getByRole('button', { name: 'Ask for the bill' }).click();
   await expect(t2).toHaveAccessibleName('Table T2: Bill requested');
 
-  // Staff close the table: closed while it is cleared, then free again.
+  // Staff close the table: first the bill (D-226), then closed while it is cleared, then free.
   await nav.getByRole('link', { name: 'Open tables' }).click();
   const row = owner.getByRole('row').filter({ hasText: 'T2' });
+  await row.getByRole('button', { name: 'Close table T2' }).click();
+  await row.getByRole('button', { name: 'Close T2' }).click();
+  await expect(
+    row.getByRole('alertdialog', { name: 'This table has orders without a bill' }),
+  ).toContainText(/Order #\d+ is not on a bill yet\./);
+  await row.getByRole('link', { name: 'Prepare bill' }).click();
+  const t2Bill = owner.getByRole('region', { name: 'Bill', exact: true });
+  await t2Bill.getByRole('button', { name: /^Issue bill for ₹/ }).click();
+  await expect(t2Bill.getByText(/^Bill BLR01\/2 · \d{4}-\d{2} is issued for ₹/)).toBeVisible();
+  // With the bill issued, the guest sees the review links and leaves feedback once (D-228).
+  const sheet = phone.getByRole('dialog');
+  if (await sheet.isVisible()) await sheet.getByRole('button', { name: 'Close' }).click();
+  await guestTab(phone, 'Table');
+  const after = phone.getByRole('region', { name: 'Thank you for dining with us' });
+  await expect(after.getByRole('link', { name: 'Review us on Google' })).toHaveAttribute(
+    'href',
+    'https://g.page/r/masala-house/review',
+  );
+  await expect(after.getByRole('link', { name: 'Zomato' })).toHaveAttribute('target', '_blank');
+  await after.getByRole('button', { name: '4 out of 5' }).click();
+  await after.getByLabel('Anything to tell us? (optional)').fill('Lovely paneer, quick service');
+  await after.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(after.getByText('Thanks for your feedback!')).toBeVisible();
+  await nav.getByRole('link', { name: 'Open tables' }).click();
   await row.getByRole('button', { name: 'Close table T2' }).click();
   await row.getByRole('button', { name: 'Close T2' }).click();
   await expect(owner.getByText('Table T2 is closed and free for the next guests.')).toBeVisible();
@@ -1161,6 +1264,12 @@ test('the floor shows every table’s status live, worked out by the server', as
   await expect(floor.getByRole('list', { name: 'Tables by status' })).toContainText('1 Closed');
   await context.close();
   await floor.close();
+
+  // The owner reads the feedback.
+  await nav.getByRole('link', { name: 'Reviews & feedback' }).click();
+  const feedback = owner.locator('.feedback-list');
+  await expect(feedback.getByText('Lovely paneer, quick service')).toBeVisible();
+  await expect(feedback.getByLabel('4 out of 5')).toBeVisible();
 });
 
 test('a waiter on duty is given a table as guests sit down, and the bell says so', async ({
@@ -1290,7 +1399,7 @@ test('the owner adds a service charge and bills table T2 with a discount', async
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Bills' })
     .click();
-  await waiter.getByRole('button', { name: /^T2/ }).click();
+  await waiter.getByRole('button', { name: /^T2 Open/ }).click();
   const waiterBill = waiter.getByRole('region', { name: 'Bill', exact: true });
   await expect(waiterBill.getByRole('heading', { name: 'Table T2' })).toBeVisible();
   await expect(waiterBill).toContainText('Paneer Tikka (Full) · Cheese dip');
@@ -1298,7 +1407,7 @@ test('the owner adds a service charge and bills table T2 with a discount', async
   await expect(waiterBill.getByRole('group', { name: 'Discount' })).toHaveCount(0);
 
   await nav.getByRole('link', { name: 'Bills' }).click();
-  await owner.getByRole('button', { name: /^T2/ }).click();
+  await owner.getByRole('button', { name: /^T2 Open/ }).click();
   const bill = owner.getByRole('region', { name: 'Bill', exact: true });
   await expect(bill).toContainText('CGST 2.5 %');
   await bill.getByRole('radio', { name: 'Percent' }).check();
@@ -1307,23 +1416,23 @@ test('the owner adds a service charge and bills table T2 with a discount', async
   await expect(bill).toContainText('Discount 10 %');
   await expect(bill).toContainText('Round off');
   await bill.getByRole('button', { name: /^Issue bill for ₹/ }).click();
-  // The outlet has no GSTIN, so this is a bill rather than a tax invoice; numbers start at 1.
-  await expect(bill.getByText(/^Bill BLR01\/1 · \d{4}-\d{2} is issued for ₹/)).toBeVisible();
-  const issued = bill.getByRole('article', { name: /^Bill BLR01\/1/ });
+  // The outlet has no GSTIN, so this is a bill rather than a tax invoice; T1's bill was 1 and T2's first sitting 2.
+  await expect(bill.getByText(/^Bill BLR01\/3 · \d{4}-\d{2} is issued for ₹/)).toBeVisible();
+  const issued = bill.getByRole('article', { name: /^Bill BLR01\/3/ });
   await expect(issued).toContainText('Discount: Regular guests');
   await expect(issued).toContainText(/Due ₹/);
   await expect(bill).toContainText('Every order of this table is billed.');
   await expect(
-    owner.getByRole('region', { name: 'Issued today' }).getByRole('button', { name: 'BLR01/1' }),
+    owner.getByRole('region', { name: 'Issued today' }).getByRole('button', { name: 'BLR01/3' }),
   ).toBeVisible();
 
   // The waiter's screen follows along.
-  await expect(waiterBill.getByRole('article', { name: /^Bill BLR01\/1/ })).toBeVisible();
+  await expect(waiterBill.getByRole('article', { name: /^Bill BLR01\/3/ })).toBeVisible();
 });
 
 test('the bill of T2 is paid in two parts: half by UPI, the rest in cash with change', async () => {
   const bill = owner.getByRole('region', { name: 'Bill', exact: true });
-  const issued = bill.getByRole('article', { name: /^Bill BLR01\/1/ });
+  const issued = bill.getByRole('article', { name: /^Bill BLR01\/3/ });
   const rupees = (text: string | null) => Number((text ?? '').replace(/[^\d.]/g, ''));
   const due = rupees(await issued.locator('.bill-payments__due strong').textContent());
   expect(due).toBeGreaterThan(0);
@@ -1334,7 +1443,7 @@ test('the bill of T2 is paid in two parts: half by UPI, the rest in cash with ch
   const waiterBill = waiter.getByRole('region', { name: 'Bill', exact: true });
   await expect(waiterBill.getByText('Payment is taken at the counter.')).toBeVisible();
 
-  const pay = issued.getByRole('form', { name: 'Take payment for BLR01/1' });
+  const pay = issued.getByRole('form', { name: 'Take payment for BLR01/3' });
   await pay.getByText('Split the bill').click();
   await pay.getByLabel('Equally between').selectOption('2');
   await pay.getByRole('button', { name: `Share 1: ${inr(shares[0] ?? 0)}` }).click();
@@ -1376,7 +1485,7 @@ test('the bill of T2 is paid in two parts: half by UPI, the rest in cash with ch
   await expect(today).toContainText(`Taken today ${inr(due)}`);
   // The waiter's screen follows along.
   await expect(
-    waiterBill.getByRole('article', { name: /^Bill BLR01\/1/ }).locator('.bill-payments__due'),
+    waiterBill.getByRole('article', { name: /^Bill BLR01\/3/ }).locator('.bill-payments__due'),
   ).toHaveText('Paid');
 });
 
@@ -1393,7 +1502,7 @@ test('a guest at T2 sees the paid bill; online payment waits for the restaurant�
   await phone.getByRole('button', { name: 'Join table' }).click();
   await guestTab(phone, 'Table');
   const bills = phone.getByRole('region', { name: 'Your bill' });
-  await expect(bills).toContainText('Bill BLR01/1');
+  await expect(bills).toContainText('Bill BLR01/3');
   await expect(bills.getByText('Paid', { exact: true })).toBeVisible();
   await expect(bills).toContainText(/UPI ₹[\d,]+ · Cash ₹[\d,]+/);
   await expect(bills).not.toContainText('412345678901');
@@ -1596,6 +1705,7 @@ test('the activity log records what happened', async () => {
     /^Added the dish /,
     /^Added a photo of /,
     /^Changed GST and service charge settings$/,
+    /^Changed the reviews and feedback section$/,
     /^Issued bill .+ for ₹/,
     /^Recorded a .*payment of ₹/,
     /^Edited the dish /,

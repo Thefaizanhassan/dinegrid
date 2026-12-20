@@ -24,6 +24,7 @@ import { pendingPlanRequests } from '../subscriptions/admin';
 import * as overrides from '../subscriptions/overrides';
 import * as growth from './insights';
 import { createResetLink } from '../auth/reset';
+import { linkBase } from '../auth/routes';
 import { requireAuth } from '../../middleware/auth';
 
 /** `/api/v1/platform`: Super Admin only. */
@@ -76,10 +77,11 @@ export const platformRoutes = new Hono<AppEnv>()
     const admin = requireAuth(c).user.id;
     const link = await createResetLink(
       createDb(c.env.DB),
+      c.env,
       { ...auditActor(c), userId: admin },
       c.req.param('tenantId'),
       userId,
-      new URL(c.req.url).origin,
+      linkBase(c),
       c.var.clock.now(),
     );
     c.header('Cache-Control', 'no-store');

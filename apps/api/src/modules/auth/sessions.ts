@@ -83,6 +83,7 @@ export async function resolveSession(
       displayName: user.displayName,
       phoneE164: user.phoneE164,
       platformRole: user.platformRole,
+      emailVerified: user.emailVerifiedAt !== null,
     },
     session: {
       id: session.id,

@@ -22,3 +22,16 @@ export function registrationRequiresApproval(
 ): boolean {
   return env.REGISTRATION_REQUIRES_APPROVAL.trim().toLowerCase() === 'true';
 }
+
+/**
+ * Where links in emails and invitations point: APP_BASE_URL when set (staging, production),
+ * else the console that made the request. The CSRF middleware has already restricted Origin
+ * to this site or ALLOWED_ORIGINS; in dev the console may be on another port than the API.
+ */
+export function appBaseUrl(
+  env: Pick<Env, 'APP_BASE_URL'>,
+  request: { origin: string | undefined; url: string },
+): string {
+  const configured = env.APP_BASE_URL.trim().replace(/\/+$/, '');
+  return configured || request.origin || new URL(request.url).origin;
+}

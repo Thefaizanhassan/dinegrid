@@ -53,12 +53,14 @@ describe('canAssign', () => {
 });
 
 describe('inviteMemberSchema', () => {
-  const base = { email: ' Waiter@Example.com ', role: 'waiter' };
+  const base = { name: 'Ravi', phone: '9876543210', email: ' Waiter@Example.com ', role: 'waiter' };
 
   it('normalises the email and de-duplicates branch ids', () => {
     expect(
       inviteMemberSchema.parse({ ...base, allBranches: false, branchIds: [B1, B1, B2] }),
     ).toEqual({
+      name: 'Ravi',
+      phone: '+919876543210',
       email: 'waiter@example.com',
       role: 'waiter',
       allBranches: false,

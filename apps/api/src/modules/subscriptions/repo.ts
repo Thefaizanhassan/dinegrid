@@ -65,14 +65,21 @@ export function activeMemberCountSql(tdb: TenantDb) {
 
 /**
  * SQL: staff seats in use — active members plus open, unexpired invitations (an invitation
- * holds a seat until it is accepted, revoked or expires). `exceptEmail` leaves out the open
- * invitation that a new one for the same email replaces.
+ * holds a seat until it is accepted, revoked or expires). `except` leaves out the open
+ * invitations that a new one for the same person (phone or email) replaces.
  */
-export function staffSeatCountSql(tdb: TenantDb, now: number, exceptEmail?: string) {
+export function staffSeatCountSql(
+  tdb: TenantDb,
+  now: number,
+  except?: { phoneE164: string; email: string | null },
+) {
+  const replaced = except
+    ? sql`AND NOT (${invitations.phoneE164} IS ${except.phoneE164}
+        OR (${except.email} IS NOT NULL AND ${invitations.email} IS ${except.email}))`
+    : sql``;
   return sql`(${activeMemberCountSql(tdb)} + (SELECT count(*) FROM ${invitations}
     WHERE ${invitations.tenantId} = ${tdb.tenantId} AND ${invitations.status} = 'pending'
-      AND ${invitations.expiresAt} > ${now}
-      ${exceptEmail === undefined ? sql`` : sql`AND ${invitations.email} <> ${exceptEmail}`}))`;
+      AND ${invitations.expiresAt} > ${now} ${replaced}))`;
 }
 
 export async function countOf(tdb: TenantDb, expression: ReturnType<typeof sql>) {

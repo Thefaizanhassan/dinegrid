@@ -28,6 +28,8 @@ export function userRow(overrides: Partial<NewUser> = {}): NewUser {
     id: newId(),
     email: `user-${unique()}@example.com`,
     displayName: 'Test User',
+    // Verified unless a test says otherwise (D-227).
+    emailVerifiedAt: NOW,
     status: 'active',
     createdAt: NOW,
     updatedAt: NOW,

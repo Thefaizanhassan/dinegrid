@@ -9,6 +9,7 @@ import {
   type UpdateTableInput,
 } from '@dinegrid/shared';
 import { runBatch } from '../../db/client';
+import { batchAssertion, isBatchAssertionFailure } from '../../db/assert';
 import { isUniqueViolation } from '../../db/errors';
 import type { DiningTable, Floor, QrCode } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
@@ -20,7 +21,7 @@ import { withoutUndefined } from '../../lib/object';
 import { can } from '../../middleware/permissions';
 import { releaseActive } from '../assignments/repo';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
-import { closeOpen } from '../dining/repo';
+import { billingGaps, closeOpen, nothingToBillSql } from '../dining/repo';
 import * as realtime from '../realtime/repo';
 import { getBranch } from '../branches/service';
 import { requireUsable, tableCapacity, type Capacity } from '../subscriptions/service';
@@ -68,6 +69,8 @@ export function toTableDto(t: DiningTable, qr: QrCode | null, base: string): Tab
 
 function conflicts(error: unknown, cap?: Capacity): never {
   cap?.rethrowLimit(error);
+  // Only archiving asserts, and only that nothing is left to bill (D-226).
+  if (isBatchAssertionFailure(error)) throw errors.billRequired([], []);
   if (isUniqueViolation(error, 'floors.name')) {
     throw errors.conflict('Floor name already in use', { fields: [NAME_TAKEN] });
   }
@@ -343,8 +346,18 @@ export async function setTableArchived(
     }
     cap = await tableCapacity(tdb, now);
   }
+  // A table with orders not billed is billed before it is archived (D-226).
+  if (archived) {
+    const gaps = await billingGaps(tdb, { tableId: id });
+    if (gaps.waitingOrders.length + gaps.unbilledOrders.length > 0) {
+      throw errors.billRequired(gaps.waitingOrders, gaps.unbilledOrders);
+    }
+  }
   await runBatch(tdb.db, [
     ...(cap?.guard ? [cap.guard] : []),
+    ...(archived
+      ? [batchAssertion(tdb.db, 'dining_nothing_to_bill', nothingToBillSql(tdb, { tableId: id }))]
+      : []),
     repo.updateTable(tdb, id, {
       status: archived ? 'archived' : 'active',
       archivedAt: archived ? now : null,

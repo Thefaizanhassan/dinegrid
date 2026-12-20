@@ -57,6 +57,7 @@ describe('the console navigation', () => {
       'Online payments',
       'Integrations',
       'Profile & branding',
+      'Reviews & feedback',
       'Guest menu design',
       'QR code studio',
       'Subscription',

@@ -239,6 +239,20 @@
       "when": 1797683012062,
       "tag": "0033_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797782051230,
+      "tag": "0034_email_and_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1797783084302,
+      "tag": "0035_reviews_and_feedback",
+      "breakpoints": true
     }
   ]
 }

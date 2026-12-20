@@ -9,6 +9,7 @@ const user = {
   displayName: 'A',
   phoneE164: null,
   platformRole: null,
+  emailVerified: true,
 } satisfies SessionUser;
 const membership = {
   membershipId: 'm',
@@ -54,5 +55,11 @@ describe('homeFor', () => {
       '/admin/growth',
     );
     expect(homeFor(me({}), null)).toBe('/dashboard');
+  });
+  it('sends an account whose email is not verified to Account (D-227)', () => {
+    const unverified = { ...user, emailVerified: false };
+    expect(
+      homeFor(me({ user: unverified, activeTenantId: 't', memberships: [membership] }), null),
+    ).toBe('/account');
   });
 });

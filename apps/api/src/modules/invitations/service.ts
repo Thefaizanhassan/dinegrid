@@ -1,4 +1,4 @@
-import type { AcceptInvitationInput, FieldIssue } from '@dinegrid/shared';
+import type { AcceptInvitationInput, FieldIssue, InvitationLookupDto } from '@dinegrid/shared';
 import { runBatch, type Database } from '../../db/client';
 import { isUniqueViolation } from '../../db/errors';
 import type { NewUser } from '../../db/schema';
@@ -11,6 +11,7 @@ import { MINUTE_MS } from '../../lib/time';
 import { hashPassword } from '../auth/password';
 import * as authRepo from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
+import { newVerificationLink } from '../auth/verify';
 import { auditEntry } from '../audit/service';
 import * as members from '../members/repo';
 import { joinCapacity } from '../subscriptions/service';
@@ -36,23 +37,30 @@ async function findOpen(db: Database, token: string, now: number) {
 }
 
 /** What the accept page shows before the person commits. */
-export async function lookup(db: Database, token: string, now: number) {
+export async function lookup(
+  db: Database,
+  token: string,
+  now: number,
+): Promise<InvitationLookupDto> {
   const { invitation, tenant } = await findOpen(db, token, now);
-  const user = await authRepo.findUserByEmail(db, invitation.email);
+  const user = invitation.email ? await authRepo.findUserByEmail(db, invitation.email) : undefined;
   return {
     tenantName: tenant.name,
+    name: invitation.name,
     email: invitation.email,
     role: invitation.role,
     expiresAt: invitation.expiresAt,
-    /** true: sign in as this email to accept; false: choose a name and password. */
     accountExists: user !== undefined,
   };
 }
 
 /**
  * Accepts an invitation.
- * - The invited email has an account: the caller must be signed in as that account.
+ * - An invitation sent without an email (D-227) takes the person's own address from the body.
+ * - The email has an account: the caller must be signed in as that account.
  * - It has none: the body supplies a name and password, the account is created and signed in.
+ *   A new account starts unverified, like a sign-up: whoever holds the link chose or was
+ *   given the address, so the address itself is proven by the verification link it gets.
  * Membership, branch scope, the invitation update and the session change are one batch.
  */
 export async function accept(
@@ -61,18 +69,23 @@ export async function accept(
   input: AcceptInvitationInput,
   meta: SessionMeta,
   now: number,
+  linkBase: string,
   requestId: string | null = null,
 ) {
   const { invitation, tenant } = await findOpen(db, input.token, now);
   const tdb = new TenantDb(db, invitation.tenantId);
-  const existing = await authRepo.findUserByEmail(db, invitation.email);
+  const email = invitation.email ?? input.email;
+  if (!email) {
+    throw errors.validation([{ path: 'email', message: 'Enter your email address' }]);
+  }
+  const existing = await authRepo.findUserByEmail(db, email);
 
   let newUser: NewUser | undefined;
   let userId: string;
   let existingSessionId: string | undefined;
   if (existing) {
     if (auth?.user.id !== existing.id) {
-      throw new AppError('CONFLICT', `Sign in as ${invitation.email} to accept this invitation`, {
+      throw new AppError('CONFLICT', `Sign in as ${email} to accept this invitation`, {
         details: { reason: 'sign_in_required' },
       });
     }
@@ -91,8 +104,9 @@ export async function accept(
     userId = newId();
     newUser = {
       id: userId,
-      email: invitation.email,
-      phoneE164: null,
+      email,
+      phoneE164: invitation.phoneE164,
+      emailVerifiedAt: null,
       passwordHash: await hashPassword(input.password),
       displayName: input.displayName,
       platformRole: null,
@@ -119,11 +133,15 @@ export async function accept(
   const session = newUser
     ? await buildSession({ userId, activeTenantId: tenant.id, ...meta }, now)
     : undefined;
+  const verification = newUser
+    ? await newVerificationLink(db, { id: userId, email }, linkBase, now)
+    : undefined;
 
   try {
     await runBatch(db, [
       ...(cap.guard ? [cap.guard] : []),
       ...(newUser ? [authRepo.insertUser(db, newUser)] : []),
+      ...(verification ? verification.statements : []),
       members.insertMembership(tdb, membership),
       ...(branchIds.length > 0
         ? [members.insertMembershipBranches(tdb, membership.id, branchIds, now)]
@@ -161,5 +179,7 @@ export async function accept(
     tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status },
     membership: { id: membership.id, role: membership.role, allBranches: membership.allBranches },
     session,
+    /** A new account: the verification link to email (D-227). */
+    verification: verification && newUser ? { url: verification.url, user: newUser } : undefined,
   };
 }

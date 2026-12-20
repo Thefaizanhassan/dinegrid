@@ -240,12 +240,14 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0031_legal_pages.sql` | creates `legal_pages`, `legal_details` | Legal and information pages edited by the Super Admin, and the company details that fill them (D-219) |
 | `0032_inventory.sql` | creates `ingredients`, `stock_levels`, `stock_movements` | Inventory (D-222): the restaurant's ingredients, each outlet's balance and reorder level, and the ledger of every stock change. New tables only | Yes |
 | `0033_recipes.sql` | creates `recipe_lines` | Recipes (D-223): the ingredients one portion of a dish's price option or of an add-on option uses. New table only | Yes |
+| `0034_email_and_invitations.sql` | creates `email_verification_tokens`; adds `users.email_verified_at`; **rebuilds** `invitations` | Email verification links (only the SHA-256 kept, 30 minutes, once) and when each account was verified; accounts that exist when it runs are marked verified. Invitations gain the person's name and mobile number and their email becomes optional (D-227). Data kept | No / No / Yes |
+| `0035_reviews_and_feedback.sql` | creates `review_settings`, `guest_feedback` | The after-service section a restaurant turns on or off: Google review, Instagram and up to 5 other https links, versioned; guests' ratings and messages, one per guest per sitting (D-228). New tables only | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0033_recipes.sql` (recipes, D-223). Later tasks add new files (`0034_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0035_reviews_and_feedback.sql` (reviews and feedback, D-228). Later tasks add new files (`0036_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 
@@ -464,6 +466,18 @@ Each Razorpay payment id is recorded once (a unique index), so the phone's confi
 
 ---
 
+### E.7 Email: Cloudflare Email Service
+
+DineGrid sends three emails (D-227): **verify your email** after sign-up and after accepting an invitation, **reset your password** (from *Forgot password?* on the sign-in page and the Super Admin's *Make reset link*), and **staff invitations** when an email address is given. Until an account's email is verified it can open only its Account page (the server answers 403 `EMAIL_NOT_VERIFIED` elsewhere).
+
+Before the first deploy of staging or production with the `send_email` binding:
+
+1. In the Cloudflare dashboard, open **Email** → **Email Service** (Email Sending) and onboard the sending domain (`dinegrid.in`, or yours). Add the DNS records it asks for (SPF, DKIM and the return-path record) and wait until the domain shows as verified. Without this, the deploy may fail or sends will fail.
+2. Set `EMAIL_FROM` to an address on that domain and `APP_BASE_URL` to the public address of the console (`https://dinegrid.in`) in `apps/api/wrangler.jsonc` for that environment.
+3. Deploy, register a test restaurant with a mailbox you can read, and check that the verification email arrives and its link opens `/verify-email` and verifies the account. Check the Worker logs: they show `email_sent` with the kind and the recipient's domain only.
+
+If sending fails, the request still succeeds: the screen says the email could not be sent (the invitation link can still be copied or sent by WhatsApp), and the log shows `email_failed` with the error code. Locally there is no binding; the API returns the link as `devUrl` (only when `APP_ENV` is `local` or `test`) and the console shows it as *Development only: open the verification link*.
+
 ## F. Environment variable reference
 
 Nothing secret lives in the repository. Plain settings are Worker **vars** in `apps/api/wrangler.jsonc` (one block per environment); secrets are Worker **secrets** set with `wrangler secret put` (locally in the git-ignored `apps/api/.dev.vars`); the console's only build setting is public. The values below are placeholders.
@@ -474,6 +488,8 @@ Nothing secret lives in the repository. Plain settings are Worker **vars** in `a
 | `ALLOWED_ORIGINS` | Extra origins allowed to send changes and open live connections; the Worker's own address is always allowed | No (usually empty) | `https://console.example.com` | `wrangler.jsonc` vars |
 | `REGISTRATION_REQUIRES_APPROVAL` | New restaurants wait for a Super Admin's approval | Yes | `true` | `wrangler.jsonc` vars |
 | `GUEST_BASE_URL` | Start of the address printed in table QR codes (`<value>/t/<token>`); must reach this Worker | Before printing real QR codes | `https://order.example.com` | `wrangler.jsonc` vars |
+| `EMAIL_FROM` | Sender of DineGrid's emails (verification, password reset, invitations); its domain must be onboarded to Cloudflare Email Service (E.7) | No (defaults to `DineGrid <no-reply@dinegrid.in>`) | `DineGrid <no-reply@example.com>` | `wrangler.jsonc` vars |
+| `APP_BASE_URL` | Start of the links put in emails (`/verify-email`, `/reset-password`, `/accept-invite`) | Yes where email is sent | `https://app.example.com` | `wrangler.jsonc` vars (empty locally: the request's own address) |
 | `OTP_PROVIDER` | Who sends phone sign-in codes; empty turns phone sign-in off (D.2) | No | empty (`dev` locally) | `wrangler.jsonc` vars; `pnpm dev` sets `dev` |
 | `TURNSTILE_SECRET_KEY` | Server half of the sign-up bot check | Yes outside local/test (sign-up answers 503 without it) | `0x4AAAAAAA…` | Secret: `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`; locally `.dev.vars` |
 | `PAYMENT_CREDENTIALS_KEY` | Encrypts each restaurant's Razorpay secrets and order-integration signing secrets (32 random bytes, base64) | For online payments and order integrations | output of `openssl rand -base64 32` | Secret: `wrangler secret put PAYMENT_CREDENTIALS_KEY --env <env>`; locally `.dev.vars` |
@@ -490,6 +506,7 @@ Not environment variables, but needed per environment: the D1 database id and th
 | `ASSETS` (static assets) | `apps/console/dist` (console) and `apps/console/dist/g` (guest app) | same, console built with `--mode staging` | same, console built with `--mode production` |
 | `BRANCH_HUB` (Durable Object, class `BranchHub`) | in-process (`wrangler dev`) | created on deploy | created on deploy |
 | `DINING_SESSION_HUB` (Durable Object, class `DiningSessionHub`) | in-process | created on deploy | created on deploy |
+| `EMAIL` (`send_email`, Cloudflare Email Service) | none: no email is sent, links are shown on screen as *Development only* | sends from `EMAIL_FROM` | sends from `EMAIL_FROM` |
 
 Cron trigger: `* * * * *` (every minute) in every environment: delivers live-update events that were not delivered right after their request and purges old ones, and sends queued status reports to integration partners (D-216). `wrangler dev` does not run it on a schedule; to run it by hand, start the API with `pnpm --filter @dinegrid/api dev --test-scheduled` and call `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*"`.
 

@@ -53,7 +53,12 @@ export type PasswordResetLinkDto = {
   url: string;
   expiresAt: number;
   user: { id: string; displayName: string; email: string };
+  /** Whether the link was also emailed to the person (D-227). */
+  emailed: EmailOutcome;
 };
+
+/** How long a reset link sent by "Forgot password?" works (D-227). */
+export const PASSWORD_RESET_EMAIL_MINUTES = 30;
 
 /** Display name for a person: trimmed, 1–120 characters (matches the users table CHECK). */
 export const displayNameSchema = z
@@ -95,4 +100,38 @@ export type SessionUser = {
   /** E.164; null for accounts made before a mobile number was asked for. */
   phoneE164: string | null;
   platformRole: 'super_admin' | null;
+  /**
+   * False until the person opens the link emailed to them (D-227). Until then only the
+   * Account section works: the server refuses everything else with EMAIL_NOT_VERIFIED.
+   */
+  emailVerified: boolean;
 };
+
+// ---------------------------------------------------------------- email (D-227)
+
+/** How long an emailed verification link works. */
+export const EMAIL_VERIFICATION_MINUTES = 30;
+
+/** The token from a verification link (43 base64url characters). */
+export const verifyEmailSchema = z.strictObject({ token: z.string().min(20).max(100) });
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+/**
+ * A person who has not verified yet may correct their email address; a new link goes to
+ * the new address. Their password proves it is them.
+ */
+export const changeEmailSchema = z.strictObject({
+  email: emailSchema,
+  password: z.string().min(1, 'Enter your password').max(PASSWORD_MAX_LENGTH),
+});
+export type ChangeEmailInput = z.infer<typeof changeEmailSchema>;
+
+/** "Forgot password?" on the sign-in page: a reset link is emailed if the account exists. */
+export const forgotPasswordSchema = z.strictObject({ email: emailSchema });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+/**
+ * Whether an email went out: `sent`; `not_configured` (no email service in this
+ * environment); `failed` (the service refused it; the reason is in the server log).
+ */
+export type EmailOutcome = 'sent' | 'not_configured' | 'failed';

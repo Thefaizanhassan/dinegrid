@@ -8,7 +8,7 @@ import {
   DEFAULT_TIMEZONE,
 } from '@dinegrid/shared';
 import { sql } from 'drizzle-orm';
-import { check, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { check, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { col, idColumn, inList, timestamps } from './helpers';
 
 /**
@@ -64,6 +64,11 @@ export const users = sqliteTable(
     displayName: text('display_name').notNull(),
     platformRole: text('platform_role', { enum: PLATFORM_ROLES }),
     status: text('status', { enum: USER_STATUSES }).notNull(),
+    /**
+     * When the person proved they own `email` (D-227). Null: not yet, and every screen but
+     * Account is closed to them. Accounts made before email verification count as verified.
+     */
+    emailVerifiedAt: integer('email_verified_at', { mode: 'number' }),
     ...timestamps(),
   },
   (t) => [

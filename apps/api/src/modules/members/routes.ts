@@ -1,7 +1,14 @@
-import { inviteMemberSchema, updateMemberSchema } from '@dinegrid/shared';
+import {
+  INVITATION_TTL_DAYS,
+  inviteMemberSchema,
+  ROLE_LABELS,
+  updateMemberSchema,
+  type InvitationCreatedDto,
+} from '@dinegrid/shared';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import type { AppEnv } from '../../env';
+import { invitationEmail, sendEmail } from '../../lib/email';
 import * as rateLimit from '../../lib/rate-limit';
 import { created, ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
@@ -9,6 +16,7 @@ import { requireAuth } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permissions';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
 import { auditActor } from '../audit/service';
+import { linkBase } from '../auth/routes';
 import * as service from './service';
 
 /**
@@ -16,9 +24,7 @@ import * as service from './service';
  * to servers, so it stays out of access logs and Referer headers.
  */
 function acceptUrl(c: Context<AppEnv>, token: string) {
-  // The CSRF middleware has already restricted Origin to this site or ALLOWED_ORIGINS.
-  const origin = c.req.header('origin') ?? new URL(c.req.url).origin;
-  return `${origin}/accept-invite#token=${token}`;
+  return `${linkBase(c)}/accept-invite#token=${token}`;
 }
 
 /** `/api/v1/tenant/members`: the active restaurant's staff and invitations. */
@@ -56,12 +62,28 @@ export const memberRoutes = new Hono<AppEnv>()
       input,
       now,
     );
+    // Shown once: only the token's hash is stored.
+    const url = acceptUrl(c, token);
+    const emailed = invitation.email
+      ? await sendEmail(c.env, {
+          kind: 'staff_invitation',
+          to: invitation.email,
+          ...invitationEmail({
+            name: invitation.name,
+            restaurantName: ctx.tenant.name,
+            roleLabel: ROLE_LABELS[invitation.role],
+            url,
+            days: INVITATION_TTL_DAYS,
+          }),
+        })
+      : null;
     c.header('Cache-Control', 'no-store');
-    return created(c, {
+    const body: InvitationCreatedDto = {
       invitation: service.toInvitationDto(invitation, now),
-      // Shown once: only the token's hash is stored.
-      acceptUrl: acceptUrl(c, token),
-    });
+      acceptUrl: url,
+      emailed,
+    };
+    return created(c, body);
   })
 
   .post('/invitations/:invitationId/revoke', requirePermission('staff.manage'), async (c) => {

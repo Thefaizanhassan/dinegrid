@@ -2,6 +2,7 @@ import { chargesNote, type OutletMenuDto, type PublicTableDto } from '@dinegrid/
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getJson, GuestApiError } from './api';
 import { addLine, itemCount, loadCart, priceCart, saveCart, type CartLine } from './cart';
+import { AfterServicePanel } from './AfterServicePanel';
 import { BillsPanel } from './BillsPanel';
 import { CartSheet } from './CartSheet';
 import { formatInr, tokenFromPath } from './menu';
@@ -298,6 +299,7 @@ export function App() {
         <main className="tabs__panel" aria-label={`Table ${table.code}`}>
           {joinCard}
           {joinedHere ? <BillsPanel version={tableVersion} themeColor={r.primaryColor} /> : null}
+          {joinedHere ? <AfterServicePanel version={tableVersion} /> : null}
           {joinedHere ? (
             <section className="seat tabs__help">
               <h2>Need anything?</h2>

@@ -15,6 +15,7 @@ import { hashPassword } from '../auth/password';
 import { auditEntry } from '../audit/service';
 import { insertSession } from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
+import { newVerificationLink } from '../auth/verify';
 import { findPlanByCode } from '../plans/repo';
 import { insertSubscription } from '../subscriptions/repo';
 import * as repo from './repo';
@@ -46,7 +47,13 @@ function conflict(fields: FieldIssue[]) {
 export async function registerRestaurant(
   db: Database,
   input: RegisterRestaurantInput,
-  options: { requiresApproval: boolean; meta: SessionMeta; requestId: string | null },
+  options: {
+    requiresApproval: boolean;
+    meta: SessionMeta;
+    requestId: string | null;
+    /** Base of the email verification link (D-227). */
+    linkBase: string;
+  },
   now: number,
 ) {
   const [slugTaken, emailTaken] = await Promise.all([
@@ -105,10 +112,14 @@ export async function registerRestaurant(
     now,
   );
 
+  // The account starts unverified; the link goes out once everything is stored (D-227).
+  const verification = await newVerificationLink(db, user, options.linkBase, now);
+
   try {
     await db.batch([
       repo.insertTenant(db, tenant),
       repo.insertUser(db, user),
+      ...verification.statements,
       repo.insertMembership(db, membership),
       insertSubscription(new TenantDb(db, tenant.id), subscription),
       insertSession(db, session),
@@ -143,7 +154,16 @@ export async function registerRestaurant(
     throw error;
   }
 
-  return { tenant, user, membership, subscription, plan, token, session };
+  return {
+    tenant,
+    user,
+    membership,
+    subscription,
+    plan,
+    token,
+    session,
+    verifyUrl: verification.url,
+  };
 }
 
 export type SlugAvailability =

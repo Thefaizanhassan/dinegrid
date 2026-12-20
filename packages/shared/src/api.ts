@@ -18,6 +18,8 @@ export const ERROR_CODES = [
   'SUBSCRIPTION_INACTIVE', // the restaurant's trial or subscription has ended; `details.status`
   'PLAN_LIMIT_REACHED', // the plan's limit is used up; `details.limit`, `max`, `used`
   'FEATURE_NOT_IN_PLAN', // the restaurant's plan does not include this feature; `details.feature`
+  'BILL_REQUIRED', // a table cannot close with orders not billed; `details.waitingOrders`, `unbilledOrders`
+  'EMAIL_NOT_VERIFIED', // the account's email address is not verified yet; only the Account section works
   'PAYLOAD_TOO_LARGE',
   'RATE_LIMITED',
   'INTERNAL_ERROR',

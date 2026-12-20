@@ -155,6 +155,7 @@ async function signInOwner() {
     });
     log(`Owner ${owner.email}: restaurant "${restaurant.name}" registered (Professional trial)`);
   }
+  await verifyEmail(client, `Owner ${owner.email}`);
   const me = await client.get('/auth/me');
   const membership = me.memberships.find((m) => m.tenantSlug === restaurant.slug);
   if (!membership) {
@@ -167,6 +168,23 @@ async function signInOwner() {
     await client.post('/auth/switch-tenant', { tenantId: membership.tenantId });
   }
   return client;
+}
+
+/**
+ * New accounts verify their email before they can work (D-227). Local and test servers
+ * without an email service hand the link back, which the seed opens itself.
+ */
+async function verifyEmail(client, label) {
+  const me = await client.get('/auth/me');
+  if (me.user.emailVerified) return;
+  const sent = await client.post('/auth/resend-verification', {});
+  if (!sent.devUrl) {
+    throw new Error(`${label}: open the verification email, then run the seed again.`);
+  }
+  await client.post('/auth/verify-email', {
+    token: new URL(sent.devUrl).searchParams.get('token'),
+  });
+  log(`${label}: email verified`);
 }
 
 async function seedProfile(owner) {
@@ -260,7 +278,7 @@ async function seedStations(owner, branch) {
 async function seedStaff(owner, branch) {
   const { members } = await owner.get('/tenant/members');
   const { invitations } = await owner.get('/tenant/members/invitations');
-  for (const person of demo.staff) {
+  for (const [index, person] of demo.staff.entries()) {
     const member = members.find((m) => m.email === person.email);
     if (member) {
       log(`${person.label} ${person.email}: exists (${member.role})`);
@@ -273,18 +291,23 @@ async function seedStaff(owner, branch) {
       await owner.post(`/tenant/members/invitations/${pending.id}/revoke`);
     }
     const { acceptUrl } = await owner.post('/tenant/members/invitations', {
+      name: person.name,
+      // Demo numbers (the +91 90000 0000x range); invitations need one for WhatsApp (D-227).
+      phone: `+91900000000${index}`,
       email: person.email,
       role: person.role,
       allBranches: false,
       branchIds: [branch.id],
     });
     const token = new URL(acceptUrl).hash.replace(/^#token=/, '');
-    await new Client(person.label).post('/invitations/accept', {
+    const staff = new Client(person.label);
+    await staff.post('/invitations/accept', {
       token,
       displayName: person.name,
       password: person.password,
     });
     log(`${person.label} ${person.email}: invited and joined`);
+    await verifyEmail(staff, `${person.label} ${person.email}`);
   }
 }
 

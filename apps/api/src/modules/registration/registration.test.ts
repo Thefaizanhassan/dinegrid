@@ -7,6 +7,7 @@ import { authSessions, memberships, subscriptionPlans, tenants, users } from '..
 import { AppError } from '../../lib/errors';
 import { SITEVERIFY_URL } from '../../lib/turnstile';
 import { testClient } from '../../../test/helpers/http';
+import { markEmailVerified } from '../../../test/helpers/users';
 import { verifyPassword } from '../auth/password';
 import { registerRestaurant, REGISTRATION_IP_RULE } from './service';
 
@@ -230,8 +231,10 @@ describe('registration with a chosen plan', () => {
     for (const plan of plans) {
       const client = testClient();
       const before = Date.now();
-      const res = await client.post('/api/v1/registration', signup({ planCode: plan.code }));
+      const body = signup({ planCode: plan.code });
+      const res = await client.post('/api/v1/registration', body);
       expect(res.status).toBe(201);
+      await markEmailVerified(body.email as string);
       const view = await client.get('/api/v1/tenant/subscription');
       expect(view.status).toBe(200);
       const sub = view.body?.data.subscription;
@@ -244,7 +247,9 @@ describe('registration with a chosen plan', () => {
 
   it('uses the default plan when none is sent', async () => {
     const client = testClient();
-    expect((await client.post('/api/v1/registration', signup())).status).toBe(201);
+    const body = signup();
+    expect((await client.post('/api/v1/registration', body)).status).toBe(201);
+    await markEmailVerified(body.email as string);
     const view = await client.get('/api/v1/tenant/subscription');
     expect(view.body?.data.subscription.plan.code).toBe('starter');
   });
@@ -288,7 +293,12 @@ describe('registration atomicity', () => {
     // Bypasses the request schema to make the user row fail its CHECK after the tenant row.
     const input = { ...signup(), ownerName: '   ' };
     await expect(
-      registerRestaurant(db, input, { requiresApproval: false, meta, requestId: null }, Date.now()),
+      registerRestaurant(
+        db,
+        input,
+        { requiresApproval: false, meta, requestId: null, linkBase: 'http://dinegrid.test' },
+        Date.now(),
+      ),
     ).rejects.toThrow();
     expect(await tenantBySlug(input.slug)).toBeUndefined();
     expect(await userByEmail(input.email)).toBeUndefined();
@@ -298,8 +308,18 @@ describe('registration atomicity', () => {
     const a = signup();
     const b = signup({ slug: a.slug });
     const results = await Promise.allSettled([
-      registerRestaurant(db, a, { requiresApproval: false, meta, requestId: null }, Date.now()),
-      registerRestaurant(db, b, { requiresApproval: false, meta, requestId: null }, Date.now()),
+      registerRestaurant(
+        db,
+        a,
+        { requiresApproval: false, meta, requestId: null, linkBase: 'http://dinegrid.test' },
+        Date.now(),
+      ),
+      registerRestaurant(
+        db,
+        b,
+        { requiresApproval: false, meta, requestId: null, linkBase: 'http://dinegrid.test' },
+        Date.now(),
+      ),
     ]);
 
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);

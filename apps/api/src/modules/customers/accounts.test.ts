@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
 import { customers } from '../../db/schema';
 import type { OtpSender } from '../../lib/otp';
-import { G, place, sampleOrder, setup, T } from '../../../test/helpers/orders';
+import { billSitting, G, place, sampleOrder, setup, T } from '../../../test/helpers/orders';
 import { testClient, type TestClient } from '../../../test/helpers/http';
 
 const db = createDb(env.DB);
@@ -44,6 +44,7 @@ const number = () =>
 async function closeTable(owner: TestClient, branchId: string) {
   const list = await owner.get(`${T}/branches/${branchId}/dining-sessions`);
   for (const s of list.body?.data.sessions ?? []) {
+    await billSitting(owner, s.id); // a table closes only once billed (D-226)
     expect((await owner.post(`${T}/dining-sessions/${s.id}/close`)).status).toBe(200);
   }
 }

@@ -1,14 +1,18 @@
 import {
+  changeEmailSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   passwordResetSchema,
   switchTenantSchema,
+  verifyEmailSchema,
   type SessionUser,
 } from '@dinegrid/shared';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { createDb } from '../../db/client';
 import type { AppEnv, AuthContext } from '../../env';
+import { appBaseUrl } from '../../lib/config';
 import { ok } from '../../lib/response';
 import { readJson } from '../../lib/validation';
 import { requireAuth } from '../../middleware/auth';
@@ -16,7 +20,8 @@ import { clearSessionCookie, setSessionCookie } from './cookie';
 import { auditActor } from '../audit/service';
 import * as tenancy from '../tenancy/service';
 import * as service from './service';
-import { resetPassword } from './reset';
+import { requestPasswordReset, resetPassword } from './reset';
+import * as verify from './verify';
 import type { SessionMeta } from './sessions';
 
 export function sessionMeta(c: Context): SessionMeta {
@@ -26,6 +31,15 @@ export function sessionMeta(c: Context): SessionMeta {
   };
 }
 
+/** Base of links this request sends out (verification, reset, invitations). */
+export function linkBase(c: Context<AppEnv>): string {
+  return appBaseUrl(c.env, { origin: c.req.header('origin'), url: c.req.url });
+}
+
+function meta(c: Context<AppEnv>) {
+  return { ip: sessionMeta(c).ip, requestId: auditActor(c).requestId };
+}
+
 export function toSessionUser(user: AuthContext['user']): SessionUser {
   return {
     id: user.id,
@@ -33,6 +47,7 @@ export function toSessionUser(user: AuthContext['user']): SessionUser {
     displayName: user.displayName,
     phoneE164: user.phoneE164,
     platformRole: user.platformRole,
+    emailVerified: user.emailVerified,
   };
 }
 
@@ -49,7 +64,9 @@ export const authRoutes = new Hono<AppEnv>()
       c.var.requestId,
     );
     setSessionCookie(c, token, session.absoluteExpiresAt, now);
-    return ok(c, { user: toSessionUser(user) });
+    return ok(c, {
+      user: toSessionUser({ ...user, emailVerified: user.emailVerifiedAt !== null }),
+    });
   })
 
   .post('/logout', async (c) => {
@@ -85,14 +102,71 @@ export const authRoutes = new Hono<AppEnv>()
   // From a reset link a Super Admin made (D-205). Public: the link's token is the proof.
   .post('/reset-password', async (c) => {
     const input = await readJson(c, passwordResetSchema);
-    await resetPassword(
+    await resetPassword(createDb(c.env.DB), c.env.DB, input, meta(c), c.var.clock.now());
+    return ok(c, { reset: true });
+  })
+
+  /**
+   * "Forgot password?" (D-227). The same answer whether or not the address has an account,
+   * so it cannot be used to find out who uses DineGrid.
+   */
+  .post('/forgot-password', async (c) => {
+    const input = await readJson(c, forgotPasswordSchema);
+    const result = await requestPasswordReset(
       createDb(c.env.DB),
       c.env.DB,
-      input,
-      { ip: sessionMeta(c).ip, requestId: auditActor(c).requestId },
+      c.env,
+      input.email,
+      meta(c),
+      linkBase(c),
       c.var.clock.now(),
     );
-    return ok(c, { reset: true });
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { requested: true, ...result });
+  })
+
+  // Email verification (D-227): the link's token is the proof, so this one is public.
+  .post('/verify-email', async (c) => {
+    const { token } = await readJson(c, verifyEmailSchema);
+    const result = await verify.verifyEmail(
+      createDb(c.env.DB),
+      c.env.DB,
+      token,
+      meta(c),
+      c.var.clock.now(),
+    );
+    return ok(c, { verified: true, email: result.email });
+  })
+
+  .post('/resend-verification', async (c) => {
+    const auth = requireAuth(c);
+    const sent = await verify.resendVerification(
+      createDb(c.env.DB),
+      c.env.DB,
+      c.env,
+      auth,
+      linkBase(c),
+      c.var.clock.now(),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, sent);
+  })
+
+  .post('/change-email', async (c) => {
+    const auth = requireAuth(c);
+    const input = await readJson(c, changeEmailSchema);
+    const result = await verify.changeUnverifiedEmail(
+      createDb(c.env.DB),
+      c.env.DB,
+      c.env,
+      auth,
+      input,
+      meta(c),
+      linkBase(c),
+      c.var.clock.now(),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, result);
   })
 
   .post('/change-password', async (c) => {

@@ -11,7 +11,7 @@ import {
   signIn,
   tenantWithMember,
 } from '../../../test/helpers/tenants';
-import { createUser } from '../../../test/helpers/users';
+import { createUser, invitee } from '../../../test/helpers/users';
 
 const db = createDb(env.DB);
 const DAY = 86_400_000;
@@ -249,6 +249,7 @@ describe("a restaurant's own limits", () => {
     });
     const invite = (n: number) =>
       owner.post('/api/v1/tenant/members/invitations', {
+        ...invitee(),
         email: `seat-${n}-${Date.now()}@example.com`,
         role: 'waiter',
         allBranches: true,

@@ -5,11 +5,14 @@ import {
 } from '@dinegrid/shared';
 import { and, asc, eq, inArray, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import {
+  billLines,
   diningSessions,
   diningTables,
   floors,
   guestSessions,
   memberships,
+  orderItems,
+  orders,
   tableAssignments,
   users,
 } from '../../db/schema';
@@ -23,13 +26,31 @@ export type DiningScope =
   /** The table's open session, only if nothing has happened at it since `before`. */
   | { tableId: string; idleBefore: number };
 
+/**
+ * True when the sitting `sessionId` (an SQL expression, so it can name the outer row) has
+ * something still to bill: an order waiting for staff, or a confirmed line on no bill
+ * (D-226). Rejected and cancelled orders are never billed.
+ */
+function hasSomethingToBill(sessionId: SQL): SQL {
+  return sql`(EXISTS (SELECT 1 FROM ${orders} o2b
+      WHERE o2b.tenant_id = ${diningSessions.tenantId} AND o2b.dining_session_id = ${sessionId}
+        AND o2b.status = 'placed')
+    OR EXISTS (SELECT 1 FROM ${orderItems} oi2b INNER JOIN ${orders} o2b
+        ON o2b.id = oi2b.order_id AND o2b.tenant_id = oi2b.tenant_id
+      WHERE o2b.tenant_id = ${diningSessions.tenantId} AND o2b.dining_session_id = ${sessionId}
+        AND o2b.status = 'confirmed'
+        AND NOT EXISTS (SELECT 1 FROM ${billLines} bl2b WHERE bl2b.order_item_id = oi2b.id)))`;
+}
+
 function scopeCondition(scope: DiningScope): SQL {
   if ('sessionId' in scope) return eq(diningSessions.id, scope.sessionId);
   if ('branchId' in scope) return eq(diningSessions.branchId, scope.branchId);
   if ('idleBefore' in scope) {
+    // An idle sitting with orders not billed stays open (D-226): nothing is lost.
     return and(
       eq(diningSessions.tableId, scope.tableId),
       lt(diningSessions.lastActivityAt, scope.idleBefore),
+      sql`NOT ${hasSomethingToBill(sql`${diningSessions.id}`)}`,
     ) as SQL;
   }
   return eq(diningSessions.tableId, scope.tableId);
@@ -41,6 +62,44 @@ function openIn(tdb: TenantDb, scope: DiningScope) {
     eq(diningSessions.status, 'open'),
     scopeCondition(scope),
   );
+}
+
+/**
+ * True when no open sitting in `scope` has anything left to bill, as the batch runs (D-226):
+ * guards every close, so an order sent at the same moment cannot slip through.
+ */
+export function nothingToBillSql(tdb: TenantDb, scope: DiningScope): SQL {
+  return sql`NOT EXISTS (SELECT 1 FROM ${diningSessions}
+    WHERE ${openIn(tdb, scope)} AND ${hasSomethingToBill(sql`${diningSessions.id}`)})`;
+}
+
+/** What a sitting still has to bill: orders waiting for staff, orders with lines on no bill. */
+export async function billingGaps(tdb: TenantDb, scope: DiningScope) {
+  const rows = await tdb.db
+    .select({ number: orders.number, status: orders.status })
+    .from(orders)
+    .innerJoin(
+      diningSessions,
+      and(
+        eq(diningSessions.id, orders.diningSessionId),
+        eq(diningSessions.tenantId, orders.tenantId),
+      ),
+    )
+    .where(
+      and(
+        openIn(tdb, scope),
+        sql`(${orders.status} = 'placed' OR (${orders.status} = 'confirmed' AND EXISTS (
+          SELECT 1 FROM ${orderItems} oi2b WHERE oi2b.order_id = ${orders.id}
+            AND oi2b.tenant_id = ${orders.tenantId}
+            AND NOT EXISTS (SELECT 1 FROM ${billLines} bl2b WHERE bl2b.order_item_id = oi2b.id))))`,
+      ),
+    )
+    .orderBy(asc(orders.number))
+    .all();
+  return {
+    waitingOrders: rows.filter((r) => r.status === 'placed').map((r) => r.number),
+    unbilledOrders: rows.filter((r) => r.status === 'confirmed').map((r) => r.number),
+  };
 }
 
 /** True while the session is open (for a batch assertion). */

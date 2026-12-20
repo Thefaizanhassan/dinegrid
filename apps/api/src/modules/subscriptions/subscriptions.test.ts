@@ -17,7 +17,7 @@ import {
   signIn,
   tenantWithMember,
 } from '../../../test/helpers/tenants';
-import { createUser } from '../../../test/helpers/users';
+import { createUser, invitee, markEmailVerified } from '../../../test/helpers/users';
 
 const db = createDb(env.DB);
 const PASSWORD = 'a long enough password';
@@ -52,17 +52,20 @@ async function superAdmin(client: TestClient = testClient()) {
   return signIn(user.email, user.password, client);
 }
 
-function signup(client: TestClient, extra: Record<string, unknown> = {}) {
+async function signup(client: TestClient, extra: Record<string, unknown> = {}) {
   seq++;
-  return client.post('/api/v1/registration', {
+  const email = `plan-owner-${seq}-${Date.now()}@example.com`;
+  const res = await client.post('/api/v1/registration', {
     restaurantName: 'Plan Cafe',
     slug: `plan-cafe-${seq}-${Date.now() % 100000}`,
     ownerName: 'Asha',
-    email: `plan-owner-${seq}-${Date.now()}@example.com`,
+    email,
     password: PASSWORD,
     phone: '+919876543210',
     ...extra,
   });
+  await markEmailVerified(email);
+  return res;
 }
 
 describe('plans', () => {
@@ -221,6 +224,7 @@ describe('subscription status over time', () => {
     expect(
       (
         await client.post('/api/v1/tenant/members/invitations', {
+          ...invitee(),
           email: email(),
           role: 'waiter',
           allBranches: true,
@@ -333,6 +337,7 @@ describe('staff limit', () => {
       const { client } = await twoSeatRestaurant();
       const invite = (to: string) =>
         client.post('/api/v1/tenant/members/invitations', {
+          ...invitee(),
           email: to,
           role: 'waiter',
           allBranches: true,
@@ -382,6 +387,7 @@ describe('staff limit', () => {
     try {
       const { tenant, client } = await twoSeatRestaurant();
       const res = await client.post('/api/v1/tenant/members/invitations', {
+        ...invitee(),
         email: email(),
         role: 'waiter',
         allBranches: true,
@@ -408,6 +414,7 @@ describe('staff limit', () => {
       const results = await Promise.all(
         [1, 2, 3].map(() =>
           client.post('/api/v1/tenant/members/invitations', {
+            ...invitee(),
             email: email(),
             role: 'waiter',
             allBranches: true,
@@ -433,6 +440,7 @@ describe('staff limit', () => {
     const membership = await addMember(tenant.id, staff.id, { role: 'waiter' });
     let client = await signIn(owner.email, owner.password, testClient({ clock }));
     const res = await client.post('/api/v1/tenant/members/invitations', {
+      ...invitee(),
       email: email(),
       role: 'waiter',
       allBranches: true,

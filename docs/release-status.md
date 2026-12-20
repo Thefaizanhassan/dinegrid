@@ -74,6 +74,7 @@ Test count: 1100 unit/integration tests and 34 end-to-end journeys.
 | Inventory (Professional, Enterprise) | Ingredients, stock per outlet with a ledger, opening stock, reorder levels, history (5.1); recipes with portion cost and food cost % (5.2) |
 | Operator | Restaurant approval and suspension, plans and prices, per-restaurant pricing and limits, integrations switches and approvals, insights, legal pages, password reset links, the owner's mobile number, order details in the activity log |
 | Owner requests, Phase 1 (D-225) | Mobile number required at sign-up; a waiter for every order staff take; *Show order* in activity logs; copy buttons that work or say why not |
+| Owner requests, Phases 2–4 (D-226 to D-228) | No table closes while an order waits or is not on an issued bill (*Prepare bill* prompt); email verification with the account frozen until verified, *Forgot password?*, invitations by name and mobile with optional email, *Copy link* and *Send WhatsApp*; review links and guest feedback after the bill, turned on or off per restaurant. Real sending of email needs the setup in section 4 |
  
 ---
  
@@ -87,6 +88,7 @@ Each of these is built and tested with a stand-in. Each stays off and says so un
 | Sign-up protection (Turnstile) | Site key (build time) and secret (Worker secret) for the production hostname | Owner | Sign-up answers 503 outside local and test |
 | Online payments (Razorpay), Professional and Enterprise | Server secret `PAYMENT_CREDENTIALS_KEY`, and each restaurant's own Razorpay keys on *Online payments* | Owner (server); each restaurant (keys) | The *Pay online* button is not shown. Cash, card and UPI recorded by staff still work. Not yet tried against Razorpay test mode |
 | Guest phone verification (OTP) | An SMS provider, its Worker secret, and a TRAI DLT-registered sender and template | Owner | Phone verification is off outside local development; guests order without it |
+| Email (verification, password reset, invitations) | The sending domain onboarded to Cloudflare Email Service; `EMAIL_FROM` and `APP_BASE_URL` set (setup guide E.7) | Owner | The deploy with the `send_email` binding may fail; locally no email is sent and links are shown on screen. New accounts cannot be verified without it, so they stay limited to their Account page |
 | Super Admin account in a deployed environment | `create-super-admin --remote` after `wrangler login` | Owner | No operator access |
  
 ---
@@ -167,6 +169,7 @@ Before the first real restaurant goes live:
 - [ ] Legal pages reviewed and company details filled in
 - [ ] GST treatment, invoice format and registration approval confirmed
 - [ ] SMS provider and DLT template, if phone verification is wanted at launch
+- [ ] Sending domain onboarded to Cloudflare Email Service; a verification email received and its link used (setup guide E.7)
 - [ ] Operator account created with `--remote`; first restaurant set up from the demo checklist ([local-demo.md](local-demo.md))
 
 ---

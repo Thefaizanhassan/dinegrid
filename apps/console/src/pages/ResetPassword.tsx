@@ -7,7 +7,8 @@ import { api } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 
 /**
- * Setting a new password from a link DineGrid support made (D-205). The token travels
+ * Setting a new password from an emailed "Forgot password?" link, or one DineGrid support
+ * made (D-205, D-227). The token travels
  * after `#`, so it never reaches server logs or the Referer header; it is sent only in
  * the POST body. Using the link signs the person out everywhere.
  */
@@ -47,7 +48,8 @@ export function ResetPasswordPage() {
   } else if (!token) {
     body = (
       <Alert>
-        This link is incomplete. Open the full link DineGrid support sent you, or ask for a new one.
+        This link is incomplete. Open the full link from the email, or{' '}
+        <Link to="/forgot-password">ask for a new one</Link>.
       </Alert>
     );
   } else {

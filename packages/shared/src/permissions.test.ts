@@ -56,6 +56,7 @@ const EXPECTED: Record<Permission, MembershipRole[]> = {
     'accountant',
   ],
   'inventory.manage': ['owner', 'restaurant_manager', 'branch_manager', 'kitchen_manager'],
+  'feedback.view': ['owner', 'restaurant_manager', 'branch_manager'],
 };
 
 describe('role matrix', () => {

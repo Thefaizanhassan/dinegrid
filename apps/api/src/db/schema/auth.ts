@@ -84,3 +84,33 @@ export const passwordResetTokens = sqliteTable(
     check('password_reset_tokens_expiry_check', sql`${t.expiresAt} > ${t.createdAt}`),
   ],
 );
+
+/**
+ * Email verification links (D-227). The link carries a random token; only its SHA-256 is
+ * kept. A link verifies the address it was sent to, works once, for 30 minutes; a newer
+ * link, or using one, ends the person's other open links.
+ */
+export const emailVerificationTokens = sqliteTable(
+  'email_verification_tokens',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The address the link was sent to; the account's email when it was made. */
+    email: text('email').notNull(),
+    /** Hex SHA-256 of the token in the link. */
+    tokenHash: text('token_hash').notNull().unique(),
+    createdAt: integer('created_at', { mode: 'number' }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'number' }).notNull(),
+    /** Set when the link was used, or when a newer link or a use ended it. */
+    usedAt: integer('used_at', { mode: 'number' }),
+  },
+  (t) => [
+    index('email_verification_tokens_user_idx').on(t.userId),
+    check(
+      'email_verification_tokens_check',
+      sql`${col(t.expiresAt)} > ${col(t.createdAt)} AND ${col(t.email)} = lower(${col(t.email)})`,
+    ),
+  ],
+);

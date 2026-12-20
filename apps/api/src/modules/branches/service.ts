@@ -1,5 +1,5 @@
 import { releaseActive } from '../assignments/repo';
-import { closeOpen } from '../dining/repo';
+import { billingGaps, closeOpen, nothingToBillSql } from '../dining/repo';
 import {
   GSTIN_STATE_MISMATCH,
   type BranchDto,
@@ -7,6 +7,7 @@ import {
   type UpdateBranchInput,
 } from '@dinegrid/shared';
 import { runBatch } from '../../db/client';
+import { batchAssertion, isBatchAssertionFailure } from '../../db/assert';
 import { isUniqueViolation } from '../../db/errors';
 import type { Branch } from '../../db/schema';
 import type { TenantDb } from '../../db/tenant';
@@ -149,8 +150,18 @@ export async function setArchived(
   if ((current.status === 'archived') === archived) return current;
   // Archiving is always allowed (it frees capacity); restoring needs room on the plan.
   const cap = archived ? undefined : await branchCapacity(tdb, now);
+  // A table with orders not billed is billed before it is archived (D-226).
+  if (archived) {
+    const gaps = await billingGaps(tdb, { branchId: id });
+    if (gaps.waitingOrders.length + gaps.unbilledOrders.length > 0) {
+      throw errors.billRequired(gaps.waitingOrders, gaps.unbilledOrders);
+    }
+  }
   await runBatch(tdb.db, [
     ...(cap?.guard ? [cap.guard] : []),
+    ...(archived
+      ? [batchAssertion(tdb.db, 'dining_nothing_to_bill', nothingToBillSql(tdb, { branchId: id }))]
+      : []),
     repo.updateBranch(tdb, id, {
       status: archived ? 'archived' : 'active',
       archivedAt: archived ? now : null,
@@ -167,6 +178,8 @@ export async function setArchived(
     branchAudit(tdb, actor, archived ? 'branch.archived' : 'branch.restored', id, now),
   ]).catch((error: unknown) => {
     cap?.rethrowLimit(error);
+    // When archiving the only assertion is that nothing is left to bill (D-226).
+    if (archived && isBatchAssertionFailure(error)) throw errors.billRequired([], []);
     throw error;
   });
   return getBranch(tdb, id);

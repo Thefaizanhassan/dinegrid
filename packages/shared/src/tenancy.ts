@@ -1,5 +1,17 @@
 import { z } from 'zod';
-import { displayNameSchema, emailSchema, newPasswordSchema } from './auth';
+import {
+  displayNameSchema,
+  emailSchema,
+  mobileNumberSchema,
+  newPasswordSchema,
+  type EmailOutcome,
+} from './auth';
+
+/** An email field that may be left empty: a blank value counts as none. */
+const optionalEmailSchema = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  emailSchema.optional(),
+);
 
 /**
  * Restaurant-side roles and memberships (user ↔ tenant).
@@ -139,9 +151,15 @@ function checkScope(
   }
 }
 
+/**
+ * Inviting someone (D-227): their name and mobile number (for WhatsApp) are required; an
+ * email is optional and, when given, the invitation is emailed to it.
+ */
 export const inviteMemberSchema = z
   .strictObject({
-    email: emailSchema,
+    name: displayNameSchema,
+    phone: mobileNumberSchema,
+    email: optionalEmailSchema,
     role: z.enum(INVITABLE_ROLES, 'Choose a role'),
     allBranches: z.boolean(),
     branchIds: branchIdsSchema.default([]),
@@ -181,6 +199,8 @@ export const acceptInvitationSchema = z.strictObject({
   token: invitationTokenSchema,
   displayName: displayNameSchema.optional(),
   password: newPasswordSchema.optional(),
+  /** Only for an invitation sent without an email (D-227): the person's own address. */
+  email: optionalEmailSchema,
 });
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 
@@ -198,7 +218,10 @@ export type MemberDto = {
 
 export type InvitationDto = {
   id: string;
-  email: string;
+  name: string;
+  /** E.164; null on invitations made before mobile numbers were asked for. */
+  phoneE164: string | null;
+  email: string | null;
   role: MembershipRole;
   allBranches: boolean;
   branchIds: string[];
@@ -208,3 +231,44 @@ export type InvitationDto = {
   expiresAt: number;
   createdAt: number;
 };
+
+/** What creating an invitation answers (D-227). The link is shown once. */
+export type InvitationCreatedDto = {
+  invitation: InvitationDto;
+  acceptUrl: string;
+  /** Whether it was emailed; null when no email was given. */
+  emailed: EmailOutcome | null;
+};
+
+/** What the accept page shows before the person commits. */
+export type InvitationLookupDto = {
+  tenantName: string;
+  name: string;
+  /** Null when the invitation was sent without one: the person types theirs. */
+  email: string | null;
+  role: MembershipRole;
+  expiresAt: number;
+  /** true: sign in as this email to accept; false: choose a name and password. */
+  accountExists: boolean;
+};
+
+/**
+ * The WhatsApp message for an invitation, in the owner's words (D-227), and the wa.me
+ * address that opens it. `phoneE164` is the invited person's number.
+ */
+export function invitationWhatsApp(input: {
+  name: string;
+  restaurantName: string;
+  roleLabel: string;
+  acceptUrl: string;
+  phoneE164: string;
+}): { message: string; url: string } {
+  const article = /^[aeiou]/i.test(input.roleLabel) ? 'an' : 'a';
+  const message =
+    `Hi ${input.name}!\n\n` +
+    `You've been invited to join ${input.restaurantName} on DineGrid as ${article} ${input.roleLabel}.\n\n` +
+    `Click below to accept your invitation:\n${input.acceptUrl}\n\n` +
+    'Welcome to the team!';
+  const phone = input.phoneE164.replace(/\D/g, '');
+  return { message, url: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
+}

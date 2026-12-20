@@ -48,6 +48,7 @@ What each person may do in DineGrid, and how the server enforces it. The matrix 
 | `audit.view` | ✓ | ✓ | — | — | — | — | — | — |
 | `inventory.view` | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
 | `inventory.manage` | ✓ | ✓ | ✓ | — | — | ✓ | — | — |
+| `feedback.view` | ✓ | ✓ | ✓ | — | — | — | — | — |
 <!-- matrix:end -->
 <!-- prettier-ignore-end -->
 

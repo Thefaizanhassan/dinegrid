@@ -36,6 +36,12 @@
     // the API response, honoured only when APP_ENV is local or test. Real SMS providers are
     // added behind the same interface (src/lib/otp.ts) once one is chosen.
     "OTP_PROVIDER": "",
+    // Sender of DineGrid's emails (D-227); the domain must be onboarded to Cloudflare Email
+    // Service. Emails go out only where the EMAIL binding exists (staging and production).
+    "EMAIL_FROM": "DineGrid <no-reply@dinegrid.in>",
+    // Address put in emailed links, e.g. https://dinegrid.in. Empty: the address the request
+    // came to (fine locally; set it where DineGrid has a public domain).
+    "APP_BASE_URL": "",
   },
   // Secrets (never in this file; set with `wrangler secret put <NAME>`, locally in .dev.vars):
   //   TURNSTILE_SECRET_KEY  Turnstile secret for sign-up. Without it, sign-up answers 503
@@ -87,7 +93,12 @@
         "REGISTRATION_REQUIRES_APPROVAL": "true",
         "GUEST_BASE_URL": "",
         "OTP_PROVIDER": "",
+        "EMAIL_FROM": "DineGrid <no-reply@dinegrid.in>",
+        "APP_BASE_URL": "https://staging.dinegrid.in",
       },
+      // Cloudflare Email Service (D-227). Onboard the sending domain first
+      // (docs/setup-and-deployment.md, "Email").
+      "send_email": [{ "name": "EMAIL" }],
       "d1_databases": [
         {
           "binding": "DB",
@@ -120,7 +131,12 @@
         "REGISTRATION_REQUIRES_APPROVAL": "true",
         "GUEST_BASE_URL": "https://dinegrid.in",
         "OTP_PROVIDER": "",
+        "EMAIL_FROM": "DineGrid <no-reply@dinegrid.in>",
+        "APP_BASE_URL": "https://dinegrid.in",
       },
+      // Cloudflare Email Service (D-227). Onboard the sending domain first
+      // (docs/setup-and-deployment.md, "Email").
+      "send_email": [{ "name": "EMAIL" }],
       "d1_databases": [
         {
           "binding": "DB",

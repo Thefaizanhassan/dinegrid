@@ -127,14 +127,13 @@ export async function tableCapacity(tdb: TenantDb, now: number) {
 }
 
 /** Room for one more staff seat (invite, enable). */
-export async function staffSeatCapacity(tdb: TenantDb, now: number, exceptEmail?: string) {
+export async function staffSeatCapacity(
+  tdb: TenantDb,
+  now: number,
+  replacing?: { phoneE164: string; email: string | null },
+) {
   const ent = await requireUsable(tdb, now);
-  return capacity(
-    tdb,
-    'maxStaff',
-    ent.plan.maxStaff,
-    repo.staffSeatCountSql(tdb, now, exceptEmail),
-  );
+  return capacity(tdb, 'maxStaff', ent.plan.maxStaff, repo.staffSeatCountSql(tdb, now, replacing));
 }
 
 /**

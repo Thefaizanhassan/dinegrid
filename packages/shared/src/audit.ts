@@ -12,6 +12,12 @@ export const AUDIT_ACTIONS = [
   'auth.password_reset_link_created',
   /** Someone set a new password from a reset link. */
   'auth.password_reset',
+  /** Someone asked "Forgot password?" for an existing account; a link was emailed (D-227). */
+  'auth.password_reset_requested',
+  /** Someone opened the link emailed to them and proved their address (D-227). */
+  'auth.email_verified',
+  /** Someone not yet verified corrected their email address (D-227). */
+  'auth.email_changed',
   'tenant.registered',
   'tenant.approved',
   'tenant.suspended',
@@ -104,6 +110,7 @@ export const AUDIT_ACTIONS = [
   'order.payment_updated',
   /** GST or service charge settings changed (Task 4.2). */
   'billing.settings_updated',
+  'reviews.settings_updated',
   /** A bill was issued with its invoice number (Task 4.3). */
   'bill.issued',
   /** Staff recorded a cash, card or UPI payment against a bill (Task 4.4). */

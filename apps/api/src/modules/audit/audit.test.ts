@@ -5,7 +5,7 @@ import { createDb } from '../../db/client';
 import { auditLogs, branches, users } from '../../db/schema';
 import { testClient } from '../../../test/helpers/http';
 import { tenantWithMember } from '../../../test/helpers/tenants';
-import { createUser, TEST_PASSWORD } from '../../../test/helpers/users';
+import { createUser, invitee, markEmailVerified, TEST_PASSWORD } from '../../../test/helpers/users';
 import { auditNames } from './repo';
 import { mentionedIds } from './service';
 
@@ -145,6 +145,7 @@ describe('audit entries for existing flows', () => {
   it('staff invitations, joining and member changes are recorded', async () => {
     const { tenant, user: owner, client } = await tenantWithMember();
     const invite = await client.post('/api/v1/tenant/members/invitations', {
+      ...invitee(),
       email: `audit-staff-${Date.now()}@example.com`,
       role: 'restaurant_manager',
       allBranches: true,
@@ -159,6 +160,7 @@ describe('audit entries for existing flows', () => {
       password: PASSWORD,
     });
     expect(accepted.status).toBe(200);
+    await markEmailVerified(String(invite.body?.data.invitation.email));
 
     const inviteLog = await entries({ entityId: invitationId });
     expect(inviteLog.map((e) => e.action)).toEqual(['member.invited']);
@@ -189,6 +191,7 @@ describe('audit entries for existing flows', () => {
     for (const e of memberLog) expect(e.tenantId).toBe(tenant.id);
 
     const second = await client.post('/api/v1/tenant/members/invitations', {
+      ...invitee(),
       email: `audit-revoke-${Date.now()}@example.com`,
       role: 'waiter',
       allBranches: true,

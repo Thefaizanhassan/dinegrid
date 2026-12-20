@@ -128,9 +128,9 @@ In progress (tasks in `architecture.md` §12, D-207, D-222).
 Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, a patch file per phase.
 
 - [x] Phase 1 (D-225): mobile number required at sign-up and shown on Account and the Super Admin's restaurant page; a waiter for every order staff take; order details from the activity log; working copy buttons everywhere
-- [ ] Phase 2: no table closed without its bill
-- [ ] Phase 3: Cloudflare email (verification, password reset, invitations), staff invitation by mobile with WhatsApp
-- [ ] Phase 4: social links and guest feedback
+- [x] Phase 2 (D-226): no table closes, from any screen or by the idle sweep, while an order waits or is not on an issued bill; the console prompts *Prepare bill*
+- [x] Phase 3 (D-227): Cloudflare email (verification with the account frozen until verified, *Forgot password?*, invitations); staff invitation by name and mobile with optional email, *Copy link* and *Send WhatsApp*. Sending real email needs the domain onboarded to Cloudflare Email Service (not done from here)
+- [x] Phase 4 (D-228): review links (Google, Instagram, up to 5 more) and guest feedback after the bill is issued, turned on or off per restaurant; *Reviews & feedback* page
 - [ ] Phase 5: 3D floor view with movable tables
 - [ ] Phase 6: Super Admin clears a restaurant's data
 - [ ] Phase 7: restaurant setup manual and final review
@@ -696,7 +696,17 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/console/src/lib/copy.test.ts` | 3 (Clipboard API; fallback when it is refused; failure reported) | Node | D-225 |
 | `apps/console/e2e/journey.spec.ts` | extended (sign-up needs the mobile number; *Copy link* copies the invitation link to the clipboard) | Chromium | D-225 |
 | `packages/shared/src/registration.test.ts` | +1, updated (the mobile number is required; spaces, dashes, brackets and a leading 0 accepted, 10-digit Indian numbers get +91; empty or too short refused) | Node | D-225 |
-| **Total** | **1100** unit/integration (295 shared, 638 api, 114 console, 53 guest) + **34** end-to-end | | |
+| `apps/api/src/modules/dining/close-bill.test.ts` | new (a sitting with a waiting or unbilled order is refused 409 `BILL_REQUIRED` naming the orders and stays open, closes once billed; no orders or only turned-down orders close; an idle sitting with an unbilled order stays open; table and outlet archive refused while a sitting has unbilled orders) | Workers | D-226 |
+| `apps/console/src/lib/close-table.test.ts` | new (the close prompt's wording from `BILL_REQUIRED` details; other errors passed through) | Node | D-226 |
+| `apps/api/src/modules/auth/verify.test.ts` | new (verification email word for word; token stored hashed; the account frozen 403 `EMAIL_NOT_VERIFIED` until verified; a link works once and for 30 minutes; a newer link ends older ones; resend limit 429 and 409 once verified; change email needs the password and sends a new link; *Forgot password?* same answer for unknown accounts, 3 an hour, not for Super Admins) | Workers | D-227 |
+| `apps/api/src/modules/members/members.test.ts` | +6, updated (name and mobile required, email optional, `98765 12345` stored as `+919876512345`; replaced by mobile; emailed through a recording fake with the owner's subject; a failed send reported as `failed`; accepting an invitation without email asks for one; a new account is frozen until verified) | Workers | D-227 |
+| `packages/shared/src/invitations.test.ts` | new (the WhatsApp message word for word and the `wa.me` link; name and mobile required, email optional) | Node | D-227 |
+| `apps/api` registration, auth, audit, subscriptions, overrides, migrations, platform tests | updated (accounts verified where the test is not about verification; `emailVerified` in `/auth/me`; `email_verified_at` column; Super Admin script marks its account verified) | Workers | D-227 |
+| `apps/console/src/lib/navigation.test.ts` | +1 (an unverified account's home is Account) | Node | D-227 |
+| `apps/api/src/modules/reviews/reviews.test.ts` | new, 7 (settings start off, save with versions, stale 409, audited; https only, at most 5 links, at least one when on; waiter 403; guests see nothing before the bill, the links after it, feedback once (409 again), rating 1–5 or a message needed; turned off: no section and feedback 403; no guest cookie 401; feedback stays in the restaurant and in a branch manager's outlets, waiter 403) | Workers | D-228 |
+| `packages/shared/src/permissions.test.ts` | updated (`feedback.view` for owner, restaurant manager, branch manager) | Node | D-228 |
+| `apps/console/e2e/journey.spec.ts` | extended (T1 and T2 billed before closing, the *Prepare bill* prompt (D-226); sign-up and invited waiter verify their email, *Send the link again*, the invite with name and mobile, *Send WhatsApp* opens `wa.me` with the exact message (D-227); the owner turns on review links (an `http://` link refused), the T2 guest sees them after the bill, sends 4 stars and a message once, and the owner reads it on *Reviews & feedback*; activity log sentence (D-228)) | Chromium | D-226–D-228 |
+| **Total** | **1133** unit/integration (298 shared, 665 api, 117 console, 53 guest) + **34** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

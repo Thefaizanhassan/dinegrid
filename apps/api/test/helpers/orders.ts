@@ -1,5 +1,10 @@
 import { env } from 'cloudflare:workers';
-import type { MembershipRole } from '@dinegrid/shared';
+import {
+  computeBill,
+  type MembershipRole,
+  type OrderDto,
+  type SessionBillingDto,
+} from '@dinegrid/shared';
 import { expect } from 'vitest';
 import { createDb } from '../../src/db/client';
 import { membershipBranches } from '../../src/db/schema';
@@ -168,4 +173,33 @@ export async function staff(
       .values({ membershipId: m.id, branchId, tenantId, createdAt: Date.now() });
   }
   return { userId: user.id, membershipId: m.id, client: await signIn(user.email, user.password) };
+}
+
+/**
+ * Bills everything a sitting has, as the Bills screen would (D-226): waiting orders are
+ * confirmed first, then one bill is issued for every unbilled line. No-op when nothing is due.
+ */
+export async function billSitting(client: TestClient, sessionId: string) {
+  const sitting = (await client.get(`${T}/dining-sessions/${sessionId}`)).body?.data.session;
+  const waiting = await client.get(`${T}/branches/${sitting?.branchId}/orders?status=placed`);
+  for (const o of (waiting.body?.data.orders ?? []) as OrderDto[]) {
+    if (o.diningSessionId === sessionId) await client.post(`${T}/orders/${o.id}/confirm`);
+  }
+  const view = (await client.get(`${T}/dining-sessions/${sessionId}/billing`)).body?.data as
+    SessionBillingDto | undefined;
+  const lines = view?.draft?.lines ?? [];
+  if (!view || lines.length === 0) return;
+  const totals = computeBill({ lines, discount: null, serviceChargeBps: view.serviceChargeBps });
+  const res = await client.request(
+    'POST',
+    `${T}/dining-sessions/${sessionId}/bills`,
+    {
+      discount: null,
+      serviceChargeRemoved: false,
+      expectedLineCount: lines.length,
+      expectedTotalMinor: totals.totalMinor,
+    },
+    { 'idempotency-key': key() },
+  );
+  if (res.status !== 201 && res.status !== 200) throw new Error(`bill not issued: ${res.status}`);
 }

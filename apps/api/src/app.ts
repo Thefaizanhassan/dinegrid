@@ -25,6 +25,7 @@ import { assistanceRoutes, guestAssistanceRoutes } from './modules/assistance/ro
 import { billingRoutes } from './modules/billing/routes';
 import { floorRoutes } from './modules/floor/routes';
 import { gatewayRoutes, guestPaymentRoutes, webhookRoutes } from './modules/gateway/routes';
+import { guestReviewRoutes, reviewRoutes } from './modules/reviews/routes';
 import { insightsRoutes } from './modules/insights/routes';
 import { refundRoutes } from './modules/refunds/routes';
 import { inventoryRoutes } from './modules/inventory/routes';
@@ -103,6 +104,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant', refundRoutes);
   app.route('/api/v1/tenant', inventoryRoutes);
   app.route('/api/v1/tenant', insightsRoutes);
+  app.route('/api/v1/tenant', reviewRoutes);
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', adminIntegrationRoutes);
   app.route('/api/v1/platform', adminLegalRoutes);
@@ -115,6 +117,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/guest', guestOrderRoutes);
   app.route('/api/v1/guest', guestAssistanceRoutes);
   app.route('/api/v1/guest', guestPaymentRoutes);
+  app.route('/api/v1/guest', guestReviewRoutes);
   app.route('/api/v1/webhooks', webhookRoutes);
   app.route('/api/v1/webhooks', orderWebhookRoutes);
   app.route('/api/v1/realtime', realtimeRoutes);

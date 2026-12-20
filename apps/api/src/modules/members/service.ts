@@ -75,6 +75,8 @@ function toMemberDto(m: Member): MemberDto {
 export function toInvitationDto(inv: Invitation, now: number): InvitationDto {
   return {
     id: inv.id,
+    name: inv.name,
+    phoneE164: inv.phoneE164,
     email: inv.email,
     role: inv.role,
     allBranches: inv.allBranches,
@@ -117,9 +119,9 @@ export async function listMembers(tdb: TenantDb, ctx: TenantContext) {
 }
 
 /**
- * Creates an invitation and returns it with its one-time token (shown to the inviter as a
- * link; there is no email provider yet). A new invitation for the same email replaces the
- * open one.
+ * Creates an invitation and returns it with its one-time token (shown once to the inviter,
+ * to copy or send on WhatsApp, and emailed when an address is given; D-227). A new
+ * invitation for the same mobile number or email replaces the open one.
  */
 export async function inviteMember(
   tdb: TenantDb,
@@ -132,7 +134,8 @@ export async function inviteMember(
   if (!canAssign(actorScope(ctx), scope)) throw errors.forbidden(CANNOT_ASSIGN);
   await assertActiveBranches(tdb, input.branchIds);
 
-  const existing = await repo.findMemberByEmail(tdb, input.email);
+  const email = input.email ?? null;
+  const existing = email ? await repo.findMemberByEmail(tdb, email) : undefined;
   if (existing) {
     throw errors.conflict(
       existing.status === 'active'
@@ -142,11 +145,14 @@ export async function inviteMember(
     );
   }
 
-  const cap = await staffSeatCapacity(tdb, now, input.email);
+  const person = { phoneE164: input.phone, email };
+  const cap = await staffSeatCapacity(tdb, now, person);
   const token = randomToken();
   const invitation = {
     id: newId(),
-    email: input.email,
+    name: input.name,
+    phoneE164: input.phone,
+    email,
     role: input.role,
     allBranches: input.allBranches,
     branchIds: input.allBranches ? [] : input.branchIds,
@@ -162,9 +168,11 @@ export async function inviteMember(
   };
   await runBatch(tdb.db, [
     ...(cap.guard ? [cap.guard] : []),
-    repo.revokePendingInvitation(tdb, input.email, now),
+    repo.revokePendingInvitation(tdb, person, now),
     repo.insertInvitation(tdb, invitation),
     memberAudit(tdb, actor, 'member.invited', { type: 'invitation', id: invitation.id }, now, {
+      name: invitation.name,
+      phone: invitation.phoneE164,
       email: invitation.email,
       role: invitation.role,
       allBranches: invitation.allBranches,
@@ -195,6 +203,7 @@ export async function revokeInvitation(
   await tdb.db.batch([
     repo.revokeInvitation(tdb, inv.id, now),
     memberAudit(tdb, actor, 'member.invitation_revoked', { type: 'invitation', id: inv.id }, now, {
+      name: inv.name,
       email: inv.email,
     }),
   ]);

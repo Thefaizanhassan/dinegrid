@@ -998,3 +998,53 @@ img {
     display: none;
   }
 }
+
+/* After service: review links and feedback (D-228) */
+.after-service {
+  margin: 1rem 1.25rem 0;
+}
+.after-service h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.after-service__links {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.after-service__rating {
+  border: 0;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+.after-service__rating legend {
+  margin-bottom: 0.25rem;
+}
+.after-service .star {
+  font-size: 1.6rem;
+  line-height: 1;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  background: none;
+  border: 0;
+  color: #b8b8b8;
+  cursor: pointer;
+}
+.after-service .star--on {
+  color: #d79a00;
+}
+.after-service__message {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.after-service__message textarea {
+  width: 100%;
+  font: inherit;
+}

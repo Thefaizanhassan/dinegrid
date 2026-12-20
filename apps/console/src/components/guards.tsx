@@ -16,9 +16,13 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-/** Restaurant pages need an active restaurant chosen on the server-side session. */
+/**
+ * Restaurant pages need an active restaurant chosen on the server-side session, and a
+ * verified email address: until then the API refuses everything but the account (D-227).
+ */
 export function RequireTenant() {
   const { me, active, isSuperAdmin } = useSession();
+  if (me && !me.user.emailVerified) return <Navigate to="/account" replace />;
   if (active) return <Outlet />;
   if (me && me.memberships.length > 0) return <Navigate to="/choose-restaurant" replace />;
   if (isSuperAdmin) return <Navigate to="/admin/growth" replace />;
@@ -35,7 +39,8 @@ export function RequireTenant() {
 
 /** Platform pages. The API checks the role on every call; this only hides the screens. */
 export function RequireSuperAdmin() {
-  const { isSuperAdmin } = useSession();
+  const { me, isSuperAdmin } = useSession();
   if (!isSuperAdmin) return <Navigate to={CONSOLE_HOME} replace />;
+  if (me && !me.user.emailVerified) return <Navigate to="/account" replace />;
   return <Outlet />;
 }

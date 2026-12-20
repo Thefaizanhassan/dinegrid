@@ -85,15 +85,16 @@ function literal(value) {
 /**
  * One SQL statement. Creating fails on the unique email index if the account exists;
  * promoting changes only the platform role of an existing account (no password change).
+ * The operator running the script vouches for the address, so it counts as verified (D-227).
  */
 export function superAdminSql({ email, name, passwordHash, id, now, promote }) {
   const e = literal(normalizeEmail(email));
   if (promote) {
-    return `UPDATE users SET platform_role = 'super_admin', updated_at = max(updated_at, ${Number(now)}) WHERE email = ${e};`;
+    return `UPDATE users SET platform_role = 'super_admin', email_verified_at = coalesce(email_verified_at, ${Number(now)}), updated_at = max(updated_at, ${Number(now)}) WHERE email = ${e};`;
   }
   return (
-    'INSERT INTO users (id, email, phone_e164, password_hash, display_name, platform_role, status, created_at, updated_at) ' +
-    `VALUES (${literal(id)}, ${e}, NULL, ${literal(passwordHash)}, ${literal(String(name).trim())}, 'super_admin', 'active', ${Number(now)}, ${Number(now)});`
+    'INSERT INTO users (id, email, phone_e164, password_hash, display_name, platform_role, status, created_at, updated_at, email_verified_at) ' +
+    `VALUES (${literal(id)}, ${e}, NULL, ${literal(passwordHash)}, ${literal(String(name).trim())}, 'super_admin', 'active', ${Number(now)}, ${Number(now)}, ${Number(now)});`
   );
 }
 

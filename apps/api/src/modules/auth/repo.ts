@@ -3,6 +3,7 @@ import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import {
   authSessions,
+  emailVerificationTokens,
   passwordResetTokens,
   users,
   type AuthSession,
@@ -111,4 +112,51 @@ export function findResetLink(db: Database, tokenHash: string) {
 export function resetLinkOpenSql(id: string, now: number) {
   return sql`EXISTS (SELECT 1 FROM ${passwordResetTokens} WHERE ${passwordResetTokens.id} = ${id}
     AND ${passwordResetTokens.usedAt} IS NULL AND ${passwordResetTokens.expiresAt} > ${now})`;
+}
+
+// ---------------------------------------------------------------- email verification (D-227)
+
+export function endVerificationLinks(db: Database, userId: string, now: number) {
+  return db
+    .update(emailVerificationTokens)
+    .set({ usedAt: now })
+    .where(and(eq(emailVerificationTokens.userId, userId), isNull(emailVerificationTokens.usedAt)));
+}
+
+export function insertVerificationLink(
+  db: Database,
+  row: typeof emailVerificationTokens.$inferInsert,
+) {
+  return db.insert(emailVerificationTokens).values(row);
+}
+
+export function findVerificationLink(db: Database, tokenHash: string) {
+  return db
+    .select()
+    .from(emailVerificationTokens)
+    .where(eq(emailVerificationTokens.tokenHash, tokenHash))
+    .get();
+}
+
+/** True inside the batch while the link is open and the account still has its address. */
+export function verificationLinkOpenSql(id: string, userId: string, email: string, now: number) {
+  return sql`EXISTS (SELECT 1 FROM ${emailVerificationTokens}
+      WHERE ${emailVerificationTokens.id} = ${id} AND ${emailVerificationTokens.usedAt} IS NULL
+        AND ${emailVerificationTokens.expiresAt} > ${now})
+    AND EXISTS (SELECT 1 FROM ${users} WHERE ${users.id} = ${userId} AND ${users.email} = ${email})`;
+}
+
+export function markEmailVerified(db: Database, userId: string, now: number) {
+  return db
+    .update(users)
+    .set({ emailVerifiedAt: now, updatedAt: now })
+    .where(and(eq(users.id, userId), isNull(users.emailVerifiedAt)));
+}
+
+/** A person not yet verified corrects their address; it stays unverified. */
+export function changeUnverifiedEmail(db: Database, userId: string, email: string, now: number) {
+  return db
+    .update(users)
+    .set({ email, updatedAt: now })
+    .where(and(eq(users.id, userId), isNull(users.emailVerifiedAt)));
 }

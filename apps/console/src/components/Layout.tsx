@@ -15,7 +15,9 @@ export function Layout() {
   const { me, active, can, isSuperAdmin, signOut } = useSession();
   const location = useLocation();
   const [open, setOpen] = useState(false);
-  const notify = useNotificationsEnabled();
+  // Until the email is verified only Account works (D-227): no other links, no bell.
+  const verified = me?.user.emailVerified ?? false;
+  const notify = useNotificationsEnabled() && verified;
   const notes = useNotifications(notify);
 
   // Close the drawer after navigating, and with Escape.
@@ -30,7 +32,7 @@ export function Layout() {
   }, [open]);
 
   if (!me) return null;
-  const groups = consoleNav({ active, can, isSuperAdmin });
+  const groups = verified ? consoleNav({ active, can, isSuperAdmin }) : [];
 
   return (
     <div className={`shell${open ? ' shell--nav-open' : ''}`}>

@@ -385,6 +385,7 @@ Later phases add, without changing the keys above: kitchen stations and tickets,
 - **Sessions**: an opaque 256-bit random token in an `HttpOnly; Secure; SameSite=Lax` cookie. Only its SHA-256 hash is stored, in `auth_sessions`. Sliding expiry, plus an absolute lifetime. Logout and password change revoke sessions. Sessions are stored in D1, not KV, because revocation has to take effect immediately.
 - **CSRF**: the app is same-origin. Every state-changing request must pass an `Origin` check and carry a JSON content-type, and cookies are `SameSite=Lax`.
 - **Abuse controls**: per-IP and per-account rate limits, progressive delay, Turnstile after repeated failures, audit log entries for logins.
+- **Email verification (D-227)**: every account proves its email with a one-time link (30 minutes, SHA-256 stored) sent through Cloudflare Email Service. Until then the server answers 403 `EMAIL_NOT_VERIFIED` on every tenant and platform route; only `/auth/*` (me, sign-out, verify, resend, change email) works. *Forgot password?* emails a reset link with the same answer whether or not an account exists.
 - **Super admin**: `users.platform_role = 'super_admin'`, served from separate `/api/v1/platform/*` routes. TOTP MFA for super admins is planned for Phase 8 hardening, or earlier if you prefer.
 - **Shared devices (later)**: POS and KDS terminals get *device sessions* with quick staff PIN switching (Phase 3/4).
 

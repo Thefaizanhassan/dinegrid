@@ -12,6 +12,8 @@ export const STATUS_BY_CODE = {
   SUBSCRIPTION_INACTIVE: 402,
   PLAN_LIMIT_REACHED: 403,
   FEATURE_NOT_IN_PLAN: 403,
+  BILL_REQUIRED: 409,
+  EMAIL_NOT_VERIFIED: 403,
   PAYLOAD_TOO_LARGE: 413,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
@@ -93,6 +95,23 @@ export const errors = {
       {
         details: { feature },
       },
+    ),
+
+  /** A table's sitting has orders waiting for staff or not on a bill (D-226). */
+  billRequired: (waitingOrders: number[], unbilledOrders: number[]) =>
+    new AppError(
+      'BILL_REQUIRED',
+      waitingOrders.length > 0
+        ? 'This table has orders waiting for staff. Confirm or turn them down, then prepare the bill'
+        : 'This table has orders without a bill. Prepare the bill before closing the table',
+      { details: { waitingOrders, unbilledOrders } },
+    ),
+
+  /** The account's email address is not verified yet (D-227). */
+  emailNotVerified: () =>
+    new AppError(
+      'EMAIL_NOT_VERIFIED',
+      'Verify your email address to use DineGrid. Open the link we sent you, or send it again from Account',
     ),
 
   payloadTooLarge: (message = 'Request body is too large') =>

@@ -49,6 +49,8 @@ export const PERMISSIONS = [
   'inventory.view',
   /** Change ingredients, stock, recipes, suppliers and purchase orders (Phase 5). */
   'inventory.manage',
+  /** Read guests' feedback after service (D-228). */
+  'feedback.view',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -81,6 +83,7 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'report.financial.view',
     'inventory.view',
     'inventory.manage',
+    'feedback.view',
   ],
   counter: [
     'branch.view',
