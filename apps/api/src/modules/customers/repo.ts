@@ -1,6 +1,8 @@
 import { OTP_MAX_ATTEMPTS } from '@dinegrid/shared';
 import { and, desc, eq, gt, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import {
+  billCustomers,
+  bills,
   branches,
   customers,
   diningTables,
@@ -126,7 +128,7 @@ export function upsertCustomer(tdb: TenantDb, id: string, phone: string, now: nu
     )
     .onConflictDoUpdate({
       target: [customers.tenantId, customers.phone],
-      set: { lastVerifiedAt: now },
+      set: { lastVerifiedAt: now, verified: true },
     });
 }
 
@@ -197,11 +199,15 @@ export function renameCustomer(tdb: TenantDb, customerId: string, name: string) 
     .where(tdb.scope(customers.tenantId, eq(customers.id, customerId)));
 }
 
-/** The customer's own settings (D-214). */
-export function setPreferences(tdb: TenantDb, customerId: string, prefersVeg: boolean) {
+/** The customer's own settings (D-214, D-236). */
+export function setPreferences(
+  tdb: TenantDb,
+  customerId: string,
+  set: { prefersVeg?: boolean; marketingOptIn?: boolean; marketingAt?: number },
+) {
   return tdb.db
     .update(customers)
-    .set({ prefersVeg })
+    .set(set)
     .where(tdb.scope(customers.tenantId, eq(customers.id, customerId)));
 }
 
@@ -213,13 +219,37 @@ export function findCustomer(tdb: TenantDb, customerId: string) {
     .get();
 }
 
-/** Sittings at which this customer's number was verified. */
+/** Sittings at which this customer verified their number, or was put on a bill (D-236). */
 export function countVisits(tdb: TenantDb, customerId: string) {
+  return tdb.db.get<{ n: number }>(sql`SELECT count(*) AS n FROM (
+    SELECT g.dining_session_id FROM ${guestSessions} g
+      WHERE g.tenant_id = ${tdb.tenantId} AND g.customer_id = ${customerId}
+    UNION SELECT b.dining_session_id FROM ${billCustomers} bc
+      INNER JOIN ${bills} b ON b.id = bc.bill_id AND b.tenant_id = bc.tenant_id
+      WHERE bc.tenant_id = ${tdb.tenantId} AND bc.customer_id = ${customerId})`);
+}
+
+/** Customers who verified their number at this sitting, in the order they sat down. */
+export function customersAtTable(tdb: TenantDb, diningSessionId: string) {
   return tdb.db
-    .select({ n: sql<number>`count(DISTINCT ${guestSessions.diningSessionId})` })
+    .select({
+      id: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+      points: customers.points,
+    })
     .from(guestSessions)
-    .where(tdb.scope(guestSessions.tenantId, eq(guestSessions.customerId, customerId)))
-    .get();
+    .innerJoin(
+      customers,
+      and(
+        eq(customers.id, guestSessions.customerId),
+        eq(customers.tenantId, guestSessions.tenantId),
+      ),
+    )
+    .where(tdb.scope(guestSessions.tenantId, eq(guestSessions.diningSessionId, diningSessionId)))
+    .groupBy(customers.id)
+    .orderBy(sql`min(${guestSessions.guestNumber})`)
+    .all();
 }
 
 /**

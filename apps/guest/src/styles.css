@@ -1023,6 +1023,46 @@ img {
   gap: 0.25rem;
   align-items: center;
 }
+.after-service__kind {
+  border: 0;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.after-service__kind legend {
+  margin-bottom: 0.25rem;
+}
+.points__balance {
+  margin: 0.25rem 0;
+}
+.points__balance strong {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.offers__list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.offers__list li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+.offers__code {
+  flex: none;
+  padding: 0.25rem 0.5rem;
+  border: 1px dashed currentColor;
+  border-radius: 0.4rem;
+  letter-spacing: 0.04em;
+}
+.offers__terms {
+  display: block;
+}
 .after-service__rating legend {
   margin-bottom: 0.25rem;
 }

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { TAX_RATE_MAX_BPS, TAX_RATE_STEP_BPS } from './menu';
 import type { OutletMenuDto } from './menu';
+import { couponCodeSchema } from './coupons';
+import { redeemPointsSchema, type BillCustomerDto, type BillOfferDto } from './loyalty';
 import { allocate, bpsToPercent, fractionOf, percentOf, roundToNearest, sumMinor } from './money';
 import type { PaymentDto, PaymentsTakenDto } from './payments';
 import type { CreditNoteDto, RefundDto, UnappliedOnlinePaymentDto } from './refunds';
@@ -313,6 +315,11 @@ export const issueBillSchema = z.strictObject({
   discount: billDiscountSchema.nullable(),
   /** True takes the service charge off this bill at the guest's request (D-187). */
   serviceChargeRemoved: z.boolean(),
+  /** Whose bill it is, for their history and points (D-236). */
+  customerId: z.uuid('Choose the customer again').nullable().default(null),
+  /** A coupon, points, or both (D-238); never together with a staff discount. */
+  couponCode: couponCodeSchema.nullable().default(null),
+  redeemPoints: redeemPointsSchema.default(0),
   expectedLineCount: z.number().int().min(1),
   expectedTotalMinor: z.number().int().min(0),
 });
@@ -411,6 +418,11 @@ export type SessionBillingDto = {
   waitingOrders: number[];
   /** Bills already issued for this sitting, oldest first. */
   bills: BillDto[];
+  /**
+   * Customers, points and coupons (Phase 6); null when the plan does not include them.
+   * `guests`: customers who verified their number at this table, to pick from.
+   */
+  offers: { guests: BillCustomerDto[]; bills: BillOfferDto[] } | null;
 };
 
 /** One row of an outlet's billing screen. */

@@ -21,6 +21,7 @@ import { otpHash, otpMatches, randomOtpCode, type OtpSender } from '../../lib/ot
 import * as rateLimit from '../../lib/rate-limit';
 import { HOUR_MS } from '../../lib/time';
 import { guestEvent, guestState, requireActive, type GuestResult } from '../dining/service';
+import { customerPoints } from '../loyalty/service';
 import * as repo from './repo';
 
 /**
@@ -187,6 +188,8 @@ export async function account(
     since: customer.createdAt,
     visits: visits?.n ?? 0,
     prefersVeg: customer.prefersVeg,
+    marketingOptIn: customer.marketingOptIn,
+    loyalty: await customerPoints(tdb, customer, now),
     orders: orders.map(({ diningSessionId, ...o }) => ({
       ...o,
       itemCount: Number(o.itemCount),
@@ -206,7 +209,14 @@ export async function updatePreferences(
   const customerId = row.guest.customerId;
   if (customerId === null) throw errors.forbidden('Verify your phone number to see your account');
   const tdb = new TenantDb(db, row.guest.tenantId);
-  await repo.setPreferences(tdb, customerId, input.prefersVeg).run();
+  await repo
+    .setPreferences(tdb, customerId, {
+      ...(input.prefersVeg !== undefined ? { prefersVeg: input.prefersVeg } : {}),
+      ...(input.marketingOptIn !== undefined
+        ? { marketingOptIn: input.marketingOptIn, marketingAt: now }
+        : {}),
+    })
+    .run();
   return account(db, token, now);
 }
 

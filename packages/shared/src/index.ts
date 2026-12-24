@@ -34,3 +34,6 @@ export * from './staff';
 export * from './legal';
 export * from './inventory';
 export * from './reviews';
+export * from './loyalty';
+export * from './coupons';
+export * from './crm';

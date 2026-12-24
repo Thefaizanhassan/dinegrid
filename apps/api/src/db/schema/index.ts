@@ -25,3 +25,4 @@ export * from './integrations';
 export * from './legal';
 export * from './inventory';
 export * from './reviews';
+export * from './loyalty';

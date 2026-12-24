@@ -176,7 +176,8 @@ This test bill takes a real invoice number and is part of your records.
 - **Waiter assignments:** who serves which table, who is on duty, each table's history, and handing over all of a waiter's tables at the end of a shift.
 - **Online payments:** your own Razorpay keys. Try it with Razorpay's test keys first.
 - **Integrations:** ask for a Zomato or Swiggy connection. It works only through an authorised partner; until one is connected, use **Platform order**.
-- **Reviews & feedback:** turn on the section guests see once their bill is issued: your Google review and Instagram links, up to 5 other links, and a rating with a message. You read the feedback here.
+- **Customers** and **Loyalty & coupons** (Professional and Enterprise): who your regulars are, points and offers. See [Customers and offers, step by step](#customers-and-offers-step-by-step).
+- **Reviews & feedback:** turn on the section guests see once their bill is issued: your Google review and Instagram links, up to 5 other links, and ratings with a message. Below it: your averages for 30 days, open complaints and every feedback. Press **Follow up** to set *In progress* or *Resolved* with a note only your team sees.
 
 #### Inventory, step by step
 
@@ -189,6 +190,17 @@ This test bill takes a real invoice number and is part of your records.
 7. **Food cost:** for any period up to 92 days, what the dishes sold should have used against what was really used. An ingredient shows its real use once it was counted in that period.
 
 Low stock is also listed on the **Dashboard**.
+
+#### Customers and offers, step by step
+
+1. **Loyalty & coupons → Points:** say how many points ₹100 gives, what a point is worth, the fewest to use at once and the most of a bill they may pay. Add tiers if you like: customers reach them by total spending and earn faster. Tick **Run the loyalty programme** and save.
+2. **Add a coupon:** a code, what it gives, and any limits (first and last day, minimum, outlets, uses in all or per customer). Tick **Show it to guests** to list it on their phones.
+3. **On Bills**, before you issue: tap the guest who verified their number, or type the customer's number and press **Find** (or **Add customer**). Type the coupon or points and press **Apply**. A bill takes either your own discount or a coupon and points.
+4. Points arrive when the bill is **paid in full**. A refund takes them back by itself.
+5. **Customers:** search, or show a group such as *Inactive* or everyone who agreed to offers. A profile shows visits, spending, favourite dishes and points. Tick consent only if the person said yes. DineGrid does not send messages for you.
+6. If someone asks to be forgotten, press **Remove customer** on their profile. It cannot be undone.
+
+Anyone who knows a customer's number could ask to use their points, so ask for the name before you use them. The bill keeps who did it.
 
 #### Guest menu design
 
@@ -203,7 +215,7 @@ Low stock is also listed on the **Dashboard**.
 
 ### What guests can do
 
-Scan, read the menu, search it, show only veg dishes, join the table with friends, order, follow the order live, call the waiter, ask for the bill, see the bill, pay online if you turned it on, and leave feedback. No app and no sign-in are needed.
+Scan, read the menu, search it, show only veg dishes, join the table with friends, order, follow the order live, call the waiter, ask for the bill, see the bill, pay online if you turned it on, see your offers and their points, and leave feedback. No app and no sign-in are needed.
 
 ### If you leave DineGrid
 
@@ -239,6 +251,8 @@ Each person's menu shows only the pages in their column. People limited to some 
 | Online payments | ✓ | — | — | — | — | — | — | — |
 | Integrations | ✓ | ✓ | — | — | — | — | — | — |
 | Profile & branding | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Customers | ✓ | ✓ | ✓ | — | — | — | — | — |
+| Loyalty & coupons | ✓ | ✓ | — | — | — | — | — | — |
 | Reviews & feedback | ✓ | ✓ | ✓ | — | — | — | — | — |
 | Guest menu design | ✓ | ✓ | — | — | — | — | — | — |
 | QR code studio | ✓ | ✓ | — | — | — | — | — | — |

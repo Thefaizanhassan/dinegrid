@@ -11,7 +11,15 @@ import { formatDateTime, formatInr } from './format';
 export type ActivityNames = Record<string, string>;
 
 export type ActivityGroup =
-  'sign_in' | 'restaurant' | 'team' | 'tables' | 'menu' | 'orders' | 'money' | 'kitchen';
+  | 'sign_in'
+  | 'restaurant'
+  | 'team'
+  | 'tables'
+  | 'menu'
+  | 'orders'
+  | 'money'
+  | 'kitchen'
+  | 'customers';
 
 export type ActivityLine = { label: string; value: string };
 export type ActivityChange = { label: string; from: string; to: string };
@@ -47,6 +55,10 @@ const GROUP_OF: Record<string, ActivityGroup> = {
   payment_gateway: 'money',
   credit_note: 'money',
   refund: 'money',
+  customer: 'customers',
+  loyalty: 'customers',
+  coupon: 'customers',
+  feedback: 'customers',
 };
 
 export const ACTIVITY_GROUPS: [ActivityGroup, string][] = [
@@ -56,6 +68,7 @@ export const ACTIVITY_GROUPS: [ActivityGroup, string][] = [
   ['tables', 'Tables and floors'],
   ['team', 'Team'],
   ['kitchen', 'Kitchen'],
+  ['customers', 'Customers and offers'],
   ['restaurant', 'Restaurant and outlets'],
   ['sign_in', 'Sign-ins'],
 ];
@@ -346,6 +359,22 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   },
   'billing.settings_updated': { text: () => 'Changed GST and service charge settings' },
   'reviews.settings_updated': { text: () => 'Changed the reviews and feedback section' },
+  'feedback.updated': { text: () => 'Followed up guest feedback' },
+  'customer.created': { text: () => 'Added a customer' },
+  'customer.updated': { text: () => 'Changed a customer’s details' },
+  'customer.deleted': { text: () => 'Removed a customer for good' },
+  'loyalty.settings_updated': { text: () => 'Changed the loyalty programme' },
+  'loyalty.adjusted': {
+    text: (c) => {
+      const n = Number(c.d.points ?? 0);
+      return n < 0 ? `Took ${-n} points off a customer` : `Gave a customer ${n} points`;
+    },
+    uses: ['points'],
+  },
+  'coupon.created': { text: (c) => `Added the coupon ${String(c.d.code)}`, uses: ['code'] },
+  'coupon.updated': { text: (c) => `Edited the coupon ${String(c.d.code)}`, uses: ['code'] },
+  'coupon.archived': { text: (c) => `Archived the coupon ${String(c.d.code)}`, uses: ['code'] },
+  'coupon.restored': { text: (c) => `Restored the coupon ${String(c.d.code)}`, uses: ['code'] },
   'inventory.ingredient_created': {
     text: (c) => `Added the ingredient ${c.s}`,
     uses: ['name'],

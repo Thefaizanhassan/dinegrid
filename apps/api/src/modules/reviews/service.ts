@@ -1,9 +1,12 @@
-import type {
-  FeedbackDto,
-  GuestAfterServiceDto,
-  ReviewSettingsDto,
-  SubmitFeedbackInput,
-  UpdateReviewSettingsInput,
+import {
+  FEEDBACK_SUMMARY_WEEKS,
+  type FeedbackDto,
+  type FeedbackSummaryDto,
+  type GuestAfterServiceDto,
+  type ReviewSettingsDto,
+  type SubmitFeedbackInput,
+  type UpdateFeedbackInput,
+  type UpdateReviewSettingsInput,
 } from '@dinegrid/shared';
 import { batchAssertion, isBatchAssertionFailure } from '../../db/assert';
 import type { Database } from '../../db/client';
@@ -11,7 +14,7 @@ import { isUniqueViolation } from '../../db/errors';
 import { TenantDb } from '../../db/tenant';
 import type { TenantContext } from '../../env';
 import { errors } from '../../lib/errors';
-import { newId } from '../../lib/id';
+import { isUuid, newId } from '../../lib/id';
 import * as rateLimit from '../../lib/rate-limit';
 import { MINUTE_MS } from '../../lib/time';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
@@ -146,8 +149,7 @@ export async function submitFeedback(
         branchId: row.dining.branchId,
         diningSessionId: row.dining.id,
         guestSessionId: row.guest.id,
-        rating: input.rating,
-        message: input.message,
+        ...input,
         createdAt: now,
       }),
     ]);
@@ -160,25 +162,114 @@ export async function submitFeedback(
   return afterService(db, token, now);
 }
 
+const outlets = (ctx: TenantContext) =>
+  ctx.membership.allBranches ? null : ctx.membership.branchIds;
+
+const toFeedback = (r: repo.FeedbackRow): FeedbackDto => ({
+  id: r.f.id,
+  branch: { id: r.f.branchId, name: r.branchName },
+  table: r.tableCode ? { code: r.tableCode } : null,
+  guestName: r.guestName,
+  rating: r.f.rating,
+  food: r.f.food,
+  service: r.f.service,
+  ambience: r.f.ambience,
+  kind: r.f.kind,
+  message: r.f.message,
+  createdAt: r.f.createdAt,
+  status: r.f.status,
+  note: r.f.note,
+  handledBy:
+    r.f.handledByUserId && r.handledByName
+      ? { userId: r.f.handledByUserId, displayName: r.handledByName }
+      : null,
+  handledAt: r.f.handledAt,
+  version: r.f.version,
+});
+
 /** Feedback in the caller's outlets, newest first. */
 export async function listFeedback(
   tdb: TenantDb,
   ctx: TenantContext,
-  query: { limit: number; before: number | null },
+  query: repo.FeedbackFilter,
 ): Promise<FeedbackDto[]> {
-  const rows = await repo.listFeedback(
-    tdb,
-    ctx.membership.allBranches ? null : ctx.membership.branchIds,
-    query.limit,
-    query.before,
-  );
-  return rows.map((r) => ({
-    id: r.f.id,
-    branch: { id: r.f.branchId, name: r.branchName },
-    table: r.tableCode ? { code: r.tableCode } : null,
-    guestName: r.guestName,
-    rating: r.f.rating,
-    message: r.f.message,
-    createdAt: r.f.createdAt,
-  }));
+  return (await repo.listFeedback(tdb, outlets(ctx), query)).map(toFeedback);
+}
+
+/** Follows feedback up: its status and an internal note (Task 6.4, D-239). */
+export async function updateFeedback(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  actor: AuditActor & { userId: string },
+  id: string,
+  input: UpdateFeedbackInput,
+  now: number,
+): Promise<FeedbackDto> {
+  const find = async () => {
+    const [row] = isUuid(id) ? await repo.listFeedback(tdb, outlets(ctx), { id, limit: 1 }) : [];
+    if (!row) throw errors.notFound('Feedback');
+    return row;
+  };
+  const { f } = await find();
+  try {
+    await tdb.db.batch([
+      batchAssertion(tdb.db, 'feedback_version', repo.feedbackAtSql(tdb, id, input.version)),
+      repo.updateFeedback(tdb, id, {
+        status: input.status,
+        note: input.note,
+        handledByUserId: actor.userId,
+        handledAt: now,
+      }),
+      auditEntry(
+        tdb.db,
+        actor,
+        {
+          tenantId: tdb.tenantId,
+          action: 'feedback.updated',
+          entityType: 'feedback',
+          entityId: id,
+          data: { from: f.status, to: input.status, noteChanged: f.note !== input.note },
+        },
+        now,
+      ),
+    ]);
+  } catch (error) {
+    if (isBatchAssertionFailure(error)) {
+      throw errors.conflict('Someone else changed this feedback. Check it and save again.');
+    }
+    throw error;
+  }
+  return toFeedback(await find());
+}
+
+const DAY_MS = 86_400_000;
+
+/** Averages and trends over the caller's outlets (Task 6.4). */
+export async function feedbackSummary(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  now: number,
+): Promise<FeedbackSummaryDto> {
+  const scope = outlets(ctx);
+  const weekStart = now + 1 - FEEDBACK_SUMMARY_WEEKS * 7 * DAY_MS;
+  const [last30, previous30, stars, weeks, open] = await Promise.all([
+    repo.figures(tdb, scope, now - 30 * DAY_MS, now + 1),
+    repo.figures(tdb, scope, now - 60 * DAY_MS, now - 30 * DAY_MS),
+    repo.starCounts(tdb, scope, now - 30 * DAY_MS),
+    repo.weekly(tdb, scope, weekStart),
+    repo.openComplaints(tdb, scope),
+  ]);
+  const count = (n: number) => stars.find((s) => s.rating === n)?.count ?? 0;
+  const byWeek = new Map(weeks.map((w) => [Number(w.week), w]));
+  return {
+    last30,
+    previous30,
+    stars: [count(1), count(2), count(3), count(4), count(5)],
+    weeks: Array.from({ length: FEEDBACK_SUMMARY_WEEKS }, (_, i) => ({
+      start: weekStart + i * 7 * DAY_MS,
+      count: byWeek.get(i)?.count ?? 0,
+      averageCenti: byWeek.get(i)?.average ?? null,
+    })),
+    openComplaints: open?.n ?? 0,
+  };
 }

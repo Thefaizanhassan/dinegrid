@@ -4,6 +4,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
   type BillDto,
+  type BillOfferDto,
   type BillTotals,
   type BranchBillingDto,
   type RealtimeEventType,
@@ -11,6 +12,7 @@ import {
 } from '@dinegrid/shared';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { BillOffers, EMPTY_OFFER, offerPending, type OfferForm } from '../components/BillOffers';
 import { BillPayments } from '../components/BillPayments';
 import { BillRefunds } from '../components/BillRefunds';
 import { useOutlet } from '../components/OutletPicker';
@@ -20,6 +22,7 @@ import {
   billTitle,
   discountInput,
   NO_DISCOUNT,
+  NO_OFFER,
   preparedBill,
   billStatusLabel,
   taxLines,
@@ -206,6 +209,7 @@ function SessionBill({
   );
   const [discount, setDiscount] = useState<DiscountForm>(NO_DISCOUNT);
   const [scRemoved, setScRemoved] = useState(false);
+  const [offer, setOffer] = useState<OfferForm>(EMPTY_OFFER);
   const [issued, setIssued] = useState<BillDto | null>(null);
   const { busy, errors, message, setMessage, submit } = useSubmit();
   // One key per attempt: pressing again after a lost answer cannot issue a second bill.
@@ -215,10 +219,32 @@ function SessionBill({
   const prepared = useMemo(
     () =>
       view?.draft
-        ? preparedBill(view.draft, view.serviceChargeBps, discountInput(discount), scRemoved)
+        ? preparedBill(
+            view.draft,
+            view.serviceChargeBps,
+            discountInput(discount),
+            scRemoved,
+            view.offers
+              ? {
+                  customerId: offer.customer?.id ?? null,
+                  ...(offer.quote && discount.kind === 'none'
+                    ? {
+                        couponCode: offer.quote.coupon?.code ?? null,
+                        redeemPoints: offer.quote.points.redeemed,
+                        discountMinor: offer.quote.discountMinor,
+                      }
+                    : { couponCode: null, redeemPoints: 0, discountMinor: 0 }),
+                }
+              : NO_OFFER,
+          )
         : null,
-    [view, discount, scRemoved],
+    [view, discount, scRemoved, offer],
   );
+  // What was typed but not applied, or applied before the table ordered more.
+  const unapplied =
+    !!view?.offers &&
+    discount.kind === 'none' &&
+    offerPending(offer, prepared?.totals.subtotalMinor ?? 0);
 
   function changeDiscount(next: DiscountForm) {
     setDiscount(next);
@@ -245,6 +271,7 @@ function SessionBill({
       setIssued(result.bill);
       setDiscount(NO_DISCOUNT);
       setScRemoved(false);
+      setOffer(EMPTY_OFFER);
       data.refresh();
       onChanged();
     }
@@ -323,6 +350,20 @@ function SessionBill({
               ) : null}
             </fieldset>
           ) : null}
+          {view.offers ? (
+            <BillOffers
+              sessionId={sessionId}
+              subtotalMinor={prepared.totals.subtotalMinor}
+              guests={view.offers.guests}
+              form={offer}
+              onChange={(next) => {
+                setOffer(next);
+                attemptKey.current = null;
+              }}
+              discounted={discount.kind !== 'none'}
+              disabled={busy}
+            />
+          ) : null}
           {view.serviceChargeBps > 0 ? (
             <label className="check">
               <input
@@ -351,10 +392,13 @@ function SessionBill({
             </p>
           ) : null}
           {message ? <Alert>{message}</Alert> : null}
+          {unapplied ? (
+            <p className="small muted">Press Apply to use the coupon or points, or clear them.</p>
+          ) : null}
           <button
             type="button"
             className="primary"
-            disabled={busy || view.waitingOrders.length > 0}
+            disabled={busy || unapplied || view.waitingOrders.length > 0}
             onClick={() => {
               setMessage(null);
               void issue();
@@ -403,6 +447,7 @@ function SessionBill({
               {b.discount.by ? ` (${b.discount.by.displayName})` : ''}
             </p>
           ) : null}
+          <BillOfferNote offer={view.offers?.bills.find((o) => o.billId === b.id)} />
           {b.serviceCharge.removed ? (
             <p className="small muted">Service charge taken off at the guest’s request.</p>
           ) : null}
@@ -423,6 +468,19 @@ function SessionBill({
         </article>
       ))}
     </div>
+  );
+}
+
+/** Whose bill it is, and the points it used and earned. */
+function BillOfferNote({ offer }: { offer: BillOfferDto | undefined }) {
+  if (!offer?.customer) return null;
+  const { customer, pointsEarned, pointsRedeemed } = offer;
+  return (
+    <p className="small muted">
+      Customer: {customer.name ?? 'Customer'} {customer.phoneMasked}
+      {pointsRedeemed > 0 ? ` · used ${pointsRedeemed} points` : ''}
+      {pointsEarned > 0 ? ` · earned ${pointsEarned} points` : ''}
+    </p>
   );
 }
 

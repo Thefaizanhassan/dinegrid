@@ -128,6 +128,18 @@ export const AUDIT_ACTIONS = [
   /** GST or service charge settings changed (Task 4.2). */
   'billing.settings_updated',
   'reviews.settings_updated',
+  /** Guest feedback was followed up (Task 6.4, D-239). */
+  'feedback.updated',
+  /** Customers, loyalty and coupons (Phase 6, D-236 to D-238); never a phone number. */
+  'customer.created',
+  'customer.updated',
+  'customer.deleted',
+  'loyalty.settings_updated',
+  'loyalty.adjusted',
+  'coupon.created',
+  'coupon.updated',
+  'coupon.archived',
+  'coupon.restored',
   /** A bill was issued with its invoice number (Task 4.3). */
   'bill.issued',
   /** Staff recorded a cash, card or UPI payment against a bill (Task 4.4). */
@@ -177,6 +189,9 @@ export const AUDIT_ENTITY_TYPES = [
   'ingredient',
   'supplier',
   'purchase_order',
+  'customer',
+  'coupon',
+  'feedback',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

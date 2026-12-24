@@ -18,6 +18,7 @@ import { can } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
 import * as orderRepo from '../orders/repo';
 import * as realtime from '../realtime/repo';
+import { settleBill } from '../loyalty/repo';
 import * as repo from './repo';
 import { getBill } from './service';
 
@@ -105,6 +106,7 @@ export async function recordPayment(
         receivedByUserId: userId,
       }),
       repo.applyPayment(tdb, bill, input.amountMinor, now),
+      ...settleBill(tdb, bill.id, userId, now),
       auditEntry(
         tdb.db,
         actor,

@@ -61,7 +61,7 @@ This policy explains how **{{company_name}}** ("DineGrid", "we") handles persona
 ## Data we handle
 **Restaurant staff and owners:** name, email address, password (stored only as a salted hash), role, the outlets they work at, and a record of important actions (the activity log).
 
-**Guests at a table:** the name a guest types (optional), the table and order details, and, if the guest verifies a phone number, that number and their order history at that restaurant. One-time codes are stored only as hashes and expire.
+**Guests at a table:** the name a guest types (optional), the table and order details, and, if the guest verifies a phone number, that number and their order history at that restaurant. One-time codes are stored only as hashes and expire. A restaurant may also save a customer's name, phone number and a note, with their visits, spending, loyalty points and whether they agreed to hear about offers. A customer can ask the restaurant to remove this; bills stay, without the customer's details.
 
 **Billing and payments:** bills, invoices and payment records of the restaurant. Card or UPI details are entered with the restaurant's payment provider, not stored by DineGrid.
 

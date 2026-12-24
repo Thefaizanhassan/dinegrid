@@ -1,6 +1,6 @@
 # DineGrid — Product Readiness & Release Status
  
-*As of 19 December 2026, after Phase 5.2 (recipes). This file is updated when a task lands. It never marks something done that is not built and tested.*
+*As of 24 December 2026, after Phase 6 (customers, loyalty, coupons, reviews). This file is updated when a task lands. It never marks something done that is not built and tested.*
  
 ---
  
@@ -31,7 +31,7 @@
 | 3 | Real-time operations: live updates, counter, kitchen display, waiter screen, floor | Done |
 | 4 | Billing and payments: POS, bills with GST, invoices, payments, refunds, receipts | Done |
 | 5 | Inventory, recipes, procurement, food cost | Done (5.1–5.6) |
-| 6 | Customers / CRM, loyalty, coupons, reviews | Planned |
+| 6 | Customers / CRM, loyalty, coupons, reviews | Done (6.1–6.4); sending campaigns waits for a message provider |
 | 7 | Takeaway, delivery, reservations, analytics, staff performance | Planned |
 | 8 | Production hardening, load tests, monitoring, backups | Planned |
  
@@ -42,7 +42,7 @@ Production runs at dinegrid.in and is deployed by the CI workflow from `main` on
 - unit and integration tests in the Workers runtime;
 - Playwright end-to-end tests against `wrangler dev`.
  
-Test count: 1181 unit/integration tests and 38 end-to-end journeys.
+Test count: 1225 unit/integration tests and 40 end-to-end journeys.
  
 ---
  
@@ -111,7 +111,9 @@ Each of these is built and tested with a stand-in. Each stays off and says so un
  
 ## 6. In progress
  
-Nothing. Phase 5 (inventory, recipes, procurement, food cost) is complete: decisions D-222, D-223 and D-232 to D-235, migrations 0032, 0033 and 0038. Phase 6 starts when the owner says so.
+Nothing. Phase 6 (customers, loyalty, coupons, reviews) is complete: decisions D-236 to D-239, migration 0039. Phase 7 starts when the owner says so.
+
+Left out of Phase 6 because it needs a provider: sending campaigns to customers who agreed, and a code to the customer's phone before their points are used. Quizzes and promotional games beyond the existing mini games are not built.
 
 Left out of Phase 5 on purpose: low-stock alerts by email or WhatsApp, sending orders to suppliers, supplier bills and payments, transfers between outlets as one step (use an adjustment at each).
 
@@ -121,7 +123,6 @@ Left out of Phase 5 on purpose: low-stock alerts by email or WhatsApp, sending o
  
 | Phase | Scope |
 |---|---|
-| 6 | Customers / CRM, loyalty, coupons, reviews |
 | 7 | Takeaway tickets and delivery, reservations, analytics and reports, staff performance |
 | 8 | Hardening: load tests, monitoring and alerts, scheduled exports to R2 with tested restores, two-factor sign-in for the operator |
  

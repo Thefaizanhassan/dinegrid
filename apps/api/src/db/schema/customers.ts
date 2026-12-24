@@ -33,6 +33,19 @@ export const customers = sqliteTable(
      * it, from their account at a table with the number verified.
      */
     prefersVeg: integer('prefers_veg', { mode: 'boolean' }).notNull().default(false),
+    /**
+     * False for a customer staff added by phone and who never verified the number (D-236):
+     * their `last_verified_at` is when they were added. New columns carry no CHECK, so
+     * adding them needed no table rebuild.
+     */
+    verified: integer('verified', { mode: 'boolean' }).notNull().default(true),
+    /** The restaurant's own words about them; the customer never sees it. */
+    note: text('note'),
+    /** They agreed to be contacted about offers (D-236), and when that last changed. */
+    marketingOptIn: integer('marketing_opt_in', { mode: 'boolean' }).notNull().default(false),
+    marketingAt: integer('marketing_at', { mode: 'number' }),
+    /** The balance of their loyalty ledger (D-237). Below zero after a refund of spent points. */
+    points: integer('points', { mode: 'number' }).notNull().default(0),
     createdAt: integer('created_at', { mode: 'number' }).notNull(),
     lastVerifiedAt: integer('last_verified_at', { mode: 'number' }).notNull(),
   },

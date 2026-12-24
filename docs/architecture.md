@@ -361,7 +361,7 @@ Rules:
 
 Delivery: the schema and the assignment/handover API arrived in **Phase 2, Task 2.2** (decisions D-083 to D-088; endpoints in `checklist.md`). The waiter interface (my tables, live updates, handover screen) arrives in **Phase 3** (M19), with real-time notifications.
 
-Later phases add, without changing the keys above: kitchen stations and tickets, bills, invoices, payments, refunds, inventory, recipes, stock transactions, suppliers, purchase orders, customers and loyalty, reviews, notifications, reservations and deliveries.
+Later phases add, without changing the keys above: kitchen stations and tickets, bills, invoices, payments, refunds, inventory, recipes, stock transactions, suppliers, purchase orders, notifications, reservations and deliveries.
 
 ### 7.3 Conventions
 
@@ -518,7 +518,7 @@ A `packages/ui` design-system package is created only when both frontends actual
 | M20 | Table status engine | 3 | M11, M15 |
 | M21–M26 | POS, billing & tax, payments, split/partial, refunds, receipts | 4 | |
 | M27–M30 | Inventory, recipes, procurement, food cost | 5 | ✅ Built (D-222, D-223, D-232 to D-235) |
-| M31–M34 | Customers/CRM, loyalty, coupons, reviews | 6 | |
+| M31–M34 | Customers/CRM, loyalty, coupons, reviews | 6 | ✅ Built (D-236 to D-239) |
 | M35–M38 | Takeaway/delivery, reservations, analytics, staff performance | 7 | |
 | M39 | Production readiness | 8 | all |
 
@@ -638,3 +638,13 @@ Behind the plan feature `inventory` (Professional and Enterprise). New permissio
 | 5.5 ✅ | Suppliers and purchase orders: draft → sent → received (in parts); receiving adds stock and updates the ingredient's cost by weighted average (D-234: tables `suppliers`, `purchase_orders`, `purchase_order_lines`, `purchase_receipts`, migration 0038; module `modules/purchasing`; `/tenant/suppliers`, `/tenant/branches/:id/purchase-orders`, `/tenant/purchase-orders/:id` with `send`, `cancel`, `receipts`) | Never received twice; costs in integer paise |
 | 5.6 ✅ | Food cost: expected use from sales against actual use from counts, food cost % per dish and period, variance by ingredient (D-235: `GET /tenant/branches/:id/food-cost?from=&to=`; figures in `foodCostReport`, `packages/shared`) | Figures checked against a worked example in tests |
 
+### Phase 6 — Customers, loyalty, coupons, reviews (task sequence)
+
+Behind the plan feature `loyalty` (Professional and Enterprise), except 6.4. Permissions `customer.view`, `customer.manage`, `promotion.manage`, `feedback.manage`. Migration 0039.
+
+| Task | Scope | Acceptance |
+|---|---|---|
+| 6.1 ✅ | Customers (D-236): `modules/crm` (`GET, POST /tenant/customers`, `POST …/lookup`, `GET, PATCH, DELETE …/:id`, `POST …/:id/points`); segments in `packages/shared/src/crm.ts`; console `/customers`, `/customers/:id` | Tenant isolation, outlet scope, numbers masked and out of the log, removal leaves nothing behind |
+| 6.2 ✅ | Loyalty (D-237): `modules/loyalty` (`GET, PUT /tenant/loyalty-settings`; tables `loyalty_settings`, `bill_customers`, `loyalty_entries`); `settleBill` in the batches of `billing/payments.ts`, `gateway/online.ts` and `refunds/service.ts` | Balance always equals the ledger; earned once on every payment path; reversed by refunds; never spent twice |
+| 6.3 ✅ | Coupons (D-238): `/tenant/coupons*`, `POST /tenant/dining-sessions/:id/offer` (quote), `customerId`, `couponCode`, `redeemPoints` when issuing a bill, `GET /guest/offers`; tables `coupons`, `coupon_redemptions` | Limits hold for two bills issued at the same moment |
+| 6.4 ✅ | Feedback (D-239): ratings of food, service, ambience, kind; `PATCH /tenant/feedback/:id`, `GET /tenant/feedback/summary` | Version checked, audited, outlet scope |

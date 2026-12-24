@@ -10,6 +10,7 @@ import { useTableLive } from './live';
 import { MenuView } from './MenuView';
 import { followedOrder, OrdersPanel, OrderTracker } from './OrdersPanel';
 import { GameCorner } from './games/GameCorner';
+import { OffersPanel } from './OffersPanel';
 import { AccountView } from './AccountView';
 import { PhonePanel } from './PhonePanel';
 import { AppBar, HelpFab, TabBar, TableActionsSheet, type Tab } from './Shell';
@@ -300,6 +301,7 @@ export function App() {
           {joinCard}
           {joinedHere ? <BillsPanel version={tableVersion} themeColor={r.primaryColor} /> : null}
           {joinedHere ? <AfterServicePanel version={tableVersion} /> : null}
+          {joinedHere ? <OffersPanel /> : null}
           {joinedHere ? (
             <section className="seat tabs__help">
               <h2>Need anything?</h2>

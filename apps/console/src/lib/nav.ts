@@ -193,6 +193,20 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open,
           },
           {
+            to: '/customers',
+            label: 'Customers',
+            icon: 'users',
+            hint: 'Visits, spending and points',
+            show: open && can('customer.view'),
+          },
+          {
+            to: '/loyalty',
+            label: 'Loyalty & coupons',
+            icon: 'receipt',
+            hint: 'Points, tiers and offers',
+            show: open && can('promotion.manage'),
+          },
+          {
             to: '/reviews',
             label: 'Reviews & feedback',
             icon: 'book',

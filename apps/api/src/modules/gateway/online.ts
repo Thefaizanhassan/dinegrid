@@ -29,6 +29,7 @@ import { sessionBillDtos } from '../billing/service';
 import { requireActive } from '../dining/service';
 import * as realtime from '../realtime/repo';
 import { planIncludes } from '../subscriptions/service';
+import { settleBill } from '../loyalty/repo';
 import * as repo from './repo';
 import { gatewayWith, usableAccount, type GatewayDeps } from './service';
 
@@ -309,6 +310,7 @@ export async function applyGatewayPayment(
             receivedByUserId: null,
           }),
           billingRepo.applyPayment(tdb, bill, payment.amountMinor, now),
+          ...settleBill(tdb, bill.id, null, now),
           repo.completeAttempt(tdb, attempt.id, {
             status: 'paid',
             providerPaymentId: payment.id,

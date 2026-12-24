@@ -1,6 +1,12 @@
 import {
+  FEEDBACK_ASPECT_LABELS,
+  FEEDBACK_ASPECTS,
+  FEEDBACK_KIND_LABELS,
+  FEEDBACK_KINDS,
   FEEDBACK_MESSAGE_MAX,
   submitFeedbackSchema,
+  type FeedbackAspect,
+  type FeedbackKind,
   type GuestAfterServiceDto,
 } from '@dinegrid/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -14,6 +20,12 @@ import { getJson, sendJson } from './api';
 export function AfterServicePanel({ version }: { version: number }) {
   const [data, setData] = useState<GuestAfterServiceDto | null>(null);
   const [rating, setRating] = useState<number | null>(null);
+  const [aspects, setAspects] = useState<Record<FeedbackAspect, number | null>>({
+    food: null,
+    service: null,
+    ambience: null,
+  });
+  const [kind, setKind] = useState<FeedbackKind | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +47,7 @@ export function AfterServicePanel({ version }: { version: number }) {
   async function send(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    const parsed = submitFeedbackSchema.safeParse({ rating, message: text });
+    const parsed = submitFeedbackSchema.safeParse({ rating, ...aspects, kind, message: text });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Give a rating or write a few words');
       return;
@@ -79,18 +91,31 @@ export function AfterServicePanel({ version }: { version: number }) {
         <p role="status">Thanks for your feedback!</p>
       ) : (
         <form onSubmit={(e) => void send(e)} noValidate>
-          <fieldset className="after-service__rating" disabled={busy}>
-            <legend>How was everything?</legend>
-            {[1, 2, 3, 4, 5].map((n) => (
+          <StarRow label="How was everything?" value={rating} busy={busy} onChange={setRating} />
+          {rating !== null
+            ? FEEDBACK_ASPECTS.map((a) => (
+                <StarRow
+                  key={a}
+                  label={`${FEEDBACK_ASPECT_LABELS[a]} (optional)`}
+                  value={aspects[a]}
+                  busy={busy}
+                  onChange={(n) => setAspects({ ...aspects, [a]: n })}
+                />
+              ))
+            : null}
+          <fieldset className="after-service__kind" disabled={busy}>
+            <legend>Is it a… (optional)</legend>
+            {FEEDBACK_KINDS.map((k) => (
               <button
-                key={n}
+                key={k}
                 type="button"
-                className={rating !== null && n <= rating ? 'star star--on' : 'star'}
-                aria-pressed={rating === n}
-                aria-label={`${n} out of 5`}
-                onClick={() => setRating(rating === n ? null : n)}
+                className={
+                  kind === k ? 'button button--small button--primary' : 'button button--small'
+                }
+                aria-pressed={kind === k}
+                onClick={() => setKind(kind === k ? null : k)}
               >
-                ★
+                {FEEDBACK_KIND_LABELS[k]}
               </button>
             ))}
           </fieldset>
@@ -111,5 +136,36 @@ export function AfterServicePanel({ version }: { version: number }) {
         </form>
       )}
     </section>
+  );
+}
+
+/** One to five stars; tapping the chosen one again clears it. */
+function StarRow({
+  label,
+  value,
+  busy,
+  onChange,
+}: {
+  label: string;
+  value: number | null;
+  busy: boolean;
+  onChange: (n: number | null) => void;
+}) {
+  return (
+    <fieldset className="after-service__rating" disabled={busy}>
+      <legend>{label}</legend>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          className={value !== null && n <= value ? 'star star--on' : 'star'}
+          aria-pressed={value === n}
+          aria-label={`${n} out of 5`}
+          onClick={() => onChange(value === n ? null : n)}
+        >
+          ★
+        </button>
+      ))}
+    </fieldset>
   );
 }

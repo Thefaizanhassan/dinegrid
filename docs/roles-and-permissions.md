@@ -49,6 +49,10 @@ What each person may do in DineGrid, and how the server enforces it. The matrix 
 | `inventory.view` | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
 | `inventory.manage` | ✓ | ✓ | ✓ | — | — | ✓ | — | — |
 | `feedback.view` | ✓ | ✓ | ✓ | — | — | — | — | — |
+| `feedback.manage` | ✓ | ✓ | ✓ | — | — | — | — | — |
+| `customer.view` | ✓ | ✓ | ✓ | — | — | — | — | — |
+| `customer.manage` | ✓ | ✓ | ✓ | — | — | — | — | — |
+| `promotion.manage` | ✓ | ✓ | — | — | — | — | — | — |
 <!-- matrix:end -->
 <!-- prettier-ignore-end -->
 

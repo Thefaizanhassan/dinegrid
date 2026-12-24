@@ -2,6 +2,7 @@ import {
   GUEST_NAME_MAX_LENGTH,
   type CustomerAccountDto,
   type CustomerOrderDto,
+  type CustomerPointsDto,
   type GuestOrderDto,
   type GuestSessionDto,
   type GuestStateDto,
@@ -102,6 +103,16 @@ export function AccountView({
       'Saved.',
     );
 
+  const setOffers = (marketingOptIn: boolean) =>
+    void run(
+      'offers',
+      async () =>
+        setAccount(
+          await sendJson<CustomerAccountDto>('PATCH', '/guest/session/account', { marketingOptIn }),
+        ),
+      'Saved.',
+    );
+
   const shownName = account?.name ?? session.customer?.name ?? session.displayName;
   const current = account?.orders.filter((o) => o.thisVisit && o.status !== 'rejected') ?? [];
   const past = account?.orders.filter((o) => !current.includes(o)) ?? [];
@@ -129,6 +140,8 @@ export function AccountView({
           </p>
         </div>
       </section>
+
+      {account?.loyalty ? <PointsCard points={account.loyalty} /> : null}
 
       <section className="account__section" aria-labelledby="profile-title">
         <h3 id="profile-title">Your details</h3>
@@ -208,6 +221,21 @@ export function AccountView({
             onChange={(e) => setVeg(e.target.checked)}
           />
         </label>
+        <label className="switch">
+          <span>
+            Tell me about offers
+            <span className="seat__hint switch__hint">
+              This restaurant may contact you about offers. Turn it off at any time.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={account?.marketingOptIn ?? false}
+            disabled={account === null || busy !== null}
+            onChange={(e) => setOffers(e.target.checked)}
+          />
+        </label>
       </section>
 
       {saved ? (
@@ -237,6 +265,26 @@ export function AccountView({
         </>
       )}
     </div>
+  );
+}
+
+/** The customer's points here, what they are worth and the way to the next tier (D-237). */
+function PointsCard({ points: p }: { points: CustomerPointsDto }) {
+  return (
+    <section className="account__section points" aria-labelledby="points-title">
+      <h3 id="points-title">Your points{p.tier ? ` · ${p.tier} member` : ''}</h3>
+      <p className="points__balance">
+        <strong>{p.balance}</strong>{' '}
+        {p.worthMinor > 0 ? `worth ${formatInr(p.worthMinor)} on a bill` : 'points'}
+      </p>
+      <p className="seat__hint">
+        You earn {p.pointsPer100} for every ₹100 paid on a bill in your name.{' '}
+        {p.balance >= p.minRedeemPoints
+          ? 'Ask staff to use them when they prepare your bill.'
+          : `You can use them from ${p.minRedeemPoints} points.`}
+        {p.next ? ` ${formatInr(p.next.needMinor)} more makes you a ${p.next.name} member.` : ''}
+      </p>
+    </section>
   );
 }
 

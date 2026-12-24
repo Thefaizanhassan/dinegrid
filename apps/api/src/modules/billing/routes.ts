@@ -1,5 +1,6 @@
 import {
   issueBillSchema,
+  offerSchema,
   recordPaymentSchema,
   updateBillingSettingsSchema,
 } from '@dinegrid/shared';
@@ -55,9 +56,28 @@ export const billingRoutes = new Hono<AppEnv>()
   })
 
   .get('/dining-sessions/:id/billing', async (c) => {
-    const billing = await service.sessionBilling(tenantDb(c), requireTenant(c), c.req.param('id'));
+    const billing = await service.sessionBilling(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('id'),
+      c.var.clock.now(),
+    );
     c.header('Cache-Control', 'no-store');
     return ok(c, billing);
+  })
+
+  /** What a coupon and points would take off; nothing is used until the bill is issued. */
+  .post('/dining-sessions/:id/offer', async (c) => {
+    const input = await readJson(c, offerSchema);
+    const offer = await service.quoteBillOffer(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('id'),
+      input,
+      c.var.clock.now(),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { offer });
   })
 
   /** Issues the bill for the sitting's unbilled lines. Needs an `Idempotency-Key`. */

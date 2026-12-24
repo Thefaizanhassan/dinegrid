@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CustomerPointsDto } from './loyalty';
 import type { OrderStatus } from './orders';
 import { normalizeIndianMobile, OTP_CODE_LENGTH } from './phone';
 
@@ -14,7 +15,8 @@ import { normalizeIndianMobile, OTP_CODE_LENGTH } from './phone';
 
 export * from './phone';
 
-const phone = z
+/** An Indian mobile number as typed, stored as +91 and ten digits. */
+export const mobileSchema = z
   .string()
   .max(20, 'Enter a 10-digit mobile number')
   .transform((value, ctx) => {
@@ -27,7 +29,7 @@ const phone = z
   });
 
 /** Send a code to this number. */
-export const requestOtpSchema = z.strictObject({ phone });
+export const requestOtpSchema = z.strictObject({ phone: mobileSchema });
 export type RequestOtpInput = z.infer<typeof requestOtpSchema>;
 
 export const verifyOtpSchema = z.strictObject({
@@ -68,7 +70,15 @@ export type CustomerSummaryDto = {
 };
 
 /** What a verified customer may change in their account (D-214); the name goes through the guest's own rename. */
-export const updateCustomerPreferencesSchema = z.strictObject({ prefersVeg: z.boolean() });
+export const updateCustomerPreferencesSchema = z
+  .strictObject({
+    prefersVeg: z.boolean().optional(),
+    /** Whether the restaurant may contact them about offers (D-236): off until they say so. */
+    marketingOptIn: z.boolean().optional(),
+  })
+  .refine((v) => v.prefersVeg !== undefined || v.marketingOptIn !== undefined, {
+    message: 'Nothing to change',
+  });
 export type UpdateCustomerPreferencesInput = z.infer<typeof updateCustomerPreferencesSchema>;
 
 /** How many past orders the account view lists, newest first. */
@@ -95,5 +105,8 @@ export type CustomerAccountDto = {
   /** Sittings at the restaurant with this number verified, this one included. */
   visits: number;
   prefersVeg: boolean;
+  marketingOptIn: boolean;
+  /** Their points (D-237); null when the restaurant runs no loyalty programme. */
+  loyalty: CustomerPointsDto | null;
   orders: CustomerOrderDto[];
 };

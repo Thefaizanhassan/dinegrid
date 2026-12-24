@@ -123,6 +123,17 @@ Complete (tasks in `architecture.md` §12; D-207, D-222, D-223, D-232 to D-235).
 - [x] 5.5 Suppliers and purchase orders (D-234, migration 0038): draft, sent, received in parts, cancelled or closed short; never received twice nor beyond what was ordered; ingredient cost by weighted average in whole paise. DineGrid does not contact suppliers
 - [x] 5.6 Food cost report (D-235): expected against actual use, food cost % per dish and period, variance and wastage by ingredient; checked against a worked example in shared and API tests. `inventory` is listed as available on the plans
 
+## Phase 6 — Customers, loyalty, coupons, reviews
+
+Complete (tasks in `architecture.md` §12; D-236 to D-239, migration 0039).
+
+- [x] 6.1 Customers (D-236): list with search, groups, sort and consent filter; profile with visits, spending, favourite dishes, bills, points, feedback, note; add by phone; remove for good; outlet scope and masked numbers
+- [x] 6.2 Loyalty (D-237): programme settings, up to 4 tiers, earning on every payment path, using points on a bill, reversal by refunds, corrections with a reason; the customer's points on their phone
+- [x] 6.3 Coupons (D-238): create, edit, archive, restore; terms and limits checked by the server; applied on **Bills**; shown to guests at the table
+- [x] 6.4 Feedback follow-up (D-239): food, service, ambience and kind; status and internal note; averages, trend and open complaints
+- [ ] Sending campaigns: not built, needs a message provider (SMS, WhatsApp or email) and its approval
+- [ ] A code to the customer's phone before points are used: needs the SMS provider
+
 ## Owner requests, December 2026 (in progress)
 
 Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, a patch file per phase.
@@ -715,7 +726,14 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/inventory/stock-use.test.ts` | new, 16 (use by orders under simultaneous confirmation and retries, cancel, below zero, counts, wastage, low stock, purchase orders received once, weighted average, food cost, isolation, outlets, roles and plans) | workerd | 5.3–5.6 |
 | `apps/console/src/lib/purchasing.test.ts` | new, 1 (the message to a supplier) | Node | 5.5 |
 | `apps/console/e2e/journey.spec.ts` | +2 (count, waste, purchase order in two parts; stock taken by a real order and the food cost report) | Chromium | 5.3–5.6 |
-| **Total** | **1181** unit/integration (307 shared, 694 api, 127 console, 53 guest) + **38** end-to-end | | |
+| `packages/shared/src/loyalty.test.ts` | new, 12 (points, tiers, limits, coupon terms and discounts, segments, feedback and bill defaults) | Node | 6.1–6.4 |
+| `apps/api/src/modules/loyalty/loyalty.test.ts` | new, 14 (roles, plan, earning by cash, in parts and online, tiers, using points, same points or last coupon use at two tables at once, refunds and cancellation, limits, guests' offers, isolation) | Workers | D-237, D-238 |
+| `apps/api/src/modules/crm/crm.test.ts` | new, 8 (profile from a visit, search, groups, look-up by counter staff, outlet scope, isolation, plan, removal, the customer's own account) | Workers | D-236 |
+| `apps/api/src/modules/reviews/reviews.test.ts` | +3 (parts and kind, follow-up with version and role, summary by outlet) | Workers | D-239 |
+| `apps/api/src/db/migrations.test.ts` | +1 (0039 columns, defaults and plans) | Workers | D-236 |
+| `apps/console/src/lib/{bills,activity}.test.ts` | +2 (a bill with an offer; sentences for the new entries) | Node | D-236 to D-239 |
+| `apps/console/e2e/journey.spec.ts` | +2 (programme, coupon and a bill for a known customer; the guest's offers, points and consent); feedback with parts and follow-up | Chromium | D-236 to D-239 |
+| **Total** | **1225** unit/integration (323 shared, 720 api, 129 console, 53 guest) + **40** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

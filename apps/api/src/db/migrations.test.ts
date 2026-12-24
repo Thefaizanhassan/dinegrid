@@ -218,7 +218,11 @@ describe('migrations', () => {
   it('create customers and one-time code challenges, and rebuild guest_sessions (0012)', async () => {
     expect(Object.keys(await columns('customers')).sort()).toEqual(
       // `name` came with 0026, `prefers_veg` with 0027.
-      ['created_at', 'id', 'last_verified_at', 'name', 'phone', 'prefers_veg', 'tenant_id'].sort(),
+      // The rest of the staff's side (consent, note, points) with 0039.
+      [
+        ...['created_at', 'id', 'last_verified_at', 'name', 'phone', 'prefers_veg', 'tenant_id'],
+        ...['marketing_at', 'marketing_opt_in', 'note', 'points', 'verified'],
+      ].sort(),
     );
     expect(Object.keys(await columns('otp_challenges')).sort()).toEqual(
       [
@@ -518,6 +522,21 @@ describe('migrations', () => {
       dflt_value: string | null;
     }>();
     expect(results.find((c) => c.name === 'prefers_veg')?.dflt_value).toBe('false');
+  });
+
+  it('add customers’ consent (off) and points, and loyalty to two plans (0039)', async () => {
+    const { results } = await env.DB.prepare('PRAGMA table_info(customers)').all<{
+      name: string;
+      dflt_value: string | null;
+    }>();
+    const defaultOf = (name: string) => results.find((c) => c.name === name)?.dflt_value;
+    expect(defaultOf('marketing_opt_in')).toBe('false');
+    expect(defaultOf('verified')).toBe('true');
+    expect(defaultOf('points')).toBe('0');
+    const plans = await env.DB.prepare(
+      `SELECT code FROM subscription_plans, json_each(features) WHERE value = 'loyalty' ORDER BY code`,
+    ).all<{ code: string }>();
+    expect(plans.results.map((p) => p.code)).toEqual(['enterprise', 'professional']);
   });
 
   it('run with foreign key enforcement on', async () => {

@@ -1,4 +1,10 @@
-import { FEEDBACK_MESSAGE_MAX, REVIEW_LINKS_MAX, type ReviewLink } from '@dinegrid/shared';
+import {
+  FEEDBACK_KINDS,
+  FEEDBACK_MESSAGE_MAX,
+  FEEDBACK_STATUSES,
+  REVIEW_LINKS_MAX,
+  type ReviewLink,
+} from '@dinegrid/shared';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -65,6 +71,16 @@ export const guestFeedback = sqliteTable(
     guestSessionId: text('guest_session_id').notNull(),
     rating: integer('rating', { mode: 'number' }),
     message: text('message'),
+    /** Task 6.4 (D-239). Checked on the way in; no CHECK, so adding them needed no rebuild. */
+    food: integer('food', { mode: 'number' }),
+    service: integer('service', { mode: 'number' }),
+    ambience: integer('ambience', { mode: 'number' }),
+    kind: text('kind', { enum: FEEDBACK_KINDS }),
+    status: text('status', { enum: FEEDBACK_STATUSES }).notNull().default('new'),
+    note: text('note'),
+    handledByUserId: text('handled_by_user_id').references(() => users.id),
+    handledAt: integer('handled_at', { mode: 'number' }),
+    version: integer('version', { mode: 'number' }).notNull().default(1),
     createdAt: integer('created_at', { mode: 'number' }).notNull(),
   },
   (t) => [

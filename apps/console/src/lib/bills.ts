@@ -28,6 +28,20 @@ export function discountInput(form: DiscountForm): BillDiscountInput | null {
     : { kind: 'amount', minor: inputToMinor(form.value) ?? Number.NaN, reason: form.reason };
 }
 
+/** The customer on the bill, and what their coupon and points take off (the server's figure). */
+export type BillOffer = {
+  customerId: string | null;
+  couponCode: string | null;
+  redeemPoints: number;
+  discountMinor: number;
+};
+export const NO_OFFER: BillOffer = {
+  customerId: null,
+  couponCode: null,
+  redeemPoints: 0,
+  discountMinor: 0,
+};
+
 /**
  * The bill as the screen shows it, and what to send to issue exactly that: the draft's lines
  * priced with the discount and service charge chosen here. The server prices it again and
@@ -38,6 +52,7 @@ export function preparedBill(
   serviceChargeBps: number,
   discount: BillDiscountInput | null,
   serviceChargeRemoved: boolean,
+  offer: BillOffer = NO_OFFER,
 ): { totals: BillTotals; body: IssueBillInput } {
   const usable =
     discount !== null &&
@@ -47,11 +62,13 @@ export function preparedBill(
   const totals = computeBill({
     lines: draft.lines,
     discount:
-      usable && discount
-        ? discount.kind === 'percent'
-          ? { kind: 'percent', bps: Math.min(Math.max(discount.bps, 0), 10_000) }
-          : { kind: 'amount', minor: Math.max(discount.minor, 0) }
-        : null,
+      offer.discountMinor > 0
+        ? { kind: 'amount', minor: offer.discountMinor }
+        : usable && discount
+          ? discount.kind === 'percent'
+            ? { kind: 'percent', bps: Math.min(Math.max(discount.bps, 0), 10_000) }
+            : { kind: 'amount', minor: Math.max(discount.minor, 0) }
+          : null,
     serviceChargeBps: serviceChargeRemoved ? 0 : serviceChargeBps,
   });
   return {
@@ -59,6 +76,9 @@ export function preparedBill(
     body: {
       discount,
       serviceChargeRemoved,
+      customerId: offer.customerId,
+      couponCode: offer.couponCode,
+      redeemPoints: offer.redeemPoints,
       expectedLineCount: draft.lines.length,
       expectedTotalMinor: totals.totalMinor,
     },

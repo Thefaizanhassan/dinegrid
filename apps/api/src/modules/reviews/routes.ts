@@ -1,4 +1,10 @@
-import { submitFeedbackSchema, updateReviewSettingsSchema } from '@dinegrid/shared';
+import {
+  FEEDBACK_KINDS,
+  FEEDBACK_STATUSES,
+  submitFeedbackSchema,
+  updateFeedbackSchema,
+  updateReviewSettingsSchema,
+} from '@dinegrid/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { createDb } from '../../db/client';
@@ -16,12 +22,16 @@ import * as service from './service';
 const feedbackQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   before: z.coerce.number().int().min(0).optional(),
+  branchId: z.uuid().optional(),
+  kind: z.enum(FEEDBACK_KINDS).optional(),
+  status: z.enum(FEEDBACK_STATUSES).optional(),
 });
 
 /** Staff: the section's settings and the feedback, mounted at `/api/v1/tenant` (D-228). */
 export const reviewRoutes = new Hono<AppEnv>()
   .use('/review-settings', tenantContext())
   .use('/feedback', tenantContext())
+  .use('/feedback/*', tenantContext())
 
   // Anyone in the restaurant may read the settings; changing them is a profile change.
   .get('/review-settings', async (c) => {
@@ -41,11 +51,25 @@ export const reviewRoutes = new Hono<AppEnv>()
 
   .get('/feedback', requirePermission('feedback.view'), async (c) => {
     const query = parseWith(feedbackQuerySchema, c.req.query());
-    const feedback = await service.listFeedback(tenantDb(c), requireTenant(c), {
-      limit: query.limit,
-      before: query.before ?? null,
-    });
+    const feedback = await service.listFeedback(tenantDb(c), requireTenant(c), query);
     c.header('Cache-Control', 'no-store');
+    return ok(c, { feedback });
+  })
+  .get('/feedback/summary', requirePermission('feedback.view'), async (c) => {
+    const summary = await service.feedbackSummary(tenantDb(c), requireTenant(c), c.var.clock.now());
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { summary });
+  })
+  .patch('/feedback/:id', requirePermission('feedback.manage'), async (c) => {
+    const input = await readJson(c, updateFeedbackSchema);
+    const feedback = await service.updateFeedback(
+      tenantDb(c),
+      requireTenant(c),
+      { ...auditActor(c), userId: requireAuth(c).user.id },
+      c.req.param('id'),
+      input,
+      c.var.clock.now(),
+    );
     return ok(c, { feedback });
   });
 

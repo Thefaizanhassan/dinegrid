@@ -108,8 +108,8 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
 - Offline mode (DineGrid is online-only).
 - Native mobile apps.
 - Automatic Zomato or Swiggy intake while no authorised partner is connected.
-- Loyalty, reservations, analytics or delivery management (later phases).
-- Automatic stock deduction (Phase 5.3, next).
+- Reservations, analytics or delivery management (later phases).
+- Marketing messages: DineGrid keeps customers, points and coupons but does not send offers by SMS, WhatsApp or email.
  
 ---
  
@@ -156,7 +156,7 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
 | "Will my data be mixed with other restaurants'?" | No. Isolation is enforced in the data layer and database constraints, and checked by automated tests on every change. |
 | "Do I need to buy hardware?" | No. It runs in a browser on the phones, tablets and laptops you have. QR codes print on a normal printer; receipts print on an 80 mm printer through the browser. |
 | "How do I know what my dishes cost?" | On Professional and Enterprise, add ingredients and recipes to see each dish option's portion cost and food cost %. Stock goes down as orders are confirmed, and the food cost report compares what recipes expect with what counts find |
-| "Can guests verify their phone number / get loyalty points?" | Phone verification is built and switches on once an SMS provider and DLT template are registered. Loyalty and coupons are planned (Phase 6). |
+| "Can guests verify their phone number / get loyalty points?" | Phone verification is built and switches on once an SMS provider and DLT template are registered. Loyalty points and coupons are built (Professional and Enterprise); until SMS is on, staff add customers by phone number on the bill. |
 | "What does it cost?" | Three plans: Starter, Professional, Enterprise, monthly, quarterly or yearly. Prices are on the public price list; the figures shown today are placeholders until launch pricing is set. |
 | "Is it live? Who else uses it?" | Be honest: DineGrid is complete through billing and payments and tested end to end, and is preparing for its first deployment. Offer a guided demo on the demo restaurant ([local-demo.md](local-demo.md)). Do not cite customers or numbers we do not have. |
  
@@ -177,6 +177,6 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
  
 - No customer counts, logos, testimonials or performance statistics until they are real and approved.
 - No "AI" claims. DineGrid does not use AI features.
-- No "offline", "native app", "loyalty", "reservations", "analytics" or "delivery management" until built.
+- No "offline", "native app", "marketing messages", "reservations", "analytics" or "delivery management" until built.
 - Configured features are always described with their condition ("with your Razorpay keys", "once an SMS provider is connected").
 - Use the brand voice in [brand-guidelines.md](brand-guidelines.md): plain, concrete, honest, short, kind.

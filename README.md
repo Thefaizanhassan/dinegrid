@@ -60,6 +60,12 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Money stored as integer paise; never floating point
 - Secure sessions (HttpOnly cookies, hashed tokens), rate limits, cross-site request protection, Cloudflare Turnstile on sign-up
 
+**Customers and offers** (Phase 6, Professional and Enterprise; feedback on every plan)
+- Customers with visits, spending, favourite dishes, bills and groups (new, regular, frequent, high value, inactive); consent to offers; removal for good on request
+- Loyalty points and membership tiers: earned when a bill is paid, used on the **Bills** page, taken back by refunds
+- Coupons with dates, outlets, minimum and limits, checked by the server
+- Guest feedback on food, service and ambience, followed up with a status and an internal note; averages and trends. Offers are **not** sent out: no message provider is connected
+
 ## Roadmap
 
 | Phase | Scope | State |
@@ -69,7 +75,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | 3 | Live updates, counter verification, kitchen display, waiter app, table status | Done |
 | 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Done (4.0–4.8) |
 | 5 | Inventory, recipes, suppliers, purchase orders, food cost | Done (5.1–5.6) |
-| 6 | Customers, loyalty, coupons, reviews | Planned |
+| 6 | Customers, loyalty, coupons, reviews | Done (6.1–6.4) |
 | 7 | Takeaway, delivery, reservations, analytics | Planned |
 | 8 | Hardening, load tests, monitoring | Planned |
 

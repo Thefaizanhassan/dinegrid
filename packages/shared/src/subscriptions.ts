@@ -23,6 +23,7 @@ export const PLAN_FEATURES = [
   'kitchen_display',
   'online_payments',
   'inventory',
+  'loyalty',
   'advanced_reports',
   'multi_branch_reports',
   'whatsapp_notifications',
@@ -45,6 +46,8 @@ export const RELEASED_PLAN_FEATURES: readonly PlanFeature[] = [
   'online_payments',
   // Phase 5: ingredients, recipes, stock use, counts, purchase orders and food cost.
   'inventory',
+  // Phase 6: customers, loyalty points and coupons.
+  'loyalty',
 ];
 
 /** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables, monthly orders. */

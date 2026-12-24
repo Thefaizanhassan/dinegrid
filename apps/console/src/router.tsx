@@ -26,6 +26,8 @@ import { MenuPage } from './pages/Menu';
 import { MenuAvailabilityPage } from './pages/MenuAvailability';
 import { MenuItemPage } from './pages/MenuItem';
 import { MyTablesPage } from './pages/MyTables';
+import { CustomerPage, CustomersPage } from './pages/Customers';
+import { LoyaltyPage } from './pages/Loyalty';
 import { CounterPage } from './pages/Counter';
 import { KitchenPage } from './pages/Kitchen';
 import { StationsPage } from './pages/Stations';
@@ -109,6 +111,9 @@ export const router = createBrowserRouter([
               { path: '/staff', element: <StaffPage /> },
               { path: '/branding', element: <BrandingPage /> },
               { path: '/reviews', element: <ReviewsPage /> },
+              { path: '/customers', element: <CustomersPage /> },
+              { path: '/customers/:id', element: <CustomerPage /> },
+              { path: '/loyalty', element: <LoyaltyPage /> },
               { path: '/guest-menu', element: <GuestMenuGalleryPage /> },
               { path: '/guest-menu/studio', element: <GuestMenuStudioPage /> },
               { path: '/qr-studio', element: <QrStudioPage /> },

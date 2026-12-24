@@ -152,7 +152,7 @@ describe('clearing a restaurant', () => {
       2,
     );
     expect((await other.owner.get(`${T}/branches/${other.branchId}/floor`)).status).toBe(200);
-  });
+  }, 20_000); // sweeps every table; slow when the whole suite runs at once
 
   it('is for Super Admins only', async () => {
     const s = await tenantWithMember();

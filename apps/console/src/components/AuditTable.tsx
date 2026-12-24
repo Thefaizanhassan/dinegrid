@@ -25,6 +25,7 @@ const GROUP_ICON: Record<ActivityGroup, IconName> = {
   team: 'users',
   kitchen: 'flame',
   restaurant: 'store',
+  customers: 'users',
   sign_in: 'shield',
 };
 

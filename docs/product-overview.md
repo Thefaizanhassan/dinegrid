@@ -1,7 +1,7 @@
 # DineGrid — Product Overview & Capability Matrix
  
 *The authoritative description of what DineGrid is and what it does today.*
-*Status as of 19 December 2026 (Phase 5.2). Release status per capability: [release-status.md](release-status.md). Engineering detail: [architecture.md](architecture.md), [checklist.md](checklist.md), [decisions.md](decisions.md).*
+*Status as of 24 December 2026 (Phase 6). Release status per capability: [release-status.md](release-status.md). Engineering detail: [architecture.md](architecture.md), [checklist.md](checklist.md), [decisions.md](decisions.md).*
  
 ---
  
@@ -146,7 +146,20 @@ The plan feature `inventory` is checked by the server on every inventory read an
 
 **Worked example** (the same figures are checked by tests). Paneer costs ₹400 a kg. The month begins with 2 kg and 3 kg is bought. Ten half tikkas are sold at ₹180, each using 150 g: 1.5 kg expected, ₹600 of ₹1,800 = **33.3 %**. 200 g is thrown away and a count finds 3.1 kg. Really used: 2 + 3 − 3.1 = 1.9 kg, 400 g (₹160) more than the recipes explain, half of it recorded as waste. Actual food cost: ₹760 = **42.2 %**.
  
-### 2.7 Operator (Super Admin)
+### 2.7 Customers, loyalty, coupons and feedback (Phase 6)
+
+| Capability | State | Notes |
+|---|---|---|
+| Customers: visits, spending, favourite dishes, bills, note, groups | ✅ | Professional and Enterprise. Guests who verified their number, or added by staff |
+| Consent to offers, off by default, changed by the guest at any time | ✅ | Lists who agreed |
+| Sending offers and campaigns | ⏳ | No message provider selected; DineGrid sends nothing |
+| Loyalty points and tiers | ✅ | Professional and Enterprise. Earned when a bill is paid, taken back by refunds |
+| Coupons with dates, outlets, minimum and limits | ✅ | Professional and Enterprise. Staff type the code on the bill |
+| Feedback on food, service and ambience; complaints followed up; averages and trends | ✅ | Every plan |
+
+Guests verifying their own number needs an SMS provider in production; until then staff add customers by phone on **Bills**.
+
+### 2.8 Operator (Super Admin)
  
 | Capability | State | Notes |
 |---|---|---|
@@ -160,11 +173,10 @@ The plan feature `inventory` is checked by the server on every inventory read an
 | Password reset link for a user | ✅ | Shown to the operator; not emailed |
 | Two-factor sign-in for the operator | ⏳ | Phase 8 |
  
-### 2.8 Later phases (not built)
+### 2.9 Later phases (not built)
  
 | Phase | Scope |
 |---|---|
-| 6 | Customers / CRM, loyalty, coupons, reviews |
 | 7 | Takeaway and delivery, reservations, analytics, staff performance |
 | 8 | Production hardening: load tests, monitoring, scheduled backups, operator two-factor sign-in |
  

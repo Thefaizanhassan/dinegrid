@@ -133,7 +133,12 @@ export async function phoneAt(qrToken: string, gateway: GatewayFactory) {
 }
 
 /** The guest orders 3 lassis (₹99 + 5 % each); the owner issues the bill. */
-export async function billAtTable(owner: TestClient, phone: TestClient, menu: Menu) {
+export async function billAtTable(
+  owner: TestClient,
+  phone: TestClient,
+  menu: Menu,
+  extra: { customerId?: string } = {},
+) {
   const order = await phone.request(
     'POST',
     `${G}/orders`,
@@ -160,6 +165,7 @@ export async function billAtTable(owner: TestClient, phone: TestClient, menu: Me
       serviceChargeRemoved: false,
       expectedLineCount: lines.length,
       expectedTotalMinor: totals.totalMinor,
+      ...extra,
     },
     { 'idempotency-key': key() },
   );

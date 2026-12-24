@@ -19,6 +19,8 @@ import {
   type BranchBillingDto,
   type CreditNoteDto,
   type IssueBillInput,
+  type OfferInput,
+  type OfferQuoteDto,
   type PaymentDto,
   type PaymentsTakenDto,
   type RefundDto,
@@ -43,6 +45,7 @@ import * as orderRepo from '../orders/repo';
 import * as profileRepo from '../profile/repo';
 import * as realtime from '../realtime/repo';
 import * as refundRepo from '../refunds/repo';
+import * as loyalty from '../loyalty/service';
 import { requireUsable } from '../subscriptions/service';
 import * as repo from './repo';
 
@@ -382,6 +385,7 @@ export async function sessionBilling(
   tdb: TenantDb,
   ctx: TenantContext,
   diningSessionId: string,
+  now: number,
 ): Promise<SessionBillingDto> {
   const session = await billableSession(tdb, ctx, diningSessionId);
   const [settings, waitingOrders, billRows, branch, profile] = await Promise.all([
@@ -427,7 +431,28 @@ export async function sessionBilling(
           },
     waitingOrders,
     bills: await toBillDtos(tdb, billRows),
+    offers: await loyalty.sessionOffers(
+      tdb,
+      session.s.id,
+      billRows.map((r) => r.bill.id),
+      now,
+    ),
   };
+}
+
+/** What a customer's coupon and points would take off the bill being prepared (D-238). */
+export async function quoteBillOffer(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  diningSessionId: string,
+  input: OfferInput,
+  now: number,
+): Promise<OfferQuoteDto> {
+  const session = await billableSession(tdb, ctx, diningSessionId);
+  const { totals } = await draftOf(tdb, session, null, 0);
+  const offer = await loyalty.quoteOffer(tdb, session.s.branchId, totals.subtotalMinor, input, now);
+  if (!offer) throw errors.badRequest('Choose a customer or enter a coupon');
+  return offer.quote;
 }
 
 export async function getBill(tdb: TenantDb, ctx: TenantContext, id: string): Promise<BillDto> {
@@ -507,6 +532,9 @@ export async function issueBill(
   if (input.discount !== null && !can(ctx, 'bill.discount', { branchId: session.s.branchId })) {
     throw errors.forbidden();
   }
+  if (input.discount !== null && (input.couponCode !== null || input.redeemPoints > 0)) {
+    throw errors.badRequest('Give a discount, or use a coupon and points: not both on one bill');
+  }
   const scope = `bill:${userId}`;
   const requestHash = await sha256Hex(JSON.stringify({ diningSessionId, ...input }));
   const replay = async () => {
@@ -544,12 +572,20 @@ export async function issueBill(
     );
   }
 
+  // A coupon and points come off as one amount, worked out from the database (D-238).
+  const { totals: before } = await draftOf(tdb, session, null, 0);
+  const quote = () => loyalty.quoteOffer(tdb, session.s.branchId, before.subtotalMinor, input, now);
+  const offer = await quote();
+  const given: IssueBillInput['discount'] =
+    offer && offer.quote.discountMinor > 0
+      ? { kind: 'amount', minor: offer.quote.discountMinor, reason: loyalty.offerReason(offer) }
+      : input.discount;
   const discount: BillDiscount | null =
-    input.discount === null
+    given === null
       ? null
-      : input.discount.kind === 'percent'
-        ? { kind: 'percent', bps: input.discount.bps }
-        : { kind: 'amount', minor: input.discount.minor };
+      : given.kind === 'percent'
+        ? { kind: 'percent', bps: given.bps }
+        : { kind: 'amount', minor: given.minor };
   const serviceChargeBps = effectiveServiceChargeBps(settings);
   const { lines, totals } = await draftOf(
     tdb,
@@ -561,7 +597,7 @@ export async function issueBill(
   if (lines.length !== input.expectedLineCount || totals.totalMinor !== input.expectedTotalMinor) {
     throw changed();
   }
-  if (input.discount?.kind === 'amount' && input.discount.minor > totals.subtotalMinor) {
+  if (given?.kind === 'amount' && given.minor > totals.subtotalMinor) {
     throw errors.badRequest('The discount is more than the bill');
   }
 
@@ -581,6 +617,7 @@ export async function issueBill(
           repo.unbilledAsReadSql(tdb, session.s.id, lines.length),
         ),
         batchAssertion(tdb.db, 'invoice_series_at', repo.seriesAtSql(tdb, branch.id, fy, last)),
+        ...(offer ? loyalty.offerGuards(tdb, offer) : []),
         orderRepo.dropExpiredKey(tdb, scope, idempotencyKey, now),
         orderRepo.insertKey(tdb, {
           scope,
@@ -602,10 +639,10 @@ export async function issueBill(
           financialYear: fy,
           invoiceSequence: sequence,
           invoiceNumber: number,
-          discountKind: input.discount?.kind ?? null,
-          discountBps: input.discount?.kind === 'percent' ? input.discount.bps : null,
-          discountReason: input.discount?.reason ?? null,
-          discountByUserId: input.discount ? userId : null,
+          discountKind: given?.kind ?? null,
+          discountBps: given?.kind === 'percent' ? given.bps : null,
+          discountReason: given?.reason ?? null,
+          discountByUserId: given ? userId : null,
           // The rate the restaurant charges, kept even when taken off this bill.
           serviceChargeBps,
           serviceChargeRemoved: input.serviceChargeRemoved && serviceChargeBps > 0,
@@ -640,6 +677,7 @@ export async function issueBill(
             taxRateBps: l.taxRateBps,
           })),
         ),
+        ...(offer ? loyalty.offerRows(tdb, offer, billId, userId, now) : []),
         auditEntry(
           tdb.db,
           actor,
@@ -654,7 +692,7 @@ export async function issueBill(
               tableCode: session.tableCode,
               totalMinor: totals.totalMinor,
               discountMinor: totals.discountMinor,
-              ...(input.discount ? { discountReason: input.discount.reason } : {}),
+              ...(given ? { discountReason: given.reason } : {}),
               serviceChargeRemoved: input.serviceChargeRemoved && serviceChargeBps > 0,
             },
           },
@@ -680,6 +718,8 @@ export async function issueBill(
       }
       if (isUniqueViolation(error, 'bill_lines.order_item_id')) throw changed();
       if (isBatchAssertionFailure(error) || isUniqueViolation(error, 'bills.invoice_sequence')) {
+        // The coupon or the points went meanwhile: say so, in the same words as before.
+        if (offer) await quote();
         // Another bill of the outlet took the number: try the next one. Anything else
         // (an order confirmed or billed meanwhile) means the screen is out of date.
         const moved = (await repo.lastInvoiceNumber(tdb, branch.id, fy)) !== last;

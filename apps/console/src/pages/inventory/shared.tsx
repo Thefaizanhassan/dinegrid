@@ -21,12 +21,12 @@ export function useRequestId() {
   return useState(() => crypto.randomUUID())[0];
 }
 
-export function PlanGate() {
+export function PlanGate({ what = 'Inventory is' }: { what?: string }) {
   const { can } = useSession();
   return (
     <section className="panel">
       <p className="empty">
-        Inventory is part of the Professional and Enterprise plans. Your plan does not include it.{' '}
+        {what} part of the Professional and Enterprise plans. Your plan does not include it.{' '}
         {can('subscription.manage') ? (
           <Link to="/subscription">See plans on the Subscription page.</Link>
         ) : (

@@ -63,6 +63,9 @@ describe('preparedBill', () => {
     expect(plain.body).toEqual({
       discount: null,
       serviceChargeRemoved: false,
+      customerId: null,
+      couponCode: null,
+      redeemPoints: 0,
       expectedLineCount: 2,
       expectedTotalMinor: 92_300,
     });
@@ -75,6 +78,24 @@ describe('preparedBill', () => {
     const less = preparedBill(draft, 0, discount, false);
     expect(less.totals).toMatchObject({ discountMinor: 7_990, totalMinor: 75_500 });
     expect(less.body.discount).toBe(discount);
+  });
+
+  it('takes off what the server said a coupon and points are worth, not as a staff discount', () => {
+    const offer = {
+      customerId: 'c',
+      couponCode: 'WELCOME10',
+      redeemPoints: 50,
+      discountMinor: 7_990,
+    };
+    const { totals, body } = preparedBill(draft, 0, null, false, offer);
+    expect(totals).toMatchObject({ discountMinor: 7_990, totalMinor: 75_500 });
+    expect(body).toMatchObject({
+      discount: null,
+      customerId: 'c',
+      couponCode: 'WELCOME10',
+      redeemPoints: 50,
+      expectedTotalMinor: 75_500,
+    });
   });
 
   it('shows the bill without a discount it cannot read yet', () => {

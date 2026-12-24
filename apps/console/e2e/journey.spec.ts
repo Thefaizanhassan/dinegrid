@@ -1317,7 +1317,10 @@ test('the floor shows every table’s status live, worked out by the server', as
     'https://g.page/r/masala-house/review',
   );
   await expect(after.getByRole('link', { name: 'Zomato' })).toHaveAttribute('target', '_blank');
-  await after.getByRole('button', { name: '4 out of 5' }).click();
+  const stars = (name: string) => after.getByRole('group', { name });
+  await stars('How was everything?').getByRole('button', { name: '4 out of 5' }).click();
+  await stars('Service (optional)').getByRole('button', { name: '5 out of 5' }).click();
+  await after.getByRole('button', { name: 'Compliment' }).click();
   await after.getByLabel('Anything to tell us? (optional)').fill('Lovely paneer, quick service');
   await after.getByRole('button', { name: 'Send feedback' }).click();
   await expect(after.getByText('Thanks for your feedback!')).toBeVisible();
@@ -1336,6 +1339,18 @@ test('the floor shows every table’s status live, worked out by the server', as
   const feedback = owner.locator('.feedback-list');
   await expect(feedback.getByText('Lovely paneer, quick service')).toBeVisible();
   await expect(feedback.getByLabel('4 out of 5')).toBeVisible();
+  await expect(feedback).toContainText('Service 5/5');
+  // The ratings add up above the list, and the owner follows the feedback up (Task 6.4).
+  const ratings = owner.getByRole('region', { name: 'Ratings, last 30 days' });
+  await expect(ratings).toContainText('4.0');
+  await feedback.getByRole('button', { name: 'Follow up' }).click();
+  await feedback.getByLabel('Status').selectOption('resolved');
+  await feedback.getByLabel('Internal note').fill('Thanked them');
+  await feedback.getByRole('button', { name: 'Save follow-up' }).click();
+  await expect(feedback).toContainText('Resolved');
+  await expect(feedback).toContainText('Note: Thanked them');
+  await owner.getByLabel('Kind').selectOption('complaint');
+  await expect(owner.getByText('No feedback matches these filters.')).toBeVisible();
 });
 
 test('the half tikka served at T2 left the stock by itself and is in the food cost report', async () => {
@@ -1845,6 +1860,118 @@ test('the owner sees the floor in 3D, hands a table over and arranges the tables
   await expect(owner.getByRole('listitem', { name: 'Table T6: Free' })).toBeVisible();
 });
 
+test('the owner runs a loyalty programme and bills a known customer with a coupon', async () => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Loyalty & coupons' }).click();
+  await owner.getByLabel('Run the loyalty programme').check();
+  await owner.getByLabel('Points per ₹100 paid').fill('10');
+  await owner.getByRole('button', { name: 'Add a tier' }).click();
+  await owner.getByLabel('Tier 1 name').fill('Gold');
+  await owner.getByRole('button', { name: 'Save programme' }).click();
+  // The shared rules ask for the tier's spending before anything is sent.
+  await expect(owner.getByText('Enter the spending')).toBeVisible();
+  await owner.getByLabel('From spending (₹)').fill('5000');
+  await owner.getByRole('button', { name: 'Save programme' }).click();
+  await expect(owner.getByText(/^Saved \d/)).toBeVisible();
+
+  await owner.getByRole('button', { name: 'Add a coupon' }).click();
+  await owner.getByLabel('Code').fill('welcome10');
+  await owner.getByLabel('What it gives, for guests').fill('Ten percent off for you');
+  await owner.getByLabel('Percent off (%)').fill('10');
+  await owner.getByLabel('Uses per customer (optional)').fill('1');
+  await owner.getByRole('button', { name: 'Save coupon' }).click();
+  const coupon = owner.getByRole('row').filter({ hasText: 'WELCOME10' });
+  await expect(coupon).toContainText('10 % off · once per customer');
+
+  // An order at T6 for one half tikka, ₹190.
+  await nav.getByRole('link', { name: 'Take order' }).click();
+  const t6 =
+    (await owner.getByLabel('Table').locator('option', { hasText: 'T6' }).textContent()) ?? '';
+  await owner.getByLabel('Table').selectOption({ label: t6 });
+  await owner.getByRole('button', { name: 'Add Paneer Tikka' }).click();
+  const chooser = owner.getByRole('dialog', { name: /Paneer Tikka/ });
+  await chooser.getByRole('radio', { name: /Half/ }).check();
+  await chooser.getByRole('button', { name: 'Add to order' }).click();
+  await owner.getByRole('button', { name: 'Send to kitchen' }).click();
+  await expect(owner.getByText(/^Order #\d+ for table T6 is sent/)).toBeVisible();
+
+  // Meera verified this number at T1: she is found by it, shown masked.
+  await nav.getByRole('link', { name: 'Bills' }).click();
+  await owner.getByRole('button', { name: /^T6 Open/ }).click();
+  const bill = owner.getByRole('region', { name: 'Bill', exact: true });
+  await bill.getByLabel('Coupon code').fill('WELCOME10');
+  await expect(bill.getByRole('button', { name: /^Issue bill for ₹/ })).toBeDisabled();
+  await bill.getByRole('button', { name: 'Apply' }).click();
+  await expect(bill.getByText(/limited per customer: choose the customer first/)).toBeVisible();
+  await bill.getByLabel('Customer’s mobile number').fill('98765 43210');
+  await bill.getByRole('button', { name: 'Find' }).click();
+  await expect(bill.getByText('+91 ••••••3210')).toBeVisible();
+  await bill.getByRole('button', { name: 'Apply' }).click();
+  await expect(bill.getByText('₹19.00 comes off this bill.')).toBeVisible();
+  await bill.getByRole('button', { name: /^Issue bill for ₹/ }).click();
+  await expect(bill.getByText(/is issued for ₹/)).toBeVisible();
+  const issued = bill.getByRole('article');
+  await expect(issued).toContainText('Discount: Coupon WELCOME10');
+  await expect(issued).toContainText('Customer: Meera');
+  await issued.getByRole('button', { name: /^Record ₹.* cash$/ }).click();
+  await expect(issued).toContainText(/earned \d+ points/);
+
+  // Her profile: the visits, the bill, the points and a correction with its reason.
+  await nav.getByRole('link', { name: 'Customers' }).click();
+  await owner.getByLabel('Search').fill('meera');
+  await owner.getByRole('link', { name: 'Meera' }).click();
+  await expect(owner.getByRole('heading', { name: 'Meera', level: 1 })).toBeVisible();
+  await expect(owner.getByRole('cell', { name: 'WELCOME10' })).toBeVisible();
+  await expect(owner.getByText('Paneer Tikka').first()).toBeVisible();
+  await owner.getByLabel('Correct points by').fill('25');
+  await owner.getByLabel('Reason').fill('Birthday');
+  await owner.getByRole('button', { name: 'Correct points' }).click();
+  await expect(owner.getByRole('row').filter({ hasText: 'Birthday' })).toContainText('+25');
+  await owner.getByLabel('Note for your team').fill('Likes a window table');
+  await owner.getByRole('button', { name: 'Save details' }).click();
+  await expect(owner.getByText('Saved.', { exact: true })).toBeVisible();
+
+  // The waiter finds customers on a bill but has no customer list.
+  await expect(
+    waiter.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Customers' }),
+  ).toHaveCount(0);
+
+  await nav.getByRole('link', { name: 'Open tables' }).click();
+  const row = owner.getByRole('row').filter({ hasText: 'T6' });
+  await row.getByRole('button', { name: 'Close table T6' }).click();
+  await row.getByRole('button', { name: 'Close T6' }).click();
+  await expect(owner.getByText(/^Table T6 is closed/)).toBeVisible();
+});
+
+test('a guest sees the offers, and the points saved under their number', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const phone = await context.newPage();
+  await phone.goto(qrPath);
+  await phone.getByRole('button', { name: 'Join table' }).click();
+  await guestTab(phone, 'Table');
+  const offers = phone.getByRole('region', { name: 'Offers' });
+  await expect(offers).toContainText('WELCOME10');
+  await expect(offers).toContainText('Earn 10 points for every ₹100 paid');
+  await phone.getByRole('button', { name: 'Account and sign in' }).click();
+  const verify = phone.getByRole('group', { name: /Sign in with your phone/ });
+  await verify.getByLabel('Mobile number').fill('98765 43210');
+  await verify.getByRole('button', { name: 'Send code' }).click();
+  const code = await verify.getByRole('note').locator('strong').textContent();
+  await verify.getByLabel('Code').fill(code ?? '');
+  await verify.getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(phone.getByRole('region', { name: 'Your points' })).toContainText('worth ₹');
+  const consent = phone.getByRole('switch', { name: /Tell me about offers/ });
+  await expect(consent).not.toBeChecked();
+  await consent.click();
+  await expect(consent).toBeChecked();
+  await expect(phone.getByText('Saved.')).toBeVisible();
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await context.close();
+  await owner.goto('/customers');
+  await owner.getByLabel('Agreed to offers').check();
+  await expect(owner.getByRole('link', { name: 'Meera' })).toBeVisible();
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -1888,6 +2015,10 @@ test('the activity log records what happened', async () => {
     /^Put .+ on duty$/,
     /^Published the guest menu design \(Ticket Counter\)$/,
     /^Saved the QR code and table stand design$/,
+    /^Changed the loyalty programme$/,
+    /^Added the coupon WELCOME10$/,
+    /^Gave a customer 25 points$/,
+    /^Followed up guest feedback$/,
     /^Counted the stock of 1 ingredient$/,
     /^Recorded wasted stock$/,
     /^Added the supplier Fresh Dairy$/,
@@ -1917,7 +2048,15 @@ test('the owner signs out and back in', async () => {
 test('on a phone, lists read as labelled cards and no page scrolls sideways', async () => {
   const desktop = owner.viewportSize();
   await owner.setViewportSize({ width: 390, height: 844 });
-  for (const path of ['/staff', '/menu', '/assignments', '/take-order']) {
+  for (const path of [
+    '/staff',
+    '/menu',
+    '/assignments',
+    '/take-order',
+    '/customers',
+    '/loyalty',
+    '/reviews',
+  ]) {
     await owner.goto(path);
     await expect(owner.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

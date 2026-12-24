@@ -22,6 +22,7 @@ export const FEATURE_LABELS: Record<PlanFeature, string> = {
   kitchen_display: 'Kitchen display',
   online_payments: 'Online payments',
   inventory: 'Inventory',
+  loyalty: 'Customers, loyalty and coupons',
   advanced_reports: 'Advanced reports',
   multi_branch_reports: 'Multi-outlet reports',
   whatsapp_notifications: 'WhatsApp notifications',

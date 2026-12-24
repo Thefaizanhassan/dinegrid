@@ -51,6 +51,14 @@ export const PERMISSIONS = [
   'inventory.manage',
   /** Read guests' feedback after service (D-228). */
   'feedback.view',
+  /** Follow up feedback: its status and an internal note (Task 6.4). */
+  'feedback.manage',
+  /** See customers, their visits, spending and points (Phase 6); needs the plan feature `loyalty`. */
+  'customer.view',
+  /** Add and edit customers, and correct their points (Phase 6). */
+  'customer.manage',
+  /** Set the loyalty programme and coupons, for the whole restaurant (Phase 6). */
+  'promotion.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -84,6 +92,9 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'inventory.view',
     'inventory.manage',
     'feedback.view',
+    'feedback.manage',
+    'customer.view',
+    'customer.manage',
   ],
   counter: [
     'branch.view',

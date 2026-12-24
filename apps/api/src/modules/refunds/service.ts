@@ -32,6 +32,7 @@ import * as billingRepo from '../billing/repo';
 import { getBill } from '../billing/service';
 import { gatewayWith, usableAccount, type GatewayDeps } from '../gateway/service';
 import * as realtime from '../realtime/repo';
+import { settleBill } from '../loyalty/repo';
 import * as repo from './repo';
 
 /**
@@ -187,6 +188,7 @@ export async function issueCreditNote(
         creditNoteRow(bill, n, noteId, input.amountMinor, input.reason, userId, now),
       ),
       billingRepo.applyCredit(tdb, bill, input.amountMinor, 0, now),
+      ...settleBill(tdb, bill.id, userId, now),
       auditEntry(
         tdb.db,
         actor,
@@ -296,6 +298,7 @@ export async function refundPayment(
         updatedAt: now,
       }),
       billingRepo.applyCredit(tdb, bill, input.amountMinor, input.amountMinor, now),
+      ...settleBill(tdb, bill.id, userId, now),
       refundAudit(
         tdb,
         actor,
@@ -643,6 +646,7 @@ async function recordOnline(
           ),
           finish(noteId),
           billingRepo.applyCredit(tdb, bill, refund.amountMinor, refund.amountMinor, now),
+          ...settleBill(tdb, bill.id, userId, now),
           refundAudit(
             tdb,
             actor,

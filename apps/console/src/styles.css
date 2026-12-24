@@ -2569,6 +2569,10 @@ td.row-actions > * + * {
   .table--stack td select {
     width: 100%;
   }
+  /* A second, smaller line stays under the value, not under its label. */
+  .table--stack td:not(:first-child):not([data-label='']) > .small {
+    grid-column: 2;
+  }
   /* Badges and links keep their own width instead of filling the line. */
   .table--stack td > * {
     justify-self: start;
@@ -5986,6 +5990,72 @@ button.primary:disabled {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: baseline;
+}
+.ratings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  align-items: start;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+/* Narrow enough for a phone: no sideways scrolling box needed. */
+.ratings .table {
+  display: table;
+}
+.ratings caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 0 0.9rem 0.4rem;
+}
+.customer-stats,
+.points-form {
+  margin-bottom: 1.25rem;
+}
+/* In line with the inputs, which leave 1rem under them. */
+.tier-row > button,
+.review-link-row > button {
+  margin-bottom: 1rem;
+}
+.ratings__bar {
+  width: 70%;
+}
+.ratings__bar span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 0.3rem;
+  background: #c98a00;
+}
+.bill-offers {
+  display: grid;
+  gap: 0.6rem;
+}
+.bill-offers__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+}
+.segment {
+  display: inline-block;
+  margin: 0 0.25rem 0.15rem 0;
+  padding: 0.1rem 0.5rem;
+  border-radius: 1rem;
+  font-size: var(--text-xs);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+.tier-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .tier-row {
+    grid-template-columns: 1fr;
+  }
 }
 .feedback-stars {
   color: #c98a00;

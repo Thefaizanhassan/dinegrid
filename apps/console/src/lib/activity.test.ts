@@ -47,6 +47,19 @@ describe('describeActivity', () => {
     expect(a.details).toEqual([]);
   });
 
+  it('writes customers, points, coupons and feedback as sentences in their own group', () => {
+    const took = describeActivity(
+      entry('loyalty.adjusted', { points: -20, reason: 'Typo' }, 'customer'),
+      {},
+    );
+    expect(took.title).toBe('Took 20 points off a customer');
+    expect(took.group).toBe('customers');
+    expect(took.details).toEqual([{ label: 'Reason', value: 'Typo' }]);
+    const coupon = describeActivity(entry('coupon.created', { code: 'DIWALI25' }, 'coupon'), {});
+    expect(coupon.title).toBe('Added the coupon DIWALI25');
+    expect(describeActivity(entry('feedback.updated', {}, 'feedback'), {}).group).toBe('customers');
+  });
+
   it('shows changes as from → to in words', () => {
     const settings = describeActivity(
       entry(

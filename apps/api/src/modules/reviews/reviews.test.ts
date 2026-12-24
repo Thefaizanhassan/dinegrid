@@ -1,4 +1,9 @@
-import type { GuestAfterServiceDto, ReviewSettingsDto } from '@dinegrid/shared';
+import type {
+  FeedbackDto,
+  FeedbackSummaryDto,
+  GuestAfterServiceDto,
+  ReviewSettingsDto,
+} from '@dinegrid/shared';
 import { describe, expect, it } from 'vitest';
 import { testClient, type TestClient } from '../../../test/helpers/http';
 import {
@@ -160,5 +165,89 @@ describe('reading feedback (D-228)', () => {
 
     const waiter = await staff(tenant.id, 'waiter');
     expect((await waiter.client.get(`${T}/feedback`)).status).toBe(403);
+  });
+});
+
+describe('following feedback up (6.4, D-239)', () => {
+  async function complaint() {
+    const s = await servedTable();
+    await billSitting(s.owner, s.sittingId);
+    const sent = await s.phone.post(`${G}/feedback`, {
+      rating: 2,
+      food: 4,
+      service: 1,
+      ambience: null,
+      kind: 'complaint',
+      message: 'We waited an hour',
+    });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    const [item] = (await s.owner.get(`${T}/feedback`)).body?.data.feedback as FeedbackDto[];
+    if (!item) throw new Error('no feedback');
+    return { ...s, item };
+  }
+
+  it('keeps the parts rated and the kind, and filters by them', async () => {
+    const { owner, item, branchId } = await complaint();
+    expect(item).toMatchObject({
+      rating: 2,
+      food: 4,
+      service: 1,
+      ambience: null,
+      kind: 'complaint',
+      status: 'new',
+      note: null,
+      handledBy: null,
+    });
+    const count = async (q: string) =>
+      (await owner.get(`${T}/feedback?${q}`)).body?.data.feedback.length as number;
+    expect(await count('kind=complaint&status=new')).toBe(1);
+    expect(await count(`branchId=${branchId}`)).toBe(1);
+    expect(await count('kind=compliment')).toBe(0);
+    expect(await count('status=resolved')).toBe(0);
+  });
+
+  it('is resolved with a note once, by managers, in the activity log', async () => {
+    const { owner, tenant, item, phone } = await complaint();
+    const url = `${T}/feedback/${item.id}`;
+    const body = { version: 1, status: 'resolved', note: 'Called, sorry, free dessert' };
+    const { client } = await staff(tenant.id, 'accountant');
+    expect((await client.patch(url, body)).status).toBe(403);
+    const done = await owner.patch(url, body);
+    expect(done.body?.data.feedback).toMatchObject({
+      status: 'resolved',
+      note: body.note,
+      version: 2,
+      handledBy: { displayName: expect.any(String) },
+    });
+    expect((await owner.patch(url, body)).status).toBe(409);
+    const log = await owner.get(`${T}/audit-logs?action=feedback.updated`);
+    expect(log.body?.data.entries).toHaveLength(1);
+    // The note is for the restaurant only.
+    expect(JSON.stringify(await after(phone))).not.toContain('dessert');
+    const other = await tenantWithMember();
+    expect((await other.client.patch(url, { ...body, version: 2 })).status).toBe(404);
+  });
+
+  it('sums up ratings and open complaints for the member’s outlets', async () => {
+    const { owner, tenant, item } = await complaint();
+    const summary = async (client: TestClient) =>
+      (await client.get(`${T}/feedback/summary`)).body?.data.summary as FeedbackSummaryDto;
+    const all = await summary(owner);
+    expect(all).toMatchObject({
+      last30: { count: 1, overall: 200, food: 400, service: 100, ambience: null },
+      previous30: { count: 0, overall: null },
+      stars: [0, 1, 0, 0, 0],
+      openComplaints: 1,
+    });
+    expect(all.weeks).toHaveLength(8);
+    expect(all.weeks.at(-1)).toMatchObject({ count: 1, averageCenti: 200 });
+    const second = await outlet(owner);
+    const { client } = await staff(tenant.id, 'branch_manager', [second.branchId]);
+    expect(await summary(client)).toMatchObject({ last30: { count: 0 }, openComplaints: 0 });
+    expect(
+      (await client.get(`${T}/feedback?branchId=${item.branch.id}`)).body?.data.feedback,
+    ).toEqual([]);
+    await owner.patch(`${T}/feedback/${item.id}`, { version: 1, status: 'resolved', note: null });
+    expect((await summary(owner)).openComplaints).toBe(0);
   });
 });
