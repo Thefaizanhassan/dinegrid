@@ -24,6 +24,8 @@ import { AppError, errors } from '../../lib/errors';
 import { newId } from '../../lib/id';
 import { can } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
+import * as inventoryRepo from '../inventory/repo';
+import { stockForOrder } from '../inventory/service';
 import * as kitchenRepo from '../kitchen/repo';
 import * as realtime from '../realtime/repo';
 import * as subscriptions from '../subscriptions/service';
@@ -189,6 +191,9 @@ export async function recordPlatformOrder(
   });
 
   const manual = input.takenByUserId !== null;
+  const useStock = manual
+    ? await stockForOrder(tdb, { id: orderId, branchId: input.branchId }, now)
+    : [];
   try {
     await runBatch(tdb.db, [
       repo.insertPlatformOrder(tdb, {
@@ -219,6 +224,7 @@ export async function recordPlatformOrder(
       ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
       // Typed in by staff: already accepted on the platform, so straight to the kitchen.
       ...(manual ? [kitchenRepo.queueOrder(tdb, orderId, now)] : []),
+      ...useStock,
       auditEntry(
         tdb.db,
         actor,
@@ -387,6 +393,8 @@ export async function cancelPlatformOrder(
     await runBatch(tdb.db, [
       batchAssertion(tdb.db, 'order_cancellable', repo.isCancellableSql(tdb, id)),
       repo.cancel(tdb, id, input.reason, now),
+      // What it took from stock goes back (Task 5.3); nothing if it was never confirmed.
+      ...inventoryRepo.returnStock(tdb, { id, branchId }, actor.userId, now),
       // Cancelled here, not on the platform: tell the partner (D-216).
       ...(integrationId && options.notifyPlatform
         ? [integrationsRepo.queueCallback(tdb, integrationId, id, 'cancelled', input.reason, now)]

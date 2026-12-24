@@ -1,12 +1,17 @@
 import {
   foodCostBps,
+  foodCostReport,
   INGREDIENTS_MAX,
   isLowStock,
   recipeCostMinor,
   STOCK_MOVEMENTS_PAGE,
+  STOCK_QUANTITY_MAX,
+  stockFlag,
   stockValueMinor,
   type BranchStockDto,
   type CreateIngredientInput,
+  type FoodCostDto,
+  type FoodCostQuery,
   type IngredientDto,
   type IngredientsDto,
   type IngredientStatus,
@@ -16,6 +21,8 @@ import {
   type RecipesDto,
   type RecipeTargetDto,
   type ReorderLevelInput,
+  type StockChangeInput,
+  type StockCountInput,
   type StockLineDto,
   type StockMovementsDto,
   type UpdateIngredientInput,
@@ -28,14 +35,14 @@ import type { TenantDb } from '../../db/tenant';
 import type { TenantContext } from '../../env';
 import { errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
-import { authorize } from '../../middleware/permissions';
+import { authorize, can } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
-import { requireFeature, requireUsable } from '../subscriptions/service';
+import { planIncludes, requireFeature, requireUsable } from '../subscriptions/service';
 import { activeBranch } from '../tables/service';
 import * as repo from './repo';
 
 /**
- * Ingredients and stock per outlet (Task 5.1, D-222).
+ * Ingredients, recipes, stock per outlet and food cost (Phase 5, D-222, D-223, D-232, D-233, D-235).
  *
  * Inventory is a plan feature (`inventory`): every call, reads included, answers 403
  * FEATURE_NOT_IN_PLAN when the plan lacks it. Ingredients belong to the whole restaurant,
@@ -58,7 +65,11 @@ function toIngredientDto(row: { ingredient: Ingredient; hasMovements: number | b
   } satisfies IngredientDto;
 }
 
-function toLine(ingredient: Ingredient, level: StockLevel | null | undefined): StockLineDto {
+function toLine(
+  ingredient: Ingredient,
+  level: StockLevel | null | undefined,
+  started: boolean,
+): StockLineDto {
   const quantity = level?.quantity ?? 0;
   const reorderLevel = level?.reorderLevel ?? null;
   return {
@@ -72,28 +83,29 @@ function toLine(ingredient: Ingredient, level: StockLevel | null | undefined): S
     quantity,
     reorderLevel,
     low: isLowStock(quantity, reorderLevel),
+    flag: stockFlag(quantity, reorderLevel),
     valueMinor: stockValueMinor(quantity, ingredient.costPer1000Minor),
-    started: level !== undefined && level !== null,
+    started,
     updatedAt: level?.updatedAt ?? null,
   };
 }
 
-function userId(actor: AuditActor): string {
+export function userId(actor: AuditActor): string {
   if (!actor.userId) throw errors.forbidden();
   return actor.userId;
 }
 
 /** Plan check, then the permission across the whole restaurant. */
-async function restaurantWide(tdb: TenantDb, ctx: TenantContext, now: number) {
+export async function restaurantWide(tdb: TenantDb, ctx: TenantContext, now: number) {
   await requireFeature(tdb, now, 'inventory');
   authorize(ctx, 'inventory.manage');
   if (!ctx.membership.allBranches) {
-    throw errors.forbidden('Ingredients are shared by every outlet: ask the owner or a manager');
+    throw errors.forbidden('This is shared by every outlet: ask the owner or a manager');
   }
   await requireUsable(tdb, now);
 }
 
-async function ingredientOf(tdb: TenantDb, id: string) {
+export async function ingredientOf(tdb: TenantDb, id: string) {
   const row = isUuid(id) ? await repo.findIngredient(tdb, id) : undefined;
   if (!row) throw errors.notFound('Ingredient');
   return row;
@@ -291,7 +303,7 @@ export async function setIngredientStatus(
 
 // ---------------------------------------------------------------- stock per outlet
 
-async function stockBranch(
+export async function stockBranch(
   tdb: TenantDb,
   ctx: TenantContext,
   branchId: string,
@@ -322,17 +334,21 @@ export async function branchStock(
 ): Promise<BranchStockDto> {
   await stockBranch(tdb, ctx, branchId, 'inventory.view', now);
   const rows = await repo.branchStock(tdb, branchId);
-  const lines = rows.map((r) => toLine(r.ingredient, r.level));
+  const lines = rows.map((r) => toLine(r.ingredient, r.level, Boolean(r.started)));
   return {
     branchId,
     lines,
     totalValueMinor: lines.reduce((sum, l) => sum + Math.max(l.valueMinor, 0), 0),
-    lowCount: lines.filter((l) => l.low).length,
+    lowCount: lines.filter((l) => l.flag !== null).length,
   };
 }
 
 async function lineOf(tdb: TenantDb, branchId: string, ingredient: Ingredient) {
-  return toLine(ingredient, await repo.findLevel(tdb, branchId, ingredient.id));
+  const [level, started] = await Promise.all([
+    repo.findLevel(tdb, branchId, ingredient.id),
+    repo.hasBranchMovements(tdb, branchId, ingredient.id),
+  ]);
+  return toLine(ingredient, level, started);
 }
 
 /**
@@ -415,7 +431,7 @@ export async function setReorderLevel(
   const ingredient = await stockIngredient(tdb, ingredientId);
   const level = await repo.findLevel(tdb, branchId, ingredientId);
   if ((level?.reorderLevel ?? null) === input.reorderLevel && level) {
-    return toLine(ingredient, level);
+    return lineOf(tdb, branchId, ingredient);
   }
   await runBatch(tdb.db, [
     repo.upsertReorderLevel(tdb, branchId, ingredientId, input.reorderLevel, now),
@@ -433,6 +449,169 @@ export async function setReorderLevel(
     ),
   ]);
   return lineOf(tdb, branchId, ingredient);
+}
+
+// ------------------------------------------------ use by orders (Task 5.3, D-232)
+
+type OrderRef = { id: string; branchId: string };
+
+/**
+ * The statements that take a confirmed order's ingredients out of stock, for the end of the
+ * batch that confirms it; none when the plan has no inventory. They never refuse the order.
+ */
+export async function stockForOrder(tdb: TenantDb, order: OrderRef, now: number) {
+  return (await planIncludes(tdb, now, 'inventory')) ? repo.useStock(tdb, order, now) : [];
+}
+
+// ------------------------------------------------ counts, wastage, adjustments (Task 5.4, D-233)
+
+/** The same request arrived twice at once and the other one won. */
+export function isRepeat(error: unknown) {
+  const v = constraintViolation(error);
+  return v?.kind === 'unique' && v.target.includes('stock_movements.source_id');
+}
+
+const outOfBounds = (path: string) =>
+  errors.validation([{ path, message: 'The balance would be too large to be right' }]);
+
+/**
+ * What someone found on the shelves: each balance becomes the number counted, and the
+ * difference from what the ledger said is recorded as its own `count` movement (zero when
+ * they agree, which still shows it was counted). All lines or none, in one batch.
+ */
+export async function countStock(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  branchId: string,
+  input: StockCountInput,
+  now: number,
+  actor: AuditActor,
+): Promise<BranchStockDto> {
+  await stockBranch(tdb, ctx, branchId, 'inventory.manage', now);
+  const by = userId(actor);
+  if (await repo.sourceUsed(tdb, 'count', input.requestId)) {
+    return branchStock(tdb, ctx, branchId, now);
+  }
+  const active = repo.allIngredientsActive(
+    tdb,
+    input.lines.map((l) => l.ingredientId),
+  );
+  try {
+    await runBatch(tdb.db, [
+      batchAssertion(tdb.db, 'count_ingredients_active', active),
+      ...repo.countStock(tdb, {
+        requestId: input.requestId,
+        branchId,
+        lines: input.lines,
+        reason: input.reason ?? null,
+        userId: by,
+        now,
+      }),
+      auditEntry(
+        tdb.db,
+        actor,
+        {
+          tenantId: tdb.tenantId,
+          action: 'inventory.counted',
+          entityType: 'branch',
+          entityId: branchId,
+          data: {
+            ingredients: input.lines.length,
+            ...(input.reason ? { reason: input.reason } : {}),
+          },
+        },
+        now,
+      ),
+    ]);
+  } catch (error) {
+    if (isBatchAssertionFailure(error)) {
+      throw errors.conflict('An ingredient in this count is not in use: reload and count again');
+    }
+    if (!isRepeat(error)) throw error;
+  }
+  return branchStock(tdb, ctx, branchId, now);
+}
+
+/** Wastage or an adjustment of one ingredient, with the reason; once per request id. */
+export async function changeStock(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  branchId: string,
+  ingredientId: string,
+  input: StockChangeInput,
+  now: number,
+  actor: AuditActor,
+): Promise<StockLineDto> {
+  await stockBranch(tdb, ctx, branchId, 'inventory.manage', now);
+  const by = userId(actor);
+  const ingredient = await stockIngredient(tdb, ingredientId);
+  if (await repo.sourceUsed(tdb, input.kind, input.requestId)) {
+    return lineOf(tdb, branchId, ingredient);
+  }
+  const quantity = input.kind === 'wastage' ? -input.quantity : input.quantity;
+  const level = await repo.findLevel(tdb, branchId, ingredientId);
+  if (Math.abs((level?.quantity ?? 0) + quantity) > STOCK_QUANTITY_MAX) {
+    throw outOfBounds('quantity');
+  }
+  try {
+    await runBatch(tdb.db, [
+      ...repo.moveStock(tdb, {
+        id: newId(),
+        branchId,
+        ingredientId,
+        kind: input.kind,
+        quantity,
+        costPer1000Minor: ingredient.costPer1000Minor,
+        reason: input.reason,
+        sourceId: input.requestId,
+        userId: by,
+        now,
+      }),
+      auditEntry(
+        tdb.db,
+        actor,
+        {
+          tenantId: tdb.tenantId,
+          action: input.kind === 'wastage' ? 'inventory.wasted' : 'inventory.adjusted',
+          entityType: 'ingredient',
+          entityId: ingredientId,
+          data: { branchId, quantity, reason: input.reason },
+        },
+        now,
+      ),
+    ]);
+  } catch (error) {
+    if (!isRepeat(error)) throw error;
+  }
+  return lineOf(tdb, branchId, ingredient);
+}
+
+// ------------------------------------------------ food cost (Task 5.6, D-235)
+
+const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 19_800_000;
+const istStart = (key: string) => Date.parse(`${key}T00:00:00Z`) - IST_OFFSET_MS;
+
+/** Food cost of one outlet over some India days; sales only with financial reports. */
+export async function foodCost(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  branchId: string,
+  { from, to }: FoodCostQuery,
+  now: number,
+): Promise<FoodCostDto> {
+  await stockBranch(tdb, ctx, branchId, 'inventory.view', now);
+  const period = { branchId, from: istStart(from), to: istStart(to) + DAY_MS };
+  const [dishes, ledger] = await Promise.all([
+    repo.dishFigures(tdb, period),
+    repo.ingredientFigures(tdb, period),
+  ]);
+  const ingredients = ledger.map(({ id, name, unit, ...figures }) => ({
+    ingredient: { id, name, unit },
+    ...figures,
+  }));
+  const money = can(ctx, 'report.financial.view', { branchId });
+  return { branchId, from, to, ...foodCostReport(dishes, ingredients, money) };
 }
 
 /** The ingredient's ledger in this outlet, newest first, a page at a time. */

@@ -68,7 +68,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | 2 | Floors and tables, QR codes, waiter table assignments and handover, menu, guest QR ordering, multi-guest tables, OTP, order placement | Done |
 | 3 | Live updates, counter verification, kitchen display, waiter app, table status | Done |
 | 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Done (4.0–4.8) |
-| 5 | Inventory, recipes, suppliers, purchase orders | In progress (5.1 and 5.2 done) |
+| 5 | Inventory, recipes, suppliers, purchase orders, food cost | Done (5.1–5.6) |
 | 6 | Customers, loyalty, coupons, reviews | Planned |
 | 7 | Takeaway, delivery, reservations, analytics | Planned |
 | 8 | Hardening, load tests, monitoring | Planned |

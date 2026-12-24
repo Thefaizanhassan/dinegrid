@@ -30,7 +30,7 @@
 | 2 | Tables, QR codes, waiters, menu, guest ordering | Done |
 | 3 | Real-time operations: live updates, counter, kitchen display, waiter screen, floor | Done |
 | 4 | Billing and payments: POS, bills with GST, invoices, payments, refunds, receipts | Done |
-| 5 | Inventory, recipes, procurement, food cost | **In progress** (5.1 and 5.2 done; 5.3–5.6 to come) |
+| 5 | Inventory, recipes, procurement, food cost | Done (5.1–5.6) |
 | 6 | Customers / CRM, loyalty, coupons, reviews | Planned |
 | 7 | Takeaway, delivery, reservations, analytics, staff performance | Planned |
 | 8 | Production hardening, load tests, monitoring, backups | Planned |
@@ -42,7 +42,7 @@ Production runs at dinegrid.in and is deployed by the CI workflow from `main` on
 - unit and integration tests in the Workers runtime;
 - Playwright end-to-end tests against `wrangler dev`.
  
-Test count: 1155 unit/integration tests and 36 end-to-end journeys.
+Test count: 1181 unit/integration tests and 38 end-to-end journeys.
  
 ---
  
@@ -71,7 +71,7 @@ Test count: 1155 unit/integration tests and 36 end-to-end journeys.
 | Operations | Live staff screens, counter confirmation (or automatic), kitchen stations and display, waiter *My tables*, assignments and handover, staff on duty, notifications in the app, floor view |
 | Orders from platforms | Typed in by staff with source and fulfilment; duplicates refused |
 | Billing | GST settings, service charge, discounts, gapless invoice numbers per outlet and year, cash / card / UPI, split and partial payments, refunds and credit notes, A4 and 80 mm printing |
-| Inventory (Professional, Enterprise) | Ingredients, stock per outlet with a ledger, opening stock, reorder levels, history (5.1); recipes with portion cost and food cost % (5.2) |
+| Inventory (Professional, Enterprise) | Ingredients and recipes with portion cost; stock per outlet with a ledger, used by confirmed orders by itself; counts, wastage, adjustments, low-stock list; suppliers and purchase orders received in parts with weighted-average cost; food cost report (5.1–5.6) |
 | Operator | Restaurant approval and suspension, plans and prices, per-restaurant pricing and limits, integrations switches and approvals, insights, legal pages, password reset links, the owner's mobile number, order details in the activity log |
 | Owner requests, Phase 1 (D-225) | Mobile number required at sign-up; a waiter for every order staff take; *Show order* in activity logs; copy buttons that work or say why not |
 | Owner requests, Phases 2–4 (D-226 to D-228) | No table closes while an order waits or is not on an issued bill (*Prepare bill* prompt); email verification with the account frozen until verified, *Forgot password?*, invitations by name and mobile with optional email, *Copy link* and *Send WhatsApp*; review links and guest feedback after the bill, turned on or off per restaurant. Real sending of email needs the setup in section 4 |
@@ -111,21 +111,12 @@ Each of these is built and tested with a stand-in. Each stays off and says so un
  
 ## 6. In progress
  
-**Phase 5 — Inventory, recipes, procurement, food cost.** Professional and Enterprise only, checked by the server.
- 
-| Task | Status | Notes |
-|---|---|---|
-| 5.1 Ingredients and stock per outlet | Done | Migration 0032 |
-| 5.2 Recipes and portion cost | **Done in this release** | Migration 0033. Recipes per price option and add-on option, portion cost, food cost % |
-| 5.3 Automatic use of stock when orders are confirmed | Next | Until it lands, stock does **not** move with sales; the Recipes screen says so |
-| 5.4 Stock counts, wastage, adjustments, low-stock list | Planned | |
-| 5.5 Suppliers, purchase orders, weighted-average cost | Planned | |
-| 5.6 Food cost report | Planned | |
- 
-`inventory` is added to the plan features shown as available only when enough of Phase 5 works. Until then the price list shows it as *coming later*.
- 
+Nothing. Phase 5 (inventory, recipes, procurement, food cost) is complete: decisions D-222, D-223 and D-232 to D-235, migrations 0032, 0033 and 0038. Phase 6 starts when the owner says so.
+
+Left out of Phase 5 on purpose: low-stock alerts by email or WhatsApp, sending orders to suppliers, supplier bills and payments, transfers between outlets as one step (use an adjustment at each).
+
 ---
- 
+
 ## 7. Planned
  
 | Phase | Scope |

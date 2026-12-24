@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { mobileNumberSchema } from './auth';
 import { fractionOf } from './money';
 
 /**
@@ -137,6 +138,13 @@ export function isLowStock(quantity: number, reorderLevel: number | null): boole
   return reorderLevel !== null && quantity <= reorderLevel;
 }
 
+/** What a stock line is flagged with: below zero (always), or at its reorder level. */
+export function stockFlag(quantity: number, reorderLevel: number | null) {
+  if (quantity < 0) return 'below_zero' as const;
+  return isLowStock(quantity, reorderLevel) ? ('low' as const) : null;
+}
+export type StockFlag = ReturnType<typeof stockFlag>;
+
 // ---------------------------------------------------------------- input
 
 const ingredientName = z
@@ -191,6 +199,162 @@ export type OpeningStockInput = z.infer<typeof openingStockSchema>;
 export const reorderLevelSchema = z.strictObject({ reorderLevel: level.nullable() });
 export type ReorderLevelInput = z.infer<typeof reorderLevelSchema>;
 
+// ------------------------------------------------ counts, wastage, adjustments (Task 5.4)
+
+/** One count covers up to this many ingredients; more are counted in a second one. */
+export const STOCK_COUNT_LINES_MAX = 200;
+
+const optionalReason = z
+  .string()
+  .trim()
+  .max(STOCK_REASON_MAX_LENGTH, `At most ${STOCK_REASON_MAX_LENGTH} characters`)
+  .transform((v) => (v === '' ? null : v))
+  .nullable();
+
+const oncePerIngredient = (lines: readonly { ingredientId: string }[]) =>
+  new Set(lines.map((l) => l.ingredientId)).size === lines.length;
+
+/**
+ * What was found on the shelves of one outlet. `requestId` is made once by the browser per
+ * count, so sending it again records nothing twice.
+ */
+export const stockCountSchema = z.strictObject({
+  requestId: z.uuid(),
+  reason: optionalReason.optional(),
+  lines: z
+    .array(z.strictObject({ ingredientId: z.uuid('Choose an ingredient'), quantity: level }))
+    .min(1, 'Count at least one ingredient')
+    .max(STOCK_COUNT_LINES_MAX, `At most ${STOCK_COUNT_LINES_MAX} ingredients in one count`)
+    .refine(oncePerIngredient, 'Each ingredient once'),
+});
+export type StockCountInput = z.infer<typeof stockCountSchema>;
+
+/**
+ * Wastage takes `quantity` away; an adjustment adds it (or takes it away when negative).
+ * Both say why.
+ */
+export const stockChangeSchema = z
+  .strictObject({
+    requestId: z.uuid(),
+    kind: z.enum(['wastage', 'adjustment']),
+    quantity: z
+      .number()
+      .int('Whole grams, millilitres or pieces')
+      .min(-STOCK_QUANTITY_MAX, 'Too much')
+      .max(STOCK_QUANTITY_MAX, 'Too much')
+      .refine((v) => v !== 0, 'Cannot be zero'),
+    reason: z
+      .string()
+      .trim()
+      .min(1, 'Say why')
+      .max(STOCK_REASON_MAX_LENGTH, `At most ${STOCK_REASON_MAX_LENGTH} characters`),
+  })
+  .refine((v) => v.kind === 'adjustment' || v.quantity > 0, {
+    path: ['quantity'],
+    message: 'Type how much was wasted, above zero',
+  });
+export type StockChangeInput = z.infer<typeof stockChangeSchema>;
+
+// ------------------------------------------------ suppliers, purchase orders (Task 5.5)
+
+export const SUPPLIER_NAME_MAX_LENGTH = 100;
+export const SUPPLIER_NOTE_MAX_LENGTH = 300;
+export const SUPPLIERS_MAX = 500;
+export const PURCHASE_LINES_MAX = 60;
+
+const supplierNote = z
+  .string()
+  .trim()
+  .max(SUPPLIER_NOTE_MAX_LENGTH, `At most ${SUPPLIER_NOTE_MAX_LENGTH} characters`)
+  .transform((v) => (v === '' ? null : v))
+  .nullable();
+
+export const supplierSchema = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Enter a name')
+    .max(SUPPLIER_NAME_MAX_LENGTH, `At most ${SUPPLIER_NAME_MAX_LENGTH} characters`),
+  phone: mobileNumberSchema.nullable(),
+  note: supplierNote,
+});
+export type SupplierInput = z.infer<typeof supplierSchema>;
+
+/**
+ * draft (may be edited) → sent → part received → received. A draft or sent order can be
+ * cancelled; one received in part is closed short: the rest is not coming.
+ */
+export const PURCHASE_ORDER_STATUSES = [
+  'draft',
+  'sent',
+  'part_received',
+  'received',
+  'closed',
+  'cancelled',
+] as const;
+export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
+
+export const PURCHASE_ORDER_STATUS_LABELS: Record<PurchaseOrderStatus, string> = {
+  draft: 'Draft',
+  sent: 'Sent',
+  part_received: 'Part received',
+  received: 'Received',
+  closed: 'Closed short',
+  cancelled: 'Cancelled',
+};
+
+const purchaseQuantity = z
+  .number()
+  .int('Whole grams, millilitres or pieces')
+  .min(1, 'More than zero')
+  .max(STOCK_QUANTITY_MAX, 'Too much');
+
+const purchaseLines = z
+  .array(
+    z.strictObject({
+      ingredientId: z.uuid('Choose an ingredient'),
+      quantity: purchaseQuantity,
+      costPer1000Minor: cost,
+    }),
+  )
+  .min(1, 'Add at least one ingredient')
+  .max(PURCHASE_LINES_MAX, `At most ${PURCHASE_LINES_MAX} ingredients`)
+  .refine(oncePerIngredient, 'Each ingredient once: add the quantities together');
+
+export const purchaseOrderSchema = z.strictObject({
+  supplierId: z.uuid('Choose a supplier'),
+  note: supplierNote,
+  lines: purchaseLines,
+});
+export type PurchaseOrderInput = z.infer<typeof purchaseOrderSchema>;
+
+/** A delivery: what arrived and what it cost. `requestId` as for a stock count. */
+export const purchaseReceiptSchema = z.strictObject({
+  requestId: z.uuid(),
+  note: supplierNote.optional(),
+  lines: purchaseLines,
+});
+export type PurchaseReceiptInput = z.infer<typeof purchaseReceiptSchema>;
+
+/**
+ * An ingredient's cost after a delivery: the average of what is on hand and what arrived,
+ * weighted by quantity, in whole paise per 1,000 units, rounded half up. Stock below zero
+ * counts as none, and a cost never set (0) is replaced rather than averaged in. The server
+ * computes the same in SQL inside the receiving batch.
+ */
+export function weightedAverageCost(
+  onHand: number,
+  currentCost: number,
+  received: number,
+  receivedCost: number,
+): number {
+  const held = currentCost === 0 ? 0n : BigInt(Math.max(onHand, 0));
+  const total = held + BigInt(received);
+  if (total <= 0n) return currentCost;
+  const value = held * BigInt(currentCost) + BigInt(received) * BigInt(receivedCost);
+  return Number((value + total / 2n) / total);
+}
+
 // ---------------------------------------------------------------- DTOs
 
 export type IngredientDto = {
@@ -214,6 +378,8 @@ export type StockLineDto = {
   quantity: number;
   reorderLevel: number | null;
   low: boolean;
+  /** Below zero, or low: shown first where stock needs someone's attention. */
+  flag: StockFlag;
   valueMinor: number;
   /** False until the outlet has its first movement for the ingredient. */
   started: boolean;
@@ -224,7 +390,66 @@ export type BranchStockDto = {
   branchId: string;
   lines: StockLineDto[];
   totalValueMinor: number;
+  /** Lines flagged as low or below zero. */
   lowCount: number;
+};
+
+/** One line of the low-stock list on the dashboard. */
+export type LowStockDto = {
+  branchId: string;
+  branchName: string;
+  ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit'>;
+  quantity: number;
+  reorderLevel: number | null;
+};
+
+export type SupplierDto = {
+  id: string;
+  name: string;
+  phone: string | null;
+  note: string | null;
+  status: IngredientStatus;
+};
+
+export type PurchaseLineDto = {
+  ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit'>;
+  quantity: number;
+  receivedQuantity: number;
+  /** The price agreed, in paise per 1,000 units. */
+  costPer1000Minor: number;
+  amountMinor: number;
+};
+
+export type PurchaseReceiptDto = {
+  id: string;
+  receivedAt: number;
+  by: string | null;
+  note: string | null;
+  amountMinor: number;
+  lines: {
+    ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit'>;
+    quantity: number;
+    costPer1000Minor: number;
+  }[];
+};
+
+export type PurchaseOrderSummaryDto = {
+  id: string;
+  branchId: string;
+  number: number;
+  status: PurchaseOrderStatus;
+  supplier: Pick<SupplierDto, 'id' | 'name' | 'phone'>;
+  lineCount: number;
+  amountMinor: number;
+  createdAt: number;
+  sentAt: number | null;
+};
+
+export type PurchaseOrderDto = PurchaseOrderSummaryDto & {
+  note: string | null;
+  by: string | null;
+  lines: PurchaseLineDto[];
+  receipts: PurchaseReceiptDto[];
 };
 
 export type StockMovementDto = {
@@ -348,3 +573,177 @@ export type RecipesDto = {
   /** Price options of dishes on the menu with no recipe yet. */
   withoutRecipe: number;
 };
+
+// ---------------------------------------------------------------- food cost (Task 5.6)
+
+/** The longest period one report covers. */
+export const FOOD_COST_DAYS_MAX = 92;
+
+const dayKey = z.iso.date('Choose a date');
+const dayNumber = (key: string) => Date.parse(`${key}T00:00:00Z`) / 86_400_000;
+
+/** India days, both included. */
+export const foodCostQuerySchema = z
+  .strictObject({ from: dayKey, to: dayKey })
+  .refine((v) => v.from <= v.to, { path: ['to'], message: 'Must not be before the first day' })
+  .refine((v) => dayNumber(v.to) - dayNumber(v.from) < FOOD_COST_DAYS_MAX, {
+    path: ['to'],
+    message: `At most ${FOOD_COST_DAYS_MAX} days`,
+  });
+export type FoodCostQuery = z.infer<typeof foodCostQuerySchema>;
+
+/** Confirmed orders of one price option in the period; `cost1000` is Σ quantity × cost. */
+export type FoodCostDishRow = {
+  key: string;
+  name: string;
+  variantName: string;
+  quantity: number;
+  /** Before tax, add-ons included. */
+  salesMinor: number;
+  /** Order lines and sales for which stock was taken by a recipe. */
+  /** How many of them took stock by a recipe. */
+  recipeQuantity: number;
+  recipeSalesMinor: number;
+  cost1000: number;
+};
+
+/** One ingredient's ledger in the period; quantities signed as in the ledger. */
+export type FoodCostIngredientRow = {
+  ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit'>;
+  /** Balance when the period began. */
+  openingQuantity: number;
+  /** Opening stock and deliveries. */
+  addedQuantity: number;
+  saleQuantity: number;
+  wastageQuantity: number;
+  /** Counts and adjustments: what the ledger did not know about. */
+  correctedQuantity: number;
+  counts: number;
+  /** Σ quantity × cost at the time, for each group. */
+  sale1000: number;
+  wastage1000: number;
+  corrected1000: number;
+};
+
+export type FoodCostDishDto = {
+  key: string;
+  name: string;
+  variantName: string;
+  quantity: number;
+  /** How many were sold with a recipe: the food cost and its share are of these only. */
+  recipeQuantity: number;
+  salesMinor: number | null;
+  /** Null when no recipe took stock for any of them. */
+  costMinor: number | null;
+  foodCostBps: number | null;
+};
+
+export type FoodCostIngredientDto = {
+  ingredient: Pick<IngredientDto, 'id' | 'name' | 'unit'>;
+  openingQuantity: number;
+  addedQuantity: number;
+  closingQuantity: number;
+  /** What the recipes of the dishes sold say was used. */
+  expectedQuantity: number;
+  /** What really left the shelf; null until it is counted in the period. */
+  actualQuantity: number | null;
+  wastageQuantity: number;
+  /** actual − expected: more used than the recipes explain when above zero. */
+  varianceQuantity: number | null;
+  varianceMinor: number | null;
+};
+
+/** `GET /tenant/branches/:id/food-cost`; sales and percentages need `report.financial.view`. */
+export type FoodCostDto = {
+  branchId: string;
+  from: string;
+  to: string;
+  salesMinor: number | null;
+  /** Sales of dishes with a recipe: what the percentages are shares of. */
+  recipeSalesMinor: number | null;
+  expectedCostMinor: number;
+  wastageCostMinor: number;
+  /** Expected cost and every variance found (wastage, counts and adjustments). */
+  actualCostMinor: number;
+  expectedBps: number | null;
+  actualBps: number | null;
+  dishes: FoodCostDishDto[];
+  ingredients: FoodCostIngredientDto[];
+};
+
+/** Paise from Σ quantity × paise per 1,000, rounded once, half away from zero. */
+function per1000(total: number): number {
+  const value = Math.floor((Math.abs(total) + 500) / 1000);
+  return total < 0 ? -value : value === 0 ? 0 : value;
+}
+
+/**
+ * The food cost report from the outlet's ledger and confirmed orders. Costs are those when
+ * each thing happened, so a later price change does not rewrite the past.
+ *
+ * - expected use: what recipes took for orders, less what cancelled orders put back;
+ * - actual use: opening + added − closing balance, known only once counted in the period;
+ * - variance: actual − expected (wastage, and what counts and adjustments found).
+ */
+export function foodCostReport(
+  dishes: readonly FoodCostDishRow[],
+  ingredients: readonly FoodCostIngredientRow[],
+  money: boolean,
+): Omit<FoodCostDto, 'branchId' | 'from' | 'to'> {
+  const sum = <T>(rows: readonly T[], pick: (row: T) => number) =>
+    rows.reduce((total, row) => total + pick(row), 0);
+  const sales = sum(dishes, (d) => d.salesMinor);
+  const recipeSales = sum(dishes, (d) => d.recipeSalesMinor);
+  // The ledger is signed: use is negative there, positive here.
+  const expected1000 = -sum(ingredients, (i) => i.sale1000);
+  const wastage1000 = -sum(ingredients, (i) => i.wastage1000);
+  const variance1000 = wastage1000 - sum(ingredients, (i) => i.corrected1000);
+  const expectedCostMinor = per1000(expected1000);
+  const actualCostMinor = per1000(expected1000 + variance1000);
+  const share = (costMinor: number) =>
+    money && costMinor >= 0 ? foodCostBps(costMinor, recipeSales) : null;
+  return {
+    salesMinor: money ? sales : null,
+    recipeSalesMinor: money ? recipeSales : null,
+    expectedCostMinor,
+    wastageCostMinor: per1000(wastage1000),
+    actualCostMinor,
+    expectedBps: share(expectedCostMinor),
+    actualBps: share(actualCostMinor),
+    dishes: dishes.map((d) => {
+      const costMinor = d.cost1000 === 0 && d.recipeSalesMinor === 0 ? null : per1000(d.cost1000);
+      return {
+        key: d.key,
+        name: d.name,
+        variantName: d.variantName,
+        quantity: d.quantity,
+        recipeQuantity: d.recipeQuantity,
+        salesMinor: money ? d.salesMinor : null,
+        costMinor,
+        foodCostBps:
+          money && costMinor !== null ? foodCostBps(costMinor, d.recipeSalesMinor) : null,
+      };
+    }),
+    ingredients: ingredients.map((i) => {
+      const variance = 0 - i.wastageQuantity - i.correctedQuantity;
+      const expectedQuantity = 0 - i.saleQuantity;
+      const counted = i.counts > 0;
+      return {
+        ingredient: { id: i.ingredient.id, name: i.ingredient.name, unit: i.ingredient.unit },
+        openingQuantity: i.openingQuantity,
+        addedQuantity: i.addedQuantity,
+        closingQuantity:
+          i.openingQuantity +
+          i.addedQuantity +
+          i.saleQuantity +
+          i.wastageQuantity +
+          i.correctedQuantity,
+        expectedQuantity,
+        actualQuantity: counted ? expectedQuantity + variance : null,
+        wastageQuantity: 0 - i.wastageQuantity,
+        varianceQuantity: counted ? variance : null,
+        varianceMinor: counted ? per1000(0 - i.wastage1000 - i.corrected1000) : null,
+      };
+    }),
+  };
+}

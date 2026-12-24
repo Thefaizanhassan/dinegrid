@@ -267,6 +267,13 @@
       "when": 1798099283755,
       "tag": "0037_clear_restaurant",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798145757802,
+      "tag": "0038_purchasing",
+      "breakpoints": true
     }
   ]
 }

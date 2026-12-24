@@ -114,14 +114,14 @@ Task breakdown in `architecture.md` §12 (D-185).
 
 ## Phase 5 — Inventory, recipes, procurement, food cost
 
-In progress (tasks in `architecture.md` §12, D-207, D-222).
+Complete (tasks in `architecture.md` §12; D-207, D-222, D-223, D-232 to D-235).
 
-- [x] 5.1 Ingredients and stock per outlet (movement ledger, D-222): restaurant-wide ingredients (name, unit g/ml/pc, category, cost per kg, litre or piece; edit, archive, restore; unit fixed once stock has moved; names unique among those in use); per outlet opening stock (once), reorder level, low flag, stock value, history with who and when. Migration `0032_inventory.sql`. API under `/api/v1/tenant/ingredients` and `/api/v1/tenant/branches/:branchId/stock…`, behind the plan feature `inventory` on the server (403 `FEATURE_NOT_IN_PLAN` on Starter, reads included) and `inventory.view` / `inventory.manage`; ingredient changes need every outlet. Console `/inventory`. Not yet: recipes, automatic use, counts, wastage, suppliers (5.2–5.6); the feature is not yet listed as released on the plans page
-- [x] 5.2 Recipes and portion cost (D-223): on **Inventory → Recipes**, a recipe for each price option of each dish (Paneer Tikka · Half) and each add-on option: up to 30 ingredients, each once, in whole grams, millilitres or pieces; the portion cost from the ingredients' current costs, rounded once per recipe, and food cost as a share of the price (highlighted from 40 %); a live preview while editing; dishes without a recipe counted. Recipes belong to the restaurant: viewing needs `inventory.view`, saving needs `inventory.manage` and every outlet. An archived ingredient stays visible in a recipe but must be taken out before it is saved again; an ingredient used in a recipe keeps its unit. Saving replaces the whole recipe in one batch with its audit entry (before, after, cost). Migration 0033 (`recipe_lines`). Stock is **not** taken when orders are confirmed yet (5.3)
-- [ ] 5.3 Automatic use of stock when orders are confirmed
-- [ ] 5.4 Stock counts, wastage, adjustments, low-stock list
-- [ ] 5.5 Suppliers and purchase orders, weighted-average cost
-- [ ] 5.6 Food cost report
+- [x] 5.1 Ingredients and stock per outlet (movement ledger, D-222): restaurant-wide ingredients (name, unit g/ml/pc, category, cost per kg, litre or piece; edit, archive, restore; unit fixed once stock has moved; names unique among those in use); per outlet opening stock (once), reorder level, low flag, stock value, history with who and when. Migration `0032_inventory.sql`. API under `/api/v1/tenant/ingredients` and `/api/v1/tenant/branches/:branchId/stock…`, behind the plan feature `inventory` on the server (403 `FEATURE_NOT_IN_PLAN` on Starter, reads included) and `inventory.view` / `inventory.manage`; ingredient changes need every outlet. Console `/inventory`.
+- [x] 5.2 Recipes and portion cost (D-223): on **Inventory → Recipes**, a recipe for each price option of each dish (Paneer Tikka · Half) and each add-on option: up to 30 ingredients, each once, in whole grams, millilitres or pieces; the portion cost from the ingredients' current costs, rounded once per recipe, and food cost as a share of the price (highlighted from 40 %); a live preview while editing; dishes without a recipe counted. Recipes belong to the restaurant: viewing needs `inventory.view`, saving needs `inventory.manage` and every outlet. An archived ingredient stays visible in a recipe but must be taken out before it is saved again; an ingredient used in a recipe keeps its unit. Saving replaces the whole recipe in one batch with its audit entry (before, after, cost). Migration 0033 (`recipe_lines`).
+- [x] 5.3 Automatic use of stock (D-232): confirming an order, on every path, takes its recipes' and add-ons' ingredients out in the same batch, once per order line even with simultaneous confirmations and retries; cancelling a confirmed platform order puts them back; stock may go below zero, flagged, and never refuses an order
+- [x] 5.4 Counts, wastage, adjustments (D-233): **Count stock** for up to 200 ingredients, the difference recorded as its own movement; **Waste or adjust** with a reason; each request recorded once; audited; low stock on the dashboard and *Low only* on the Inventory page
+- [x] 5.5 Suppliers and purchase orders (D-234, migration 0038): draft, sent, received in parts, cancelled or closed short; never received twice nor beyond what was ordered; ingredient cost by weighted average in whole paise. DineGrid does not contact suppliers
+- [x] 5.6 Food cost report (D-235): expected against actual use, food cost % per dish and period, variance and wastage by ingredient; checked against a worked example in shared and API tests. `inventory` is listed as available on the plans
 
 ## Owner requests, December 2026 (in progress)
 
@@ -711,7 +711,11 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/platform/clear.test.ts` | new, 8 (Super Admin only; wrong address name and an active restaurant refused; no row left in any table with a `tenant_id`; other restaurants, shared accounts and Super Admins untouched; files deleted; an interrupted clearing finished; closed for good) | Workers | D-230 |
 | `apps/console/src/lib/role-pages.test.ts` | new, 1 (the manual's table of pages equals the console's menu) | Node | D-231 |
 | `apps/console/e2e/journey.spec.ts` | +2 (3D floor: 6 chairs at a 6-seat table, waiter given from the panel, drag, arrow keys, save, a waiter cannot arrange (D-229); the Super Admin clears the restaurant and its owner can no longer sign in (D-230)) | Chromium | D-229, D-230 |
-| **Total** | **1155** unit/integration (298 shared, 678 api, 126 console, 53 guest) + **36** end-to-end | | |
+| `packages/shared/src/inventory-phase5.test.ts` | new, 9 (flags, counts, changes, purchasing input, weighted average, food cost worked example) | Node | 5.4–5.6 |
+| `apps/api/src/modules/inventory/stock-use.test.ts` | new, 16 (use by orders under simultaneous confirmation and retries, cancel, below zero, counts, wastage, low stock, purchase orders received once, weighted average, food cost, isolation, outlets, roles and plans) | workerd | 5.3–5.6 |
+| `apps/console/src/lib/purchasing.test.ts` | new, 1 (the message to a supplier) | Node | 5.5 |
+| `apps/console/e2e/journey.spec.ts` | +2 (count, waste, purchase order in two parts; stock taken by a real order and the food cost report) | Chromium | 5.3–5.6 |
+| **Total** | **1181** unit/integration (307 shared, 694 api, 127 console, 53 guest) + **38** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

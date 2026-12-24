@@ -244,12 +244,13 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0035_reviews_and_feedback.sql` | creates `review_settings`, `guest_feedback` | The after-service section a restaurant turns on or off: Google review, Instagram and up to 5 other https links, versioned; guests' ratings and messages, one per guest per sitting (D-228). New tables only | Yes |
 | `0036_floor_layout.sql` | adds `dining_tables.pos_x`, `dining_tables.pos_y`, `floors.arranged_at` | Where each table stands in the 3D floor view; empty until someone arranges the floor (D-229). Existing rows are not changed | Yes |
 | `0037_clear_restaurant.sql` | adds `tenants.cleared_at` | When a Super Admin cleared all of a restaurant's data (D-230). Deletes nothing by itself | Yes |
+| `0038_purchasing.sql` | creates `suppliers`, `purchase_orders`, `purchase_order_lines`, `purchase_receipts` | Suppliers and purchase orders (D-234). New tables only | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0037_clear_restaurant.sql` (clearing a restaurant, D-230). Later tasks add new files (`0038_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0038_purchasing.sql` (suppliers and purchase orders, D-234). Later tasks add new files (`0039_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 

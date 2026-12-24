@@ -81,7 +81,7 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
 | Plan | Headline message | Notes |
 |---|---|---|
 | Starter | "Everything one outlet needs to run dine-in from QR to bill." | Cash, card and UPI recorded by staff; guests paying from their phone is Professional and up. Prices are placeholders until the owner confirms them |
-| Professional | "Up to three outlets, guests paying from their phone, plus recipes and food cost." | Inventory is live in part: ingredients, stock, recipes and portion cost. Automatic stock deduction is coming |
+| Professional | "Up to three outlets, guests paying from their phone, plus recipes, stock and food cost." | Inventory is live: stock goes down as orders are confirmed, with counts, purchase orders and a food cost report |
 | Enterprise | "Unlimited outlets and staff for chains." | Multi-branch reports, API access and custom domain are listed as *coming later* |
  
 ---
@@ -155,7 +155,7 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
 | "Is online payment safe? Who holds the money?" | Payments go to **your own Razorpay account**. DineGrid never holds your money. A payment counts only when Razorpay's signed message or our server's check confirms it, never because a phone says so. Your keys are encrypted and never shown in full. It is part of Professional and Enterprise and needs your Razorpay keys to be switched on. |
 | "Will my data be mixed with other restaurants'?" | No. Isolation is enforced in the data layer and database constraints, and checked by automated tests on every change. |
 | "Do I need to buy hardware?" | No. It runs in a browser on the phones, tablets and laptops you have. QR codes print on a normal printer; receipts print on an 80 mm printer through the browser. |
-| "How do I know what my dishes cost?" | On Professional and Enterprise, add ingredients and recipes to see each dish option's portion cost and food cost %. Automatic stock deduction from sales comes next. |
+| "How do I know what my dishes cost?" | On Professional and Enterprise, add ingredients and recipes to see each dish option's portion cost and food cost %. Stock goes down as orders are confirmed, and the food cost report compares what recipes expect with what counts find |
 | "Can guests verify their phone number / get loyalty points?" | Phone verification is built and switches on once an SMS provider and DLT template are registered. Loyalty and coupons are planned (Phase 6). |
 | "What does it cost?" | Three plans: Starter, Professional, Enterprise, monthly, quarterly or yearly. Prices are on the public price list; the figures shown today are placeholders until launch pricing is set. |
 | "Is it live? Who else uses it?" | Be honest: DineGrid is complete through billing and payments and tested end to end, and is preparing for its first deployment. Offer a guided demo on the demo restaurant ([local-demo.md](local-demo.md)). Do not cite customers or numbers we do not have. |

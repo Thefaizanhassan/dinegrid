@@ -43,6 +43,8 @@ export const RELEASED_PLAN_FEATURES: readonly PlanFeature[] = [
   'kitchen_display',
   // Task 4.5: guests pay through the restaurant's own Razorpay account.
   'online_payments',
+  // Phase 5: ingredients, recipes, stock use, counts, purchase orders and food cost.
+  'inventory',
 ];
 
 /** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables, monthly orders. */

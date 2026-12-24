@@ -5726,6 +5726,89 @@ button.primary:disabled {
   color: var(--warn);
 }
 
+.badge--below_zero,
+.badge--po-cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.badge--po-sent,
+.badge--po-part_received {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.badge--po-received {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+/* The dashboard's low-stock list (Task 5.4). */
+.low-stock {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.low-stock li {
+  display: flex;
+  gap: 0.35rem;
+  align-items: baseline;
+  padding: 0.35rem 0;
+}
+.low-stock strong {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.low-stock__below {
+  color: var(--danger);
+}
+
+/* Purchase orders (Task 5.5) and the food cost period (Task 5.6). */
+.purchase__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+.purchase__receipts {
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+}
+.purchase-form {
+  margin-bottom: 1rem;
+}
+.purchase-form__lines {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+.purchase-form__line {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  gap: 0.6rem;
+  align-items: start;
+}
+.purchase-form__line .field,
+.purchase-form__line p {
+  margin: 0;
+}
+.purchase-form__line > button {
+  margin-top: var(--field-label-offset);
+}
+.food-cost-period,
+.food-cost-stats {
+  margin-bottom: 1rem;
+}
+@media (max-width: 720px) {
+  .purchase-form__line {
+    grid-template-columns: 1fr 1fr;
+  }
+  .purchase-form__line > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Recipes (Task 5.2): food cost share, the dish's ingredients under its name, the editor. */
 .food-cost {
   font-variant-numeric: tabular-nums;

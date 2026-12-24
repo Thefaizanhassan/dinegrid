@@ -517,7 +517,7 @@ A `packages/ui` design-system package is created only when both frontends actual
 | M19 | Waiter interface: my tables (many per waiter), table handover, assistance requests | 3 | M11, M16 |
 | M20 | Table status engine | 3 | M11, M15 |
 | M21–M26 | POS, billing & tax, payments, split/partial, refunds, receipts | 4 | |
-| M27–M30 | Inventory, recipes, procurement, food cost | 5 | |
+| M27–M30 | Inventory, recipes, procurement, food cost | 5 | ✅ Built (D-222, D-223, D-232 to D-235) |
 | M31–M34 | Customers/CRM, loyalty, coupons, reviews | 6 | |
 | M35–M38 | Takeaway/delivery, reservations, analytics, staff performance | 7 | |
 | M39 | Production readiness | 8 | all |
@@ -633,8 +633,8 @@ Behind the plan feature `inventory` (Professional and Enterprise). New permissio
 |---|---|---|
 | 5.1 ✅ | Ingredients (restaurant-wide: name, unit, category) and stock per outlet: opening stock, balance, reorder level; movement ledger (D-222: tables `ingredients`, `stock_levels`, `stock_movements`; module `apps/api/src/modules/inventory`; console `/inventory`) | Tenant isolation and branch scope tested; balance always equals the sum of movements |
 | 5.2 ✅ | Recipes: what one portion of each dish (per price option) and each add-on option uses; cost of a portion from current ingredient costs (D-223: table `recipe_lines`, migration 0033; `GET /tenant/recipes`, `PUT /tenant/recipes/variants/:id`, `PUT /tenant/recipes/addon-options/:id`; console Inventory → Recipes) | Pure costing in `packages/shared`, tested; recipe changes audited |
-| 5.3 | Automatic use: confirming an order takes its recipes' ingredients out of the outlet's stock in the same batch; rejecting or cancelling puts them back; stock may go below zero (flagged, never blocks a sale) | Exactly once per order line, under retries and concurrent confirmations |
-| 5.4 | Stock counts, wastage and adjustments with reasons; low-stock list on the dashboard and inventory page | Variance of a count recorded as its own movement; audited |
-| 5.5 | Suppliers and purchase orders: draft → sent → received (in parts); receiving adds stock and updates the ingredient's cost by weighted average | Never received twice; costs in integer paise |
-| 5.6 | Food cost: expected use from sales against actual use from counts, food cost % per dish and period, variance by ingredient | Figures checked against a worked example in tests |
+| 5.3 ✅ | Automatic use: confirming an order takes its recipes' ingredients out of the outlet's stock in the same batch; cancelling puts them back; stock may go below zero (flagged, never blocks a sale) (D-232: `useStock`/`returnStock` in `modules/inventory/repo.ts`, called from every place an order is confirmed or cancelled) | Exactly once per order line, under retries and concurrent confirmations |
+| 5.4 ✅ | Stock counts, wastage and adjustments with reasons; low-stock list on the dashboard and inventory page (D-233: `POST /tenant/branches/:id/stock/counts`, `POST …/stock/:ingredientId/changes`, `lowStock` in `GET /tenant/dashboard`) | Variance of a count recorded as its own movement; audited |
+| 5.5 ✅ | Suppliers and purchase orders: draft → sent → received (in parts); receiving adds stock and updates the ingredient's cost by weighted average (D-234: tables `suppliers`, `purchase_orders`, `purchase_order_lines`, `purchase_receipts`, migration 0038; module `modules/purchasing`; `/tenant/suppliers`, `/tenant/branches/:id/purchase-orders`, `/tenant/purchase-orders/:id` with `send`, `cancel`, `receipts`) | Never received twice; costs in integer paise |
+| 5.6 ✅ | Food cost: expected use from sales against actual use from counts, food cost % per dish and period, variance by ingredient (D-235: `GET /tenant/branches/:id/food-cost?from=&to=`; figures in `foodCostReport`, `packages/shared`) | Figures checked against a worked example in tests |
 

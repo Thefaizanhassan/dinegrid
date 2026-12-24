@@ -136,13 +136,15 @@ Money is stored as integer paise. Every change is written atomically together wi
 |---|---|---|
 | Ingredients (g, ml, pieces; cost per kg, litre or piece) | ✅ | 5.1 |
 | Stock per outlet: opening stock, reorder level, movement ledger, history | ✅ | 5.1. The balance always equals the sum of movements |
-| Recipes per price option and per add-on option; portion cost; food cost % | ✅ | 5.2, new in this release |
-| Automatic stock use when orders are confirmed | ⏳ | 5.3. The Recipes screen says this plainly |
-| Stock counts, wastage, adjustments, low-stock list | ⏳ | 5.4 |
-| Suppliers, purchase orders, weighted-average cost | ⏳ | 5.5 |
-| Food cost report (expected against actual use) | ⏳ | 5.6 |
- 
-The plan feature `inventory` is checked by the server on every inventory read and write. The pricing page still lists inventory as **coming later** until enough of Phase 5 works.
+| Recipes per price option and per add-on option; portion cost; food cost % | ✅ | 5.2 |
+| Automatic stock use when orders are confirmed; put back when a platform order is cancelled | ✅ | 5.3. Never blocks a sale: stock may go below zero and is flagged |
+| Stock counts, wastage, adjustments, low-stock list | ✅ | 5.4. Low stock is also on the dashboard; no email or WhatsApp alert |
+| Suppliers, purchase orders received in parts, weighted-average cost | ✅ | 5.5. The restaurant sends the order itself (copy the text); no supplier bills or payments |
+| Food cost report (expected against actual use) | ✅ | 5.6. Per outlet, up to 92 days |
+
+The plan feature `inventory` is checked by the server on every inventory read and write, and is listed as available on the plans (D-235).
+
+**Worked example** (the same figures are checked by tests). Paneer costs ₹400 a kg. The month begins with 2 kg and 3 kg is bought. Ten half tikkas are sold at ₹180, each using 150 g: 1.5 kg expected, ₹600 of ₹1,800 = **33.3 %**. 200 g is thrown away and a count finds 3.1 kg. Really used: 2 + 3 − 3.1 = 1.9 kg, 400 g (₹160) more than the recipes explain, half of it recorded as waste. Actual food cost: ₹760 = **42.2 %**.
  
 ### 2.7 Operator (Super Admin)
  

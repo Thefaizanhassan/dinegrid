@@ -31,79 +31,75 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../components/Icon';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextField } from '../components/ui';
-import { ApiError, api, errorMessage } from '../lib/api';
+import {
+  Alert,
+  FilterSelect,
+  Loading,
+  PageHeader,
+  SelectField,
+  StatusBadge,
+  TextField,
+} from '../components/ui';
+import { api, errorMessage } from '../lib/api';
 import { formatDateTime, formatInr } from '../lib/format';
 import { fieldErrors } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
+import { costText as costOf } from '../lib/purchasing';
 import { useSession } from '../lib/session';
+import { FoodCostReport } from './inventory/FoodCostReport';
+import { PurchaseOrders, Suppliers } from './inventory/Purchasing';
+import { FoodCost, gated, PlanGate, type Message } from './inventory/shared';
+import { ChangeForm, CountForm } from './inventory/StockForms';
 
-type Message = { kind: 'error' | 'success'; text: string } | null;
-type Tab = 'stock' | 'ingredients' | 'recipes';
+type Tab = 'stock' | 'orders' | 'food-cost' | 'ingredients' | 'recipes' | 'suppliers';
 const TAB_LABELS: Record<Tab, string> = {
   stock: 'Stock at an outlet',
+  orders: 'Purchase orders',
+  'food-cost': 'Food cost',
   ingredients: 'Ingredients',
   recipes: 'Recipes',
+  suppliers: 'Suppliers',
 };
 
-/** Answers `null` when the restaurant's plan has no inventory, so the page can say so. */
-async function gated<T>(load: Promise<T>): Promise<T | null> {
-  try {
-    return await load;
-  } catch (e) {
-    if (e instanceof ApiError && e.code === 'FEATURE_NOT_IN_PLAN') return null;
-    throw e;
-  }
-}
+const TABS = Object.keys(TAB_LABELS) as Tab[];
 
 /**
- * Inventory (Tasks 5.1 and 5.2, D-222, D-223): the restaurant's ingredients, each outlet's
- * stock of them kept as a ledger of movements, and recipes with the cost of a portion.
- * Ingredients and recipes are shared by every outlet, so only people who work at every
- * outlet change them; stock is per outlet.
+ * Inventory (Phase 5, D-222, D-223, D-232 to D-235): per outlet its stock as a ledger of
+ * movements, purchase orders and food cost; for the whole restaurant its ingredients,
+ * recipes and suppliers, which only people who work at every outlet change.
  */
 export function InventoryPage() {
   const { can, active } = useSession();
   const [tab, setTab] = useState<Tab>('stock');
   const { branch, picker } = useOutlet();
   const manage = can('inventory.manage');
+  // Ingredients, recipes and suppliers belong to the whole restaurant.
+  const shared = manage && !!active?.allBranches;
   return (
     <>
       <PageHeader title="Inventory" />
       <div className="segmented" role="group" aria-label="Show">
-        {(['stock', 'ingredients', 'recipes'] as const).map((t) => (
+        {TABS.map((t) => (
           <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
             {TAB_LABELS[t]}
           </button>
         ))}
       </div>
-      {tab === 'stock' ? (
-        <>
-          {picker}
-          {branch ? <OutletStock key={branch.id} branch={branch} manage={manage} /> : null}
-        </>
-      ) : tab === 'ingredients' ? (
-        <Ingredients editable={manage && !!active?.allBranches} />
+      {tab === 'stock' || tab === 'orders' || tab === 'food-cost' ? picker : null}
+      {tab === 'ingredients' ? (
+        <Ingredients editable={shared} />
+      ) : tab === 'recipes' ? (
+        <Recipes editable={shared} />
+      ) : tab === 'suppliers' ? (
+        <Suppliers editable={shared} />
+      ) : !branch ? null : tab === 'orders' ? (
+        <PurchaseOrders key={branch.id} branch={branch} manage={manage} />
+      ) : tab === 'food-cost' ? (
+        <FoodCostReport key={branch.id} branch={branch} />
       ) : (
-        <Recipes editable={manage && !!active?.allBranches} />
+        <OutletStock key={branch.id} branch={branch} manage={manage} />
       )}
     </>
-  );
-}
-
-function PlanGate() {
-  const { can } = useSession();
-  return (
-    <section className="panel">
-      <p className="empty">
-        Inventory is part of the Professional and Enterprise plans. Your plan does not include it.{' '}
-        {can('subscription.manage') ? (
-          <Link to="/subscription">See plans on the Subscription page.</Link>
-        ) : (
-          'Ask the restaurant owner to move up a plan.'
-        )}
-      </p>
-    </section>
   );
 }
 
@@ -121,11 +117,14 @@ function OutletStock({ branch, manage }: { branch: BranchDto; manage: boolean })
   );
   const [message, setMessage] = useState<Message>(null);
   const [history, setHistory] = useState<string | null>(null);
+  const [counting, setCounting] = useState(false);
+  const [show, setShow] = useState<'all' | 'low'>('all');
 
   if (data.loading && data.data === undefined) return <Loading />;
   if (data.error) return <Alert>{data.error}</Alert>;
   if (!data.data) return <PlanGate />;
   const { lines, totalValueMinor, lowCount } = data.data;
+  const shown = show === 'low' ? lines.filter((l) => l.flag !== null) : lines;
 
   function done(text: string) {
     setMessage({ kind: 'success', text });
@@ -141,11 +140,41 @@ function OutletStock({ branch, manage }: { branch: BranchDto; manage: boolean })
           <p className="small muted">
             Value {formatInr(totalValueMinor)} · {lowCount} low
           </p>
+          {lines.length > 0 && !counting ? (
+            <div className="section__actions">
+              <FilterSelect
+                label="Show"
+                value={show}
+                options={[
+                  ['all', 'All'],
+                  ['low', 'Low only'],
+                ]}
+                onChange={(e) => setShow(e.target.value as 'all' | 'low')}
+              />
+              {manage ? (
+                <button type="button" className="primary small" onClick={() => setCounting(true)}>
+                  Count stock
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         {lines.length === 0 ? (
           <p className="empty">
             No ingredients yet. Add them under Ingredients, then set each one’s opening stock here.
           </p>
+        ) : counting ? (
+          <CountForm
+            branch={branch}
+            lines={lines}
+            onCancel={() => setCounting(false)}
+            onDone={(text) => {
+              setCounting(false);
+              done(text);
+            }}
+          />
+        ) : shown.length === 0 ? (
+          <p className="empty">Nothing is low.</p>
         ) : (
           <table className="table table--stack">
             <thead>
@@ -158,7 +187,7 @@ function OutletStock({ branch, manage }: { branch: BranchDto; manage: boolean })
               </tr>
             </thead>
             <tbody>
-              {lines.map((line) => (
+              {shown.map((line) => (
                 <StockRow
                   key={line.ingredient.id}
                   branch={branch}
@@ -195,7 +224,12 @@ function StockRow({
   showHistory: boolean;
 }) {
   const { ingredient } = line;
-  const [editing, setEditing] = useState<'opening' | 'reorder' | null>(null);
+  const [editing, setEditing] = useState<'opening' | 'reorder' | 'change' | null>(null);
+  const close = () => setEditing(null);
+  const saved = (text: string) => {
+    close();
+    onDone(text);
+  };
   return (
     <>
       <tr>
@@ -204,10 +238,10 @@ function StockRow({
           {ingredient.category ? (
             <span className="small muted"> · {ingredient.category}</span>
           ) : null}
-          {line.low ? (
+          {line.flag ? (
             <>
               {' '}
-              <StatusBadge status="low" />
+              <StatusBadge status={line.flag} />
             </>
           ) : null}
         </td>
@@ -229,6 +263,11 @@ function StockRow({
               Reorder level
             </button>
           ) : null}
+          {manage && line.started ? (
+            <button type="button" className="small" onClick={() => setEditing('change')}>
+              Waste or adjust
+            </button>
+          ) : null}
           {line.started ? (
             <button type="button" className="small" aria-expanded={showHistory} onClick={onHistory}>
               History
@@ -239,16 +278,17 @@ function StockRow({
       {editing ? (
         <tr>
           <td colSpan={5}>
-            <QuantityForm
-              branch={branch}
-              line={line}
-              kind={editing}
-              onCancel={() => setEditing(null)}
-              onDone={(text) => {
-                setEditing(null);
-                onDone(text);
-              }}
-            />
+            {editing === 'change' ? (
+              <ChangeForm branch={branch} line={line} onCancel={close} onDone={saved} />
+            ) : (
+              <QuantityForm
+                branch={branch}
+                line={line}
+                kind={editing}
+                onCancel={close}
+                onDone={saved}
+              />
+            )}
           </td>
         </tr>
       ) : null}
@@ -528,7 +568,7 @@ function Ingredients({ editable }: { editable: boolean }) {
 /** Cost per kg, litre or piece, as people price ingredients. */
 function costText(i: Pick<IngredientDto, 'costPer1000Minor' | 'unit'>): string {
   if (i.costPer1000Minor === 0) return '—';
-  return `₹${costInput(i.costPer1000Minor, i.unit)} ${costLabel(i.unit)}`;
+  return costOf(i.costPer1000Minor, i.unit);
 }
 
 function IngredientRow({
@@ -715,18 +755,6 @@ type Kind = 'variant' | 'addon_option';
 type DraftLine = { key: number; ingredientId: string; quantity: string };
 let draftKey = 0;
 
-/** Food cost of a portion, flagged at or above FOOD_COST_HIGH_BPS of the price. */
-function FoodCost({ bps }: { bps: number | null }) {
-  if (bps === null) return <span className="muted">—</span>;
-  const high = bps >= FOOD_COST_HIGH_BPS;
-  return (
-    <span className={high ? 'food-cost food-cost--high' : 'food-cost'}>
-      {formatFoodCost(bps)}
-      {high ? <span className="visually-hidden"> (high)</span> : null}
-    </span>
-  );
-}
-
 function Recipes({ editable }: { editable: boolean }) {
   const data = useLoad((signal) => gated(api.get<RecipesDto>('/tenant/recipes', signal)), []);
   const ingredients = useLoad(
@@ -788,8 +816,8 @@ function Recipes({ editable }: { editable: boolean }) {
         </div>
         <p className="small muted">
           What one portion uses, and what it costs at today’s ingredient costs. Food cost of{' '}
-          {formatFoodCost(FOOD_COST_HIGH_BPS)} of the price or more is marked. Stock is not yet
-          taken when orders are confirmed: that comes next.
+          {formatFoodCost(FOOD_COST_HIGH_BPS)} of the price or more is marked. Confirming an order
+          takes its dishes’ ingredients out of the outlet’s stock.
         </p>
         {!editable ? (
           <p className="small muted">

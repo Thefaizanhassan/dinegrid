@@ -38,6 +38,7 @@ import { activeBranch, getTable } from '../tables/service';
 import { activeTableSql } from '../assignments/repo';
 import * as branchRepo from '../branches/repo';
 import { settingsOf } from '../branches/settings';
+import { stockForOrder } from '../inventory/service';
 import * as kitchenRepo from '../kitchen/repo';
 import * as realtime from '../realtime/repo';
 import * as staffRepo from '../staff/repo';
@@ -326,6 +327,7 @@ export async function placeOrder(
   // Read inside the batch: the outlet's setting when the order is stored decides.
   const autoConfirm = branchRepo.autoConfirmSql(tdb, row.dining.branchId);
   const { lineRows, addonRows } = rowsFor(orderId, pricing);
+  const useStock = await stockForOrder(tdb, { id: orderId, branchId: row.dining.branchId }, now);
 
   try {
     await runBatch(db, [
@@ -367,8 +369,10 @@ export async function placeOrder(
       ),
       repo.insertLines(tdb, lineRows),
       ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
-      // Confirmed automatically (Task 3.2): straight to the kitchen; otherwise selects nothing.
+      // Confirmed automatically (Task 3.2): straight to the kitchen and out of stock (Task
+      // 5.3); otherwise both select nothing.
       kitchenRepo.queueOrder(tdb, orderId, now),
+      ...useStock,
       diningRepo.touchSession(tdb, row.dining.id, now),
       realtime.outboxEvent(
         tdb,
@@ -590,6 +594,10 @@ export async function decideOrder(
   if (row.order.status !== 'placed') throw alreadyDecided(row.order.status);
   const userId = actor.userId;
   if (!userId) throw errors.forbidden();
+  const useStock =
+    decision.status === 'confirmed'
+      ? await stockForOrder(tdb, { id, branchId: row.order.branchId }, now)
+      : [];
   try {
     await runBatch(tdb.db, [
       batchAssertion(tdb.db, 'order_placed', repo.isPlacedSql(tdb, id)),
@@ -602,6 +610,8 @@ export async function decideOrder(
       ),
       // A confirmed order goes to the kitchen in the same batch (Task 3.3).
       ...(decision.status === 'confirmed' ? [kitchenRepo.queueOrder(tdb, id, now)] : []),
+      // …and its ingredients leave the stock (Task 5.3).
+      ...useStock,
       // An order from an integration: tell the partner it was accepted or turned down.
       ...(row.order.integrationId
         ? [
@@ -739,6 +749,7 @@ export async function takeOrder(
   const sessionId = open?.id ?? newId();
   const orderId = newId();
   const { lineRows, addonRows } = rowsFor(orderId, pricing);
+  const useStock = await stockForOrder(tdb, { id: orderId, branchId: table.branchId }, now);
 
   try {
     await runBatch(tdb.db, [
@@ -786,6 +797,7 @@ export async function takeOrder(
       repo.insertLines(tdb, lineRows),
       ...(addonRows.length > 0 ? [repo.insertAddons(tdb, addonRows)] : []),
       kitchenRepo.queueOrder(tdb, orderId, now),
+      ...useStock,
       diningRepo.touchSession(tdb, sessionId, now),
       auditEntry(
         tdb.db,

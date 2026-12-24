@@ -56,7 +56,7 @@ restaurant's ids → 404.
 | Collecting the subscription fee from restaurants | **Manual**: the Super Admin marks the period; no billing gateway for DineGrid itself |
 | Approving integration requests | **Manual** by design (Super Admin) |
 | Printing | Browser print; no direct thermal-printer driver |
-| Inventory, recipes, procurement (Phase 5 onward) | Not built |
+| Inventory, recipes, stock use, counts, purchase orders, food cost (Phase 5) | Implemented and tested, including simultaneous confirmations and deliveries. Not yet used by a real kitchen: check the first week's counts against the shelves |
 
 ## What a person should check before going live
 

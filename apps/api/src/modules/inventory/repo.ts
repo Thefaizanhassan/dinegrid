@@ -1,12 +1,20 @@
-import type { IngredientStatus, StockMovementKind } from '@dinegrid/shared';
+import {
+  STOCK_QUANTITY_MAX,
+  type IngredientStatus,
+  type StockMovementKind,
+} from '@dinegrid/shared';
 import { and, asc, desc, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import {
   addonGroups,
   addonOptions,
+  branches,
   ingredients,
   menuCategories,
   menuItems,
   menuItemVariants,
+  orderItemAddons,
+  orderItems,
+  orders,
   recipeLines,
   stockLevels,
   stockMovements,
@@ -14,6 +22,7 @@ import {
 } from '../../db/schema';
 import { qualified } from '../../db/schema/helpers';
 import type { TenantDb } from '../../db/tenant';
+import { newId } from '../../lib/id';
 
 // ---------------------------------------------------------------- ingredients
 
@@ -122,10 +131,16 @@ export function setIngredientStatus(
 
 // ---------------------------------------------------------------- stock
 
-/** Every active ingredient with its balance in the outlet (no row yet: not started). */
+/** Every active ingredient with its balance in the outlet and whether its stock ever moved. */
 export function branchStock(tdb: TenantDb, branchId: string) {
   return tdb.db
-    .select({ ingredient: ingredients, level: stockLevels })
+    .select({
+      ingredient: ingredients,
+      level: stockLevels,
+      started: sql<number>`EXISTS (SELECT 1 FROM ${stockMovements} m
+        WHERE m.tenant_id = ${qualified(ingredients.tenantId)} AND m.branch_id = ${branchId}
+          AND m.ingredient_id = ${qualified(ingredients.id)})`,
+    })
     .from(ingredients)
     .leftJoin(
       stockLevels,
@@ -229,6 +244,293 @@ export function moveStock(
         ${movement.sourceId}, ${movement.userId}, ${now}`,
   );
   return [level, row] as const;
+}
+
+/** Where a set of movements comes from: rows of (ingredient_id, source_id, delta, cost, reason, ord). */
+type Movements = {
+  branchId: string;
+  kind: StockMovementKind;
+  /** SELECT with the columns above, read inside the batch. */
+  deltas: SQL;
+  /** The source ids `deltas` can have, as a parenthesised list or subquery. */
+  sources: SQL;
+  /** SQL for the user id, or a value. */
+  by: SQL;
+  /** Leaves out ingredients whose balance would pass the ledger's bounds, instead of failing. */
+  neverFail?: boolean;
+  now: number;
+};
+
+/**
+ * Many movements at once, in three statements for one batch: make sure each balance exists,
+ * write the movements with the balance after each, then add them to the balances. Like
+ * `moveStock`, the balance equals the ledger whatever else moves stock at the same time;
+ * the unique (kind, source, ingredient) stops the same cause from moving stock twice.
+ */
+export function moveMany(tdb: TenantDb, m: Movements) {
+  const ensure = tdb.db.insert(stockLevels).select(
+    sql`SELECT DISTINCT ${tdb.tenantId}, ${m.branchId}, d.ingredient_id, 0, NULL, ${m.now}
+        FROM (${m.deltas}) d WHERE true
+        ON CONFLICT DO NOTHING`,
+  );
+  // A UUIDv7 per row, in ledger order: this moment, a sequence, then randomness.
+  const id = sql`${newId().slice(0, 15)} || printf('%03x', x.seq % 4096) || '-8'
+    || substr(lower(hex(randomblob(2))), 1, 3) || '-' || lower(hex(randomblob(6)))`;
+  const bound = sql.raw(String(STOCK_QUANTITY_MAX));
+  const insert = tdb.db.insert(stockMovements).select(
+    sql`SELECT ${id}, ${tdb.tenantId}, ${m.branchId}, x.ingredient_id, ${m.kind}, x.delta,
+          x.balance, x.cost, x.reason, x.source_id, ${m.by}, ${m.now}
+        FROM (SELECT d.*,
+            l.quantity + sum(d.delta) OVER (PARTITION BY d.ingredient_id ORDER BY d.ord
+              ROWS UNBOUNDED PRECEDING) AS balance,
+            l.quantity + sum(d.delta) OVER (PARTITION BY d.ingredient_id) AS final,
+            row_number() OVER (ORDER BY d.ord, d.ingredient_id) AS seq
+          FROM (${m.deltas}) d
+          JOIN ${stockLevels} l ON l.tenant_id = ${tdb.tenantId}
+            AND l.branch_id = ${m.branchId} AND l.ingredient_id = d.ingredient_id) x
+        WHERE ${m.neverFail ? sql`x.final BETWEEN -${bound} AND ${bound}` : sql`true`}
+        ORDER BY x.seq`,
+  );
+  const moved = sql`FROM ${stockMovements} m WHERE m.kind = ${m.kind} AND m.source_id IS NOT NULL
+    AND m.source_id IN ${m.sources} AND m.tenant_id = ${tdb.tenantId}`;
+  const update = tdb.db
+    .update(stockLevels)
+    .set({
+      quantity: sql`${stockLevels.quantity} + (SELECT sum(m.quantity) ${moved}
+        AND m.ingredient_id = ${qualified(stockLevels.ingredientId)})`,
+      updatedAt: m.now,
+    })
+    .where(
+      tdb.scope(
+        stockLevels.tenantId,
+        eq(stockLevels.branchId, m.branchId),
+        sql`${stockLevels.ingredientId} IN (SELECT m.ingredient_id ${moved})`,
+      ),
+    );
+  return [ensure, insert, update] as const;
+}
+
+const linesOfOrder = (tdb: TenantDb, orderId: string) =>
+  sql`(SELECT oi.id FROM ${orderItems} oi
+    WHERE oi.tenant_id = ${tdb.tenantId} AND oi.order_id = ${orderId})`;
+
+const deciderOf = (tdb: TenantDb, orderId: string) =>
+  sql`(SELECT o.decided_by_user_id FROM ${orders} o
+    WHERE o.tenant_id = ${tdb.tenantId} AND o.id = ${orderId})`;
+
+/**
+ * Task 5.3 (D-232): a confirmed order takes what its recipes use out of the outlet's stock,
+ * one movement per order line and ingredient (the dish's recipe and its add-ons' together).
+ * Goes after the order's lines and status in the same batch, and takes nothing unless the
+ * order is confirmed by then. It never refuses an order: stock may go below zero.
+ */
+export function useStock(tdb: TenantDb, order: { id: string; branchId: string }, now: number) {
+  const lines = sql`FROM ${orderItems} oi
+    JOIN ${orders} o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id`;
+  const confirmed = sql`oi.tenant_id = ${tdb.tenantId} AND oi.order_id = ${order.id}
+    AND o.status = 'confirmed'`;
+  return moveMany(tdb, {
+    branchId: order.branchId,
+    kind: 'sale',
+    deltas: sql`SELECT u.ingredient_id, u.line_id AS source_id, -sum(u.used) AS delta,
+          i.cost_per_1000_minor AS cost, 'Order #' || u.number AS reason, u.line_number AS ord
+        FROM (
+          SELECT oi.id AS line_id, oi.line_number, o.number, r.ingredient_id,
+            r.quantity * oi.quantity AS used
+          ${lines}
+          JOIN ${recipeLines} r ON r.variant_id = oi.variant_id AND r.tenant_id = oi.tenant_id
+          WHERE ${confirmed}
+          UNION ALL
+          SELECT oi.id, oi.line_number, o.number, r.ingredient_id, r.quantity * oi.quantity
+          ${lines}
+          JOIN ${orderItemAddons} a ON a.order_item_id = oi.id AND a.tenant_id = oi.tenant_id
+          JOIN ${recipeLines} r ON r.addon_option_id = a.option_id AND r.tenant_id = oi.tenant_id
+          WHERE ${confirmed}
+        ) u
+        JOIN ${ingredients} i ON i.id = u.ingredient_id AND i.tenant_id = ${tdb.tenantId}
+        GROUP BY u.line_id, u.ingredient_id`,
+    sources: linesOfOrder(tdb, order.id),
+    by: deciderOf(tdb, order.id),
+    neverFail: true,
+    now,
+  });
+}
+
+/**
+ * A cancelled order puts back exactly what it took, at the cost it was taken at (Task 5.3).
+ * An order that took nothing puts nothing back, whatever the plan or recipes are now.
+ */
+export function returnStock(
+  tdb: TenantDb,
+  order: { id: string; branchId: string },
+  userId: string | null,
+  now: number,
+) {
+  return moveMany(tdb, {
+    branchId: order.branchId,
+    kind: 'sale_reversal',
+    deltas: sql`SELECT s.ingredient_id, s.source_id, -s.quantity AS delta,
+          s.cost_per_1000_minor AS cost, s.reason, oi.line_number AS ord
+        FROM ${stockMovements} s
+        JOIN ${orderItems} oi ON oi.id = s.source_id AND oi.tenant_id = s.tenant_id
+        JOIN ${orders} o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id
+        WHERE s.tenant_id = ${tdb.tenantId} AND s.kind = 'sale' AND s.source_id IS NOT NULL
+          AND s.source_id IN ${linesOfOrder(tdb, order.id)} AND o.status = 'cancelled'`,
+    sources: linesOfOrder(tdb, order.id),
+    by: sql`${userId}`,
+    neverFail: true,
+    now,
+  });
+}
+
+/**
+ * Task 5.5 (D-234): a delivery. First the ingredients' costs become the average of what
+ * every outlet holds and what arrived, weighted by quantity (`weightedAverageCost` in
+ * shared; stock below zero counts as none, a cost never set is replaced), then the stock
+ * goes up, one `receipt` movement per ingredient at the price paid.
+ */
+export function receiveStock(
+  tdb: TenantDb,
+  receipt: {
+    id: string;
+    branchId: string;
+    lines: readonly { ingredientId: string; quantity: number; costPer1000Minor: number }[];
+    reason: string;
+    userId: string;
+    now: number;
+  },
+) {
+  const json = JSON.stringify(
+    receipt.lines.map((l) => ({ i: l.ingredientId, q: l.quantity, c: l.costPer1000Minor })),
+  );
+  const cost = qualified(ingredients.costPer1000Minor);
+  const costs = tdb.db
+    .update(ingredients)
+    .set({
+      costPer1000Minor: sql`(SELECT (h.held * ${cost} + h.q * h.c + (h.held + h.q) / 2) / (h.held + h.q)
+        FROM (SELECT json_extract(j.value, '$.q') AS q, json_extract(j.value, '$.c') AS c,
+            CASE WHEN ${cost} = 0 THEN 0 ELSE (SELECT coalesce(sum(max(l.quantity, 0)), 0)
+              FROM ${stockLevels} l WHERE l.tenant_id = ${tdb.tenantId}
+                AND l.ingredient_id = ${qualified(ingredients.id)}) END AS held
+          FROM json_each(${json}) j
+          WHERE json_extract(j.value, '$.i') = ${qualified(ingredients.id)}) h)`,
+      updatedAt: receipt.now,
+    })
+    .where(
+      tdb.scope(
+        ingredients.tenantId,
+        sql`${ingredients.id} IN (SELECT json_extract(value, '$.i') FROM json_each(${json}))`,
+      ),
+    );
+  const stock = moveMany(tdb, {
+    branchId: receipt.branchId,
+    kind: 'receipt',
+    deltas: sql`SELECT i.id AS ingredient_id, ${receipt.id} AS source_id,
+          json_extract(j.value, '$.q') AS delta, json_extract(j.value, '$.c') AS cost,
+          ${receipt.reason} AS reason, j.key AS ord
+        FROM json_each(${json}) j
+        JOIN ${ingredients} i ON i.id = json_extract(j.value, '$.i')
+          AND i.tenant_id = ${tdb.tenantId}`,
+    sources: sql`(${receipt.id})`,
+    by: sql`${receipt.userId}`,
+    now: receipt.now,
+  });
+  return [costs, ...stock] as const;
+}
+
+/** Task 5.4: a count sets each balance to what was found; the difference is the movement. */
+export function countStock(
+  tdb: TenantDb,
+  count: {
+    requestId: string;
+    branchId: string;
+    lines: readonly { ingredientId: string; quantity: number }[];
+    reason: string | null;
+    userId: string;
+    now: number;
+  },
+) {
+  const json = JSON.stringify(count.lines.map((l) => ({ i: l.ingredientId, q: l.quantity })));
+  return moveMany(tdb, {
+    branchId: count.branchId,
+    kind: 'count',
+    deltas: sql`SELECT i.id AS ingredient_id, ${count.requestId} AS source_id,
+          json_extract(j.value, '$.q') - coalesce((SELECT c.quantity FROM ${stockLevels} c
+            WHERE c.tenant_id = i.tenant_id AND c.branch_id = ${count.branchId}
+              AND c.ingredient_id = i.id), 0) AS delta,
+          i.cost_per_1000_minor AS cost, ${count.reason} AS reason, j.key AS ord
+        FROM json_each(${json}) j
+        JOIN ${ingredients} i ON i.id = json_extract(j.value, '$.i')
+          AND i.tenant_id = ${tdb.tenantId}`,
+    sources: sql`(${count.requestId})`,
+    by: sql`${count.userId}`,
+    now: count.now,
+  });
+}
+
+/** Whether a request already moved stock (the browser sent it twice). */
+export async function sourceUsed(tdb: TenantDb, kind: StockMovementKind, sourceId: string) {
+  const row = await tdb.db
+    .select({ id: stockMovements.id })
+    .from(stockMovements)
+    .where(
+      tdb.scope(
+        stockMovements.tenantId,
+        eq(stockMovements.kind, kind),
+        eq(stockMovements.sourceId, sourceId),
+      ),
+    )
+    .limit(1)
+    .get();
+  return row !== undefined;
+}
+
+/** Stock low or below zero in the given outlets (null: all), below zero first; `total` on each row. */
+export function lowStock(tdb: TenantDb, branchIds: string[] | null, limit: number) {
+  return tdb.db
+    .select({
+      branchId: branches.id,
+      branchName: branches.name,
+      ingredientId: ingredients.id,
+      name: ingredients.name,
+      unit: ingredients.unit,
+      quantity: stockLevels.quantity,
+      reorderLevel: stockLevels.reorderLevel,
+      total: sql<number>`count(*) OVER ()`,
+    })
+    .from(stockLevels)
+    .innerJoin(
+      ingredients,
+      and(
+        eq(ingredients.id, stockLevels.ingredientId),
+        eq(ingredients.tenantId, stockLevels.tenantId),
+        eq(ingredients.status, 'active'),
+      ),
+    )
+    .innerJoin(
+      branches,
+      and(
+        eq(branches.id, stockLevels.branchId),
+        eq(branches.tenantId, stockLevels.tenantId),
+        eq(branches.status, 'active'),
+      ),
+    )
+    .where(
+      tdb.scope(
+        stockLevels.tenantId,
+        sql`(${stockLevels.quantity} < 0 OR ${stockLevels.quantity} <= ${stockLevels.reorderLevel})`,
+        branchIds === null
+          ? undefined
+          : sql`${stockLevels.branchId} IN (SELECT value FROM json_each(${JSON.stringify(branchIds)}))`,
+      ),
+    )
+    .orderBy(
+      sql`${stockLevels.quantity} >= 0`,
+      sql`${stockLevels.quantity} * 1.0 / max(coalesce(${stockLevels.reorderLevel}, 1), 1)`,
+      sql`lower(${ingredients.name})`,
+    )
+    .limit(limit)
+    .all();
 }
 
 /** Whether the outlet has any movement for the ingredient (then opening stock is set). */
@@ -503,7 +805,7 @@ export function allIngredientsActive(tdb: TenantDb, ids: readonly string[]): SQL
   return sql`(SELECT count(*) FROM ${ingredients}
     WHERE ${ingredients.tenantId} = ${tdb.tenantId}
       AND ${ingredients.status} = 'active'
-      AND ${inArray(ingredients.id, [...ids])}) = ${ids.length}`;
+      AND ${ingredients.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))) = ${ids.length}`;
 }
 
 export async function usedInRecipes(tdb: TenantDb, ingredientId: string): Promise<boolean> {
@@ -521,4 +823,88 @@ export function notInRecipes(tdb: TenantDb, ingredientId: string): SQL {
   return sql`NOT EXISTS (SELECT 1 FROM ${recipeLines}
     WHERE ${recipeLines.tenantId} = ${tdb.tenantId}
       AND ${recipeLines.ingredientId} = ${ingredientId})`;
+}
+
+// ---------------------------------------------------------------- food cost (Task 5.6)
+
+type Period = { branchId: string; from: number; to: number };
+
+/** Confirmed orders decided in the period, by price option, with what their recipes cost. */
+export function dishFigures(tdb: TenantDb, { branchId, from, to }: Period) {
+  const taken = sql`(SELECT m.source_id, sum(-m.quantity * m.cost_per_1000_minor) AS cost
+    FROM ${stockMovements} m
+    WHERE m.tenant_id = ${tdb.tenantId} AND m.branch_id = ${branchId}
+      AND m.created_at >= ${from} AND m.created_at < ${to} AND m.kind = 'sale'
+    GROUP BY m.source_id)`;
+  const sales = sql`CASE WHEN o.tax_inclusive THEN oi.subtotal_minor - oi.tax_minor
+    ELSE oi.subtotal_minor END`;
+  return tdb.db.all<{
+    key: string;
+    name: string;
+    variantName: string;
+    quantity: number;
+    recipeQuantity: number;
+    salesMinor: number;
+    recipeSalesMinor: number;
+    cost1000: number;
+  }>(sql`SELECT coalesce(oi.variant_id, 'name:' || oi.item_name || ' · ' || oi.variant_name) AS key,
+      max(oi.item_name) AS name, max(oi.variant_name) AS variantName,
+      sum(oi.quantity) AS quantity,
+      sum(CASE WHEN t.source_id IS NULL THEN 0 ELSE oi.quantity END) AS recipeQuantity,
+      sum(${sales}) AS salesMinor,
+      sum(CASE WHEN t.source_id IS NULL THEN 0 ELSE ${sales} END) AS recipeSalesMinor,
+      coalesce(sum(t.cost), 0) AS cost1000
+    FROM ${orderItems} oi
+    JOIN ${orders} o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id
+    LEFT JOIN ${taken} t ON t.source_id = oi.id
+    WHERE o.tenant_id = ${tdb.tenantId} AND o.branch_id = ${branchId} AND o.status = 'confirmed'
+      AND o.decided_at >= ${from} AND o.decided_at < ${to}
+    GROUP BY 1
+    ORDER BY salesMinor DESC, name
+    LIMIT 500`);
+}
+
+/**
+ * The outlet's ledger in the period, by ingredient. The balance when it began is today's
+ * less everything since, so only movements from `from` on are read.
+ */
+export function ingredientFigures(tdb: TenantDb, { branchId, from, to }: Period) {
+  const total = (kinds: SQL, value: SQL) =>
+    sql`coalesce(sum(CASE WHEN m.created_at < ${to} AND m.kind IN ${kinds} THEN ${value} END), 0)`;
+  const q = sql`m.quantity`;
+  const cost = sql`m.quantity * m.cost_per_1000_minor`;
+  const sale = sql`('sale', 'sale_reversal')`;
+  const corrected = sql`('count', 'adjustment')`;
+  return tdb.db.all<{
+    id: string;
+    name: string;
+    unit: 'g' | 'ml' | 'pc';
+    openingQuantity: number;
+    addedQuantity: number;
+    saleQuantity: number;
+    wastageQuantity: number;
+    correctedQuantity: number;
+    counts: number;
+    sale1000: number;
+    wastage1000: number;
+    corrected1000: number;
+  }>(sql`SELECT i.id, i.name, i.unit,
+      l.quantity - coalesce(sum(m.quantity), 0) AS openingQuantity,
+      ${total(sql`('opening', 'receipt')`, q)} AS addedQuantity,
+      ${total(sale, q)} AS saleQuantity,
+      ${total(sql`('wastage')`, q)} AS wastageQuantity,
+      ${total(corrected, q)} AS correctedQuantity,
+      ${total(sql`('count')`, sql`1`)} AS counts,
+      ${total(sale, cost)} AS sale1000,
+      ${total(sql`('wastage')`, cost)} AS wastage1000,
+      ${total(corrected, cost)} AS corrected1000
+    FROM ${stockLevels} l
+    JOIN ${ingredients} i ON i.id = l.ingredient_id AND i.tenant_id = l.tenant_id
+    LEFT JOIN ${stockMovements} m ON m.tenant_id = l.tenant_id AND m.branch_id = l.branch_id
+      AND m.ingredient_id = l.ingredient_id AND m.created_at >= ${from}
+    WHERE l.tenant_id = ${tdb.tenantId} AND l.branch_id = ${branchId}
+    GROUP BY i.id
+    HAVING openingQuantity <> 0
+      OR sum(CASE WHEN m.created_at < ${to} THEN 1 ELSE 0 END) > 0
+    ORDER BY lower(i.name)`);
 }

@@ -1,5 +1,6 @@
 import {
   changeText,
+  formatQuantity,
   ORDER_SOURCE_LABELS,
   ROLE_LABELS,
   type TenantDashboardDto,
@@ -78,6 +79,7 @@ export function DashboardPage() {
     .filter((g) => g.links.length > 0 && g.title !== 'Platform');
   const today = figures.data?.today;
   const days = figures.data?.days ?? [];
+  const lowStock = figures.data?.lowStock;
   const yesterday = days[days.length - 2];
   const money = today?.salesMinor !== null && today?.salesMinor !== undefined;
   const peak = Math.max(1, ...days.map((d) => (money ? (d.salesMinor ?? 0) : d.orders)));
@@ -202,6 +204,35 @@ export function DashboardPage() {
       ) : null}
 
       <div className="dash-cards">
+        {lowStock && lowStock.total > 0 ? (
+          <section className="card dash-card">
+            <div className="dash-card__head">
+              <span className="dash-card__icon">
+                <Icon name="layers" size={20} />
+              </span>
+              <h2>Low stock</h2>
+              <Link className="dash-card__more" to="/inventory">
+                Inventory →
+              </Link>
+            </div>
+            <ul className="low-stock">
+              {lowStock.lines.map((l) => (
+                <li key={`${l.branchId}:${l.ingredient.id}`}>
+                  <Link to={`/inventory?outlet=${l.branchId}`}>{l.ingredient.name}</Link>
+                  <span className="small muted"> · {l.branchName}</span>
+                  <strong className={l.quantity < 0 ? 'low-stock__below' : undefined}>
+                    {formatQuantity(l.quantity, l.ingredient.unit)}
+                  </strong>
+                </li>
+              ))}
+            </ul>
+            {lowStock.total > lowStock.lines.length ? (
+              <p className="small muted">
+                and {lowStock.total - lowStock.lines.length} more on the Inventory page
+              </p>
+            ) : null}
+          </section>
+        ) : null}
         {canSeeSubscription ? (
           <section className="card dash-card">
             <div className="dash-card__head">

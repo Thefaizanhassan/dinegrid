@@ -172,11 +172,23 @@ This test bill takes a real invoice number and is part of your records.
 ### Restaurant
 
 - **Outlets**, **Tables & QR**, **Kitchen stations**, **Staff**, **Billing settings**, **Profile & branding:** as in Part 1.
-- **Inventory** (Professional and Enterprise): ingredients, stock per outlet, reorder levels, and recipes with what a portion costs. Stock does not go down by itself when dishes are sold yet.
+- **Inventory** (Professional and Enterprise): stock, recipes, purchase orders and food cost. See [Inventory, step by step](#inventory-step-by-step).
 - **Waiter assignments:** who serves which table, who is on duty, each table's history, and handing over all of a waiter's tables at the end of a shift.
 - **Online payments:** your own Razorpay keys. Try it with Razorpay's test keys first.
 - **Integrations:** ask for a Zomato or Swiggy connection. It works only through an authorised partner; until one is connected, use **Platform order**.
 - **Reviews & feedback:** turn on the section guests see once their bill is issued: your Google review and Instagram links, up to 5 other links, and a rating with a message. You read the feedback here.
+
+#### Inventory, step by step
+
+1. **Ingredients:** add what the kitchen uses, with its cost per kg, litre or piece.
+2. **Recipes:** for each size of each dish and each add-on, what one portion uses. You see what a portion costs and its share of the price.
+3. **Stock at an outlet:** set each ingredient's opening stock and the level at which to reorder.
+4. From then on **confirming an order takes its ingredients out of stock**, and cancelling a platform order puts them back. A sale is never stopped: stock can go below zero, and is marked. Dishes without a recipe take nothing.
+5. **Count stock** now and then, best when the kitchen is quiet: type what is on the shelf, and the difference is recorded. Use **Waste or adjust** for spoiled or borrowed goods, with the reason. **History** shows every change.
+6. **Suppliers** and **Purchase orders:** save an order as a draft, **Copy for supplier** and send it yourself (DineGrid does not contact them), then **Mark as sent**. When goods arrive press **Receive delivery**, in one or more parts: stock goes up and the ingredient's cost becomes the average of old and new.
+7. **Food cost:** for any period up to 92 days, what the dishes sold should have used against what was really used. An ingredient shows its real use once it was counted in that period.
+
+Low stock is also listed on the **Dashboard**.
 
 #### Guest menu design
 

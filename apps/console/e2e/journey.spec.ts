@@ -1085,6 +1085,72 @@ test('the owner adds ingredients, sets an outlet’s opening stock and costs a r
   await expect(half).toContainText('31.6%');
 });
 
+test('the owner counts stock, records waste and receives a purchase order in two parts', async () => {
+  // Tasks 5.4 and 5.5. The page is still open on Recipes, with 2.5 kg of paneer in stock.
+  const tab = (name: string) => owner.getByRole('group', { name: 'Show' }).getByText(name);
+  await tab('Stock at an outlet').click();
+  const paneer = owner.getByRole('row', { name: /^Paneer/ });
+  await paneer.getByRole('button', { name: 'Waste or adjust' }).click();
+  const waste = owner.getByRole('form', { name: 'Waste or adjust Paneer' });
+  await waste.getByLabel('Quantity (kg)').fill('0.5');
+  await waste.getByLabel('Reason').fill('Left out overnight');
+  await waste.getByRole('button', { name: 'Save' }).click();
+  await expect(owner.getByText('Paneer: 2 kg in stock now.')).toBeVisible();
+
+  await owner.getByRole('button', { name: 'Count stock' }).click();
+  const count = owner.getByRole('form', { name: 'Stock count' });
+  await count.getByLabel('Paneer counted (kg)').fill('0.9');
+  await expect(count.getByRole('row', { name: /Paneer/ })).toContainText('−1.1 kg');
+  await count.getByRole('button', { name: 'Save count' }).click();
+  await expect(owner.getByText('Count saved for 1 ingredient.')).toBeVisible();
+  await expect(paneer).toContainText('900 g');
+  await expect(paneer).toContainText(/low/i);
+
+  // Low stock is on the dashboard too.
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Dashboard' }).click();
+  const low = owner.locator('.dash-card', { hasText: 'Low stock' });
+  await expect(low).toContainText('Paneer');
+  await expect(low).toContainText('900 g');
+  await low.getByRole('link', { name: 'Paneer' }).click();
+
+  await tab('Suppliers').click();
+  await owner.getByRole('button', { name: 'Add supplier' }).click();
+  await owner.getByLabel('Supplier name').fill('Fresh Dairy');
+  await owner.getByLabel('Mobile number (optional)').fill('98450 12345');
+  await owner.getByRole('button', { name: 'Save supplier' }).click();
+  await expect(owner.getByText('Fresh Dairy is added.')).toBeVisible();
+
+  await tab('Purchase orders').click();
+  await owner.getByRole('button', { name: 'New order' }).click();
+  const draft = owner.getByRole('form', { name: 'New purchase order' });
+  await draft.getByLabel('Supplier').selectOption({ label: 'Fresh Dairy' });
+  await draft.getByLabel('Ingredient 1').selectOption({ label: 'Paneer' });
+  await draft.getByLabel('Quantity (kg)').fill('3');
+  await draft.getByLabel('Price per kg (₹)').fill('450');
+  await expect(draft).toContainText('Total ₹1,350.00');
+  await draft.getByRole('button', { name: 'Save draft' }).click();
+  await expect(owner.getByText('Purchase order #1 is saved as a draft.')).toBeVisible();
+  const order = owner.getByRole('region', { name: 'Purchase order #1' });
+  await order.getByRole('button', { name: 'Mark as sent' }).click();
+  await order.getByRole('button', { name: 'Receive delivery' }).click();
+  await order.getByLabel('Paneer received (kg)').fill('0.9');
+  await order.getByRole('button', { name: 'Add to stock' }).click();
+  await expect(owner.getByText('The rest is still to come.', { exact: false })).toBeVisible();
+  await expect(order).toContainText('Received');
+  await order.getByRole('button', { name: 'Receive delivery' }).click();
+  await order.getByRole('button', { name: 'Add to stock' }).click();
+  await expect(
+    owner.getByText('Purchase order #1 is fully received.', { exact: false }),
+  ).toBeVisible();
+
+  // 900 g at ₹400 and 900 g at ₹450 → ₹425; then 2.1 kg more at ₹450 → ₹438.46.
+  await tab('Ingredients').click();
+  await expect(owner.getByRole('row', { name: /Paneer/ })).toContainText('₹438.46 per kg');
+  await tab('Stock at an outlet').click();
+  await expect(paneer).toContainText('3.9 kg');
+});
+
 test('a guest calls a waiter and asks for the bill; only the table’s waiter answers', async ({
   browser,
 }) => {
@@ -1270,6 +1336,26 @@ test('the floor shows every table’s status live, worked out by the server', as
   const feedback = owner.locator('.feedback-list');
   await expect(feedback.getByText('Lovely paneer, quick service')).toBeVisible();
   await expect(feedback.getByLabel('4 out of 5')).toBeVisible();
+});
+
+test('the half tikka served at T2 left the stock by itself and is in the food cost report', async () => {
+  // Task 5.3: 150 g of paneer by its recipe, when the counter confirmed the order.
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Inventory' }).click();
+  const paneer = owner.getByRole('row', { name: /^Paneer/ });
+  await expect(paneer).toContainText('3.75 kg');
+  await paneer.getByRole('button', { name: 'History' }).click();
+  const used = owner.getByLabel('History of Paneer').getByRole('row', { name: /Used by orders/ });
+  await expect(used).toContainText(/Order #\d+/);
+  await expect(used).toContainText('−150 g');
+
+  // Task 5.6: this month so far, at the cost on the day (₹438.46 a kg).
+  await owner.getByRole('button', { name: 'Food cost' }).click();
+  const dish = owner.getByRole('row', { name: /Paneer Tikka · Half/ });
+  await expect(dish).toContainText('₹65.77');
+  await expect(dish).toContainText('for 1 of 6, sold with a recipe');
+  await expect(dish).toContainText('34.6%');
+  await expect(owner.getByRole('row', { name: /^Paneer 0 g/ })).toContainText('+1.6 kg');
 });
 
 test('a waiter on duty is given a table as guests sit down, and the bell says so', async ({
@@ -1764,6 +1850,15 @@ test('the activity log records what happened', async () => {
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Activity log' })
     .click();
+  // The log comes 50 entries at a time: load it all.
+  const titles = owner.locator('.activity__title');
+  const older = owner.getByRole('button', { name: 'Load older activity' });
+  await expect(titles.first()).toBeVisible();
+  while (await older.isVisible()) {
+    const before = await titles.count();
+    await older.click();
+    await expect.poll(() => titles.count()).toBeGreaterThan(before);
+  }
   // Each entry reads as a sentence, with names and rupees instead of ids and paise.
   for (const sentence of [
     /^Added the outlet /,
@@ -1793,6 +1888,10 @@ test('the activity log records what happened', async () => {
     /^Put .+ on duty$/,
     /^Published the guest menu design \(Ticket Counter\)$/,
     /^Saved the QR code and table stand design$/,
+    /^Counted the stock of 1 ingredient$/,
+    /^Recorded wasted stock$/,
+    /^Added the supplier Fresh Dairy$/,
+    /^Received a delivery of ₹.+ for purchase order #1$/,
   ]) {
     await expect(owner.locator('.activity__title', { hasText: sentence }).first()).toBeVisible();
   }

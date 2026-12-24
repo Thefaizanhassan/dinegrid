@@ -1,4 +1,5 @@
 import type { OrderSource } from './channels';
+import type { LowStockDto } from './inventory';
 import { dayStartIst } from './subscriptions';
 
 /**
@@ -41,6 +42,11 @@ export type TenantDashboardDto = {
   };
   /** The last 7 India days, today last. */
   days: DayFiguresDto[];
+  /**
+   * Task 5.4: stock that is low or below zero, worst first (a few lines, and how many in
+   * all). Null without `inventory.view` or when the plan has no inventory.
+   */
+  lowStock: { total: number; lines: LowStockDto[] } | null;
   /**
    * D-215: orders of the last 7 days by source, busiest first; turned-down and cancelled
    * ones left out. Platform totals are what the platform reported (not settled amounts);

@@ -4,10 +4,13 @@ import {
   INGREDIENT_NAME_MAX_LENGTH,
   INGREDIENT_STATUSES,
   INVENTORY_UNITS,
+  PURCHASE_ORDER_STATUSES,
   RECIPE_QUANTITY_MAX,
   STOCK_MOVEMENT_KINDS,
   STOCK_QUANTITY_MAX,
   STOCK_REASON_MAX_LENGTH,
+  SUPPLIER_NAME_MAX_LENGTH,
+  SUPPLIER_NOTE_MAX_LENGTH,
 } from '@dinegrid/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -217,3 +220,146 @@ export const recipeLines = sqliteTable(
   ],
 );
 export type RecipeLine = typeof recipeLines.$inferSelect;
+
+/** Someone the restaurant buys from (Task 5.5, D-234), shared by every outlet. */
+export const suppliers = sqliteTable(
+  'suppliers',
+  {
+    id: idColumn(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    name: text('name').notNull(),
+    phoneE164: text('phone_e164'),
+    note: text('note'),
+    status: text('status', { enum: INGREDIENT_STATUSES }).notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex('suppliers_tenant_name_unique')
+      .on(t.tenantId, sql`lower(${col(t.name)})`)
+      .where(sql`${col(t.status)} = 'active'`),
+    uniqueIndex('suppliers_id_tenant_unique').on(t.id, t.tenantId),
+    index('suppliers_tenant_idx').on(t.tenantId, t.status),
+    check(
+      'suppliers_check',
+      sql`length(trim(${col(t.name)})) BETWEEN 1 AND ${n(SUPPLIER_NAME_MAX_LENGTH)}
+        AND (${col(t.note)} IS NULL OR length(${col(t.note)}) BETWEEN 1 AND ${n(SUPPLIER_NOTE_MAX_LENGTH)})
+        AND ${inList(t.status, INGREDIENT_STATUSES)}`,
+    ),
+  ],
+);
+export type Supplier = typeof suppliers.$inferSelect;
+
+/** What an outlet orders from a supplier. Numbered per restaurant, from 1. */
+export const purchaseOrders = sqliteTable(
+  'purchase_orders',
+  {
+    id: idColumn(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    branchId: text('branch_id').notNull(),
+    supplierId: text('supplier_id').notNull(),
+    number: integer('number', { mode: 'number' }).notNull(),
+    status: text('status', { enum: PURCHASE_ORDER_STATUSES }).notNull(),
+    note: text('note'),
+    createdByUserId: text('created_by_user_id').references(() => users.id),
+    sentAt: integer('sent_at', { mode: 'number' }),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex('purchase_orders_number_unique').on(t.tenantId, t.number),
+    uniqueIndex('purchase_orders_id_tenant_unique').on(t.id, t.tenantId),
+    index('purchase_orders_branch_idx').on(t.tenantId, t.branchId, t.createdAt),
+    foreignKey({
+      name: 'purchase_orders_branch_fk',
+      columns: [t.branchId, t.tenantId],
+      foreignColumns: [branches.id, branches.tenantId],
+    }),
+    foreignKey({
+      name: 'purchase_orders_supplier_fk',
+      columns: [t.supplierId, t.tenantId],
+      foreignColumns: [suppliers.id, suppliers.tenantId],
+    }),
+    check(
+      'purchase_orders_check',
+      sql`${inList(t.status, PURCHASE_ORDER_STATUSES)}
+        AND ${col(t.number)} >= 1
+        AND (${col(t.note)} IS NULL OR length(${col(t.note)}) BETWEEN 1 AND ${n(SUPPLIER_NOTE_MAX_LENGTH)})
+        AND (${col(t.sentAt)} IS NOT NULL OR ${col(t.status)} IN ('draft', 'cancelled'))`,
+    ),
+  ],
+);
+export type PurchaseOrder = typeof purchaseOrders.$inferSelect;
+
+/** One ingredient of a purchase order. Never received beyond what was ordered. */
+export const purchaseOrderLines = sqliteTable(
+  'purchase_order_lines',
+  {
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    purchaseOrderId: text('purchase_order_id').notNull(),
+    ingredientId: text('ingredient_id').notNull(),
+    quantity: integer('quantity', { mode: 'number' }).notNull(),
+    costPer1000Minor: integer('cost_per_1000_minor', { mode: 'number' }).notNull(),
+    receivedQuantity: integer('received_quantity', { mode: 'number' }).notNull().default(0),
+    sortOrder: integer('sort_order', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'purchase_order_lines_pk', columns: [t.purchaseOrderId, t.ingredientId] }),
+    index('purchase_order_lines_tenant_idx').on(t.tenantId),
+    foreignKey({
+      name: 'purchase_order_lines_order_fk',
+      columns: [t.purchaseOrderId, t.tenantId],
+      foreignColumns: [purchaseOrders.id, purchaseOrders.tenantId],
+    }),
+    foreignKey({
+      name: 'purchase_order_lines_ingredient_fk',
+      columns: [t.ingredientId, t.tenantId],
+      foreignColumns: [ingredients.id, ingredients.tenantId],
+    }),
+    check(
+      'purchase_order_lines_check',
+      sql`${col(t.quantity)} BETWEEN 1 AND ${n(STOCK_QUANTITY_MAX)}
+        AND ${col(t.receivedQuantity)} BETWEEN 0 AND ${col(t.quantity)}
+        AND ${col(t.costPer1000Minor)} BETWEEN 0 AND ${n(INGREDIENT_COST_MAX_MINOR)}`,
+    ),
+  ],
+);
+export type PurchaseOrderLine = typeof purchaseOrderLines.$inferSelect;
+
+/**
+ * A delivery against a purchase order. Its ingredients, quantities and prices are the
+ * `receipt` movements whose `source_id` is this row. `request_id` comes from the browser and
+ * is unique in the restaurant, so a repeated request receives nothing twice.
+ */
+export const purchaseReceipts = sqliteTable(
+  'purchase_receipts',
+  {
+    id: idColumn(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    purchaseOrderId: text('purchase_order_id').notNull(),
+    requestId: text('request_id').notNull(),
+    note: text('note'),
+    receivedByUserId: text('received_by_user_id').references(() => users.id),
+    receivedAt: integer('received_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('purchase_receipts_request_unique').on(t.tenantId, t.requestId),
+    index('purchase_receipts_order_idx').on(t.purchaseOrderId),
+    foreignKey({
+      name: 'purchase_receipts_order_fk',
+      columns: [t.purchaseOrderId, t.tenantId],
+      foreignColumns: [purchaseOrders.id, purchaseOrders.tenantId],
+    }),
+    check(
+      'purchase_receipts_check',
+      sql`${col(t.note)} IS NULL OR length(${col(t.note)}) BETWEEN 1 AND ${n(SUPPLIER_NOTE_MAX_LENGTH)}`,
+    ),
+  ],
+);
+export type PurchaseReceipt = typeof purchaseReceipts.$inferSelect;

@@ -30,6 +30,7 @@ import { insightsRoutes } from './modules/insights/routes';
 import { refundRoutes } from './modules/refunds/routes';
 import { inventoryRoutes } from './modules/inventory/routes';
 import { kitchenRoutes } from './modules/kitchen/routes';
+import { purchasingRoutes } from './modules/purchasing/routes';
 import { planRoutes } from './modules/plans/routes';
 import { profileRoutes } from './modules/profile/routes';
 import { designRoutes } from './modules/designs/routes';
@@ -103,6 +104,7 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant', integrationRoutes);
   app.route('/api/v1/tenant', refundRoutes);
   app.route('/api/v1/tenant', inventoryRoutes);
+  app.route('/api/v1/tenant', purchasingRoutes);
   app.route('/api/v1/tenant', insightsRoutes);
   app.route('/api/v1/tenant', reviewRoutes);
   app.route('/api/v1/tenant', tenantRoutes);

@@ -106,6 +106,21 @@ export const AUDIT_ACTIONS = [
   'inventory.opening_set',
   'inventory.reorder_level_set',
   'inventory.recipe_set',
+  /** Counts, wastage and adjustments (Task 5.4, D-233). */
+  'inventory.counted',
+  'inventory.wasted',
+  'inventory.adjusted',
+  /** Suppliers and purchase orders (Task 5.5, D-234). */
+  'supplier.created',
+  'supplier.updated',
+  'supplier.archived',
+  'supplier.restored',
+  'purchase_order.created',
+  'purchase_order.updated',
+  'purchase_order.sent',
+  'purchase_order.received',
+  'purchase_order.cancelled',
+  'purchase_order.closed',
   /** A platform order was called off by the platform, the customer or staff (D-215). */
   'order.cancelled',
   /** Staff changed a platform order's payment status (D-215). */
@@ -160,6 +175,8 @@ export const AUDIT_ENTITY_TYPES = [
   'integration',
   'legal_page',
   'ingredient',
+  'supplier',
+  'purchase_order',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

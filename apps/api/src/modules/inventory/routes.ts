@@ -1,8 +1,11 @@
 import {
   createIngredientSchema,
+  foodCostQuerySchema,
   openingStockSchema,
   recipeSchema,
   reorderLevelSchema,
+  stockChangeSchema,
+  stockCountSchema,
   updateIngredientSchema,
 } from '@dinegrid/shared';
 import { Hono } from 'hono';
@@ -19,12 +22,13 @@ const listQuery = z.strictObject({
 });
 const pageQuery = z.strictObject({ cursor: z.string().max(64).optional() });
 
-/** Ingredients and stock per outlet (5.1, D-222) and recipes (5.2, D-223), mounted at `/api/v1/tenant`. */
+/** Ingredients and stock per outlet (5.1, 5.3, 5.4), recipes (5.2) and food cost (5.6), mounted at `/api/v1/tenant`. */
 export const inventoryRoutes = new Hono<AppEnv>()
   .use('/ingredients', tenantContext())
   .use('/ingredients/*', tenantContext())
   .use('/branches/:branchId/stock', tenantContext())
   .use('/branches/:branchId/stock/*', tenantContext())
+  .use('/branches/:branchId/food-cost', tenantContext())
   .use('/recipes', tenantContext())
   .use('/recipes/*', tenantContext())
 
@@ -130,6 +134,45 @@ export const inventoryRoutes = new Hono<AppEnv>()
     );
     c.header('Cache-Control', 'no-store');
     return ok(c, { stock });
+  })
+
+  .post('/branches/:branchId/stock/counts', async (c) => {
+    const input = await readJson(c, stockCountSchema);
+    const stock = await service.countStock(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('branchId'),
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    return ok(c, { stock });
+  })
+
+  .post('/branches/:branchId/stock/:ingredientId/changes', async (c) => {
+    const input = await readJson(c, stockChangeSchema);
+    const line = await service.changeStock(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('branchId'),
+      c.req.param('ingredientId'),
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    return ok(c, { line });
+  })
+
+  .get('/branches/:branchId/food-cost', async (c) => {
+    const report = await service.foodCost(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('branchId'),
+      parseWith(foodCostQuerySchema, c.req.query()),
+      c.var.clock.now(),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, report);
   })
 
   .post('/branches/:branchId/stock/:ingredientId/opening', async (c) => {

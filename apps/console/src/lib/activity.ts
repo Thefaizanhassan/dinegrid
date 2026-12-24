@@ -192,6 +192,9 @@ type Ctx = {
 };
 
 /** Each sentence names its own fields, so the details list leaves those out. */
+/** "purchase order #7" */
+const purchase = (c: Ctx) => `purchase order #${String(c.d.number ?? '')}`;
+
 type Sentence = { text: (c: Ctx) => string; uses?: string[] };
 
 const at = (c: Ctx) => (c.d.tableCode ? ` at Table ${String(c.d.tableCode)}` : '');
@@ -343,6 +346,46 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   },
   'billing.settings_updated': { text: () => 'Changed GST and service charge settings' },
   'reviews.settings_updated': { text: () => 'Changed the reviews and feedback section' },
+  'inventory.ingredient_created': {
+    text: (c) => `Added the ingredient ${c.s}`,
+    uses: ['name'],
+  },
+  'inventory.ingredient_updated': { text: () => 'Edited an ingredient' },
+  'inventory.ingredient_archived': {
+    text: (c) => `Archived the ingredient ${c.s}`,
+    uses: ['name'],
+  },
+  'inventory.ingredient_restored': {
+    text: (c) => `Restored the ingredient ${c.s}`,
+    uses: ['name'],
+  },
+  'inventory.opening_set': { text: () => 'Set the opening stock of an ingredient' },
+  'inventory.reorder_level_set': { text: () => 'Changed the reorder level of an ingredient' },
+  'inventory.counted': {
+    text: (c) => {
+      const n = Number(c.d.ingredients ?? 0);
+      return `Counted the stock of ${n} ${n === 1 ? 'ingredient' : 'ingredients'}`;
+    },
+    uses: ['ingredients'],
+  },
+  'inventory.wasted': { text: () => 'Recorded wasted stock' },
+  'inventory.adjusted': { text: () => 'Adjusted the stock of an ingredient' },
+  'supplier.created': { text: (c) => `Added the supplier ${c.s}`, uses: ['name'] },
+  'supplier.updated': { text: (c) => `Edited the supplier ${c.s}`, uses: ['name'] },
+  'supplier.archived': { text: (c) => `Archived the supplier ${c.s}`, uses: ['name'] },
+  'supplier.restored': { text: (c) => `Restored the supplier ${c.s}`, uses: ['name'] },
+  'purchase_order.created': { text: () => 'Started a purchase order' },
+  'purchase_order.updated': { text: (c) => `Edited ${purchase(c)}`, uses: ['number'] },
+  'purchase_order.sent': { text: (c) => `Marked ${purchase(c)} as sent`, uses: ['number'] },
+  'purchase_order.received': {
+    text: (c) => `Received a delivery${amount(c, 'amountMinor')} for ${purchase(c)}`,
+    uses: ['number', 'amountMinor'],
+  },
+  'purchase_order.cancelled': { text: (c) => `Cancelled ${purchase(c)}`, uses: ['number'] },
+  'purchase_order.closed': {
+    text: (c) => `Closed ${purchase(c)} with some of it not delivered`,
+    uses: ['number'],
+  },
   'bill.issued': {
     text: (c) =>
       `Issued bill ${String(c.d.invoiceNumber ?? '')}${amount(c, 'totalMinor').replace(' of', ' for')}${at(c)}`,

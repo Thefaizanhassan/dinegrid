@@ -33,7 +33,7 @@ Three words: **Calm. Warm. Exact.**
 |---|---|---|
 | Plain | Everyday words a waiter or owner uses. No jargon, no "leverage", no "seamless" | "The counter confirms." not "Orders are validated by front-of-house." |
 | Concrete | Name the table, the dish, the number | "Table T7 asks for the bill" |
-| Honest | Say what is not done, and what needs setting up | "Stock is not yet taken when orders are confirmed: that comes next." |
+| Honest | Say what is not done, and what needs setting up | "DineGrid does not contact the supplier. Copy the order, send it yourself, then mark it as sent." |
 | Short | One idea per sentence. Front-load the action | "Close the table when the guests leave." |
 | Kind | Errors say what happened and what to do. Never blame | "This dish was just marked sold out. Choose another or remove it." |
  
