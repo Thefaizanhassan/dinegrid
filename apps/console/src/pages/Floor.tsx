@@ -9,11 +9,14 @@ import {
 } from '@dinegrid/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { CloseTable } from '../components/CloseTable';
+import { Floor3d } from '../components/Floor3d';
 import { useOutlet } from '../components/OutletPicker';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
 import { Alert, Loading, PageHeader } from '../components/ui';
-import { api } from '../lib/api';
+import { api, ApiError, errorMessage } from '../lib/api';
 import { ordersText, refreshDelay, tableDetail } from '../lib/floor';
+import { readFloorView, saveFloorView, type FloorViewMode } from '../lib/floor3d';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -31,7 +34,7 @@ const TICK_MS = 30_000;
  * The floor view (Task 3.5): every table of the outlet by floor, with its status as the
  * server works it out from sittings, orders and requests (free, seated, ordered, served,
  * bill requested, closed). It updates live, and reads again by itself when a closed table
- * is due to show free.
+ * is due to show free. The same tables can be shown in 3D, arranged as in the room (D-229).
  */
 export function FloorPage() {
   const { branch, picker } = useOutlet();
@@ -39,7 +42,12 @@ export function FloorPage() {
   const canTake = can('order.create');
   const canAssign = can('table.assign');
   const board = useWaiterBoard(branch?.id, canAssign);
-  const [assigned, setAssigned] = useState<string | null>(null);
+  const canClose = can('table.session.close');
+  const canBill = can('bill.manage');
+  const canArrange = can('table.manage');
+  const [mode, setMode] = useState<FloorViewMode>(readFloorView);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const data = useLoad(
     async (signal) => {
@@ -75,10 +83,77 @@ export function FloorPage() {
     return () => clearTimeout(id);
   }, [nextChangeAt, refresh]);
 
+  function done(text: string) {
+    setMessage({ kind: 'success', text });
+    data.refresh();
+  }
+  const waiterControl = (t: FloorTableDto) => (
+    <WaiterControl
+      table={t.table}
+      current={t.waiter}
+      waiters={board.waiters}
+      canAssign={canAssign}
+      onDone={(text) => {
+        done(text);
+        board.refresh();
+      }}
+    />
+  );
+  const takeOrderHref = (t: FloorTableDto) =>
+    canTake && branch ? `/take-order?outlet=${branch.id}&table=${t.table.id}` : null;
+
+  /** The 3D panel's controls: the tile's, and closing the table. */
+  function panelActions(t: FloorTableDto) {
+    const href = takeOrderHref(t);
+    return (
+      <>
+        <div>
+          <span className="small muted">Waiter</span> {waiterControl(t)}
+        </div>
+        {href ? (
+          <Link className="button primary" to={href}>
+            Take order<span className="visually-hidden"> at {t.table.code}</span>
+          </Link>
+        ) : null}
+        {t.sitting && canClose ? (
+          <CloseTable
+            key={t.sitting.id}
+            sessionId={t.sitting.id}
+            code={t.table.code}
+            canBill={canBill}
+            onDone={done}
+            onError={(e) => {
+              setMessage({ kind: 'error', text: errorMessage(e) });
+              // Closed by someone else meanwhile: show what is true now.
+              if (e instanceof ApiError && e.code === 'CONFLICT') data.refresh();
+            }}
+          />
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader title="Floor">
         {branch ? <LiveStatus status={live} /> : null}
+        {view && view.floors.length > 0 ? (
+          <div className="segmented" role="group" aria-label="Show the floor as">
+            {(['list', '3d'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => {
+                  setMode(m);
+                  saveFloorView(m);
+                }}
+              >
+                {m === 'list' ? 'List' : '3D'}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {branch ? (
           <button type="button" onClick={() => data.reload()}>
             Refresh
@@ -86,7 +161,7 @@ export function FloorPage() {
         ) : null}
       </PageHeader>
       {picker}
-      {assigned ? <Alert kind="success">{assigned}</Alert> : null}
+      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {data.loading ? <Loading /> : null}
       {data.error ? <Alert>{data.error}</Alert> : null}
       {branch && view ? (
@@ -101,38 +176,36 @@ export function FloorPage() {
                 </li>
               ))}
             </ul>
-            {view.floors.map((f) => (
-              <section key={f.id} className="floor" aria-labelledby={`floor-${f.id}`}>
-                <h2 id={`floor-${f.id}`}>{f.name}</h2>
-                <ul className="floor__tables">
-                  {f.tables.map((t) => (
-                    <FloorTile
-                      key={t.table.id}
-                      table={t}
-                      now={now}
-                      waiterControl={
-                        <WaiterControl
-                          table={t.table}
-                          current={t.waiter}
-                          waiters={board.waiters}
-                          canAssign={canAssign}
-                          onDone={(text) => {
-                            setAssigned(text);
-                            data.refresh();
-                            board.refresh();
-                          }}
-                        />
-                      }
-                      takeOrderHref={
-                        canTake && branch
-                          ? `/take-order?outlet=${branch.id}&table=${t.table.id}`
-                          : null
-                      }
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
+            {view.floors.map((f) =>
+              mode === '3d' ? (
+                <Floor3d
+                  key={f.id}
+                  branchId={branch.id}
+                  floor={f}
+                  canArrange={canArrange}
+                  now={now}
+                  selected={selected}
+                  onSelect={setSelected}
+                  onSaved={done}
+                  actions={panelActions}
+                />
+              ) : (
+                <section key={f.id} className="floor" aria-labelledby={`floor-${f.id}`}>
+                  <h2 id={`floor-${f.id}`}>{f.name}</h2>
+                  <ul className="floor__tables">
+                    {f.tables.map((t) => (
+                      <FloorTile
+                        key={t.table.id}
+                        table={t}
+                        now={now}
+                        waiterControl={waiterControl(t)}
+                        takeOrderHref={takeOrderHref(t)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ),
+            )}
           </>
         )
       ) : null}

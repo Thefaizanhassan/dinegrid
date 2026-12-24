@@ -2,6 +2,7 @@ import {
   QR_PATH_PREFIX,
   type CreateFloorInput,
   type CreateTableInput,
+  type FloorLayoutInput,
   type FloorDto,
   type Permission,
   type TableDto,
@@ -137,6 +138,7 @@ function audit(
     | 'floor.updated'
     | 'floor.archived'
     | 'floor.restored'
+    | 'floor.arranged'
     | 'table.created'
     | 'table.updated'
     | 'table.archived'
@@ -180,6 +182,7 @@ export async function createFloor(
     sortOrder: input.sortOrder ?? (await repo.nextFloorSort(tdb, branchId)),
     status: 'active' as const,
     archivedAt: null,
+    arrangedAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -234,6 +237,37 @@ export async function setFloorArchived(
     }),
     audit(tdb, actor, archived ? 'floor.archived' : 'floor.restored', id, now),
   ]);
+  return getFloor(tdb, ctx, id);
+}
+
+/**
+ * Saves where the tables of a floor stand (D-229). Every table named must be an active table
+ * of this floor: one moved or archived meanwhile is a conflict, and nothing is saved.
+ */
+export async function arrangeFloor(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  branchId: string,
+  id: string,
+  input: FloorLayoutInput,
+  now: number,
+  actor: AuditActor,
+) {
+  const floor = await getFloor(tdb, ctx, id, 'table.manage');
+  if (floor.branchId !== branchId) throw errors.notFound('Floor');
+  if (floor.status === 'archived') throw errors.conflict('Restore the floor before arranging it');
+  await requireUsable(tdb, now);
+  await runBatch(tdb.db, [
+    batchAssertion(tdb.db, 'layout_tables', repo.allOnFloorSql(tdb, id, input.tables)),
+    repo.setPositions(tdb, id, input.tables),
+    repo.updateFloor(tdb, id, { arrangedAt: now, updatedAt: now }),
+    audit(tdb, actor, 'floor.arranged', id, now, { tables: input.tables.length }),
+  ]).catch((error: unknown) => {
+    if (isBatchAssertionFailure(error)) {
+      throw errors.conflict('The tables of this floor changed. Load the floor and arrange again');
+    }
+    throw error;
+  });
   return getFloor(tdb, ctx, id);
 }
 
@@ -313,7 +347,13 @@ export async function updateTable(
     await activeFloorIn(tdb, ctx, input.floorId, current.branchId);
   }
   await requireUsable(tdb, now);
-  const patch = { ...withoutUndefined(input), updatedAt: now };
+  // On another floor its old place means nothing: it is placed afresh there.
+  const moved = input.floorId !== undefined && input.floorId !== current.floorId;
+  const patch = {
+    ...withoutUndefined(input),
+    ...(moved ? { posX: null, posY: null } : {}),
+    updatedAt: now,
+  };
   const diff = changes(current, patch);
   if (Object.keys(diff).length === 0) return getTable(tdb, ctx, id);
   await runBatch(tdb.db, [

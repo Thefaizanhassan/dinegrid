@@ -161,3 +161,31 @@ export async function nextTableSort(tdb: TenantDb, floorId: string) {
     .get();
   return Math.min(row?.n ?? 0, 10_000);
 }
+
+type Place = { id: string; x: number; y: number };
+
+/** True when every table named is an active table of this tenant and floor. */
+export function allOnFloorSql(tdb: TenantDb, floorId: string, places: readonly Place[]) {
+  const ids = JSON.stringify(places.map((p) => p.id));
+  return sql`(SELECT count(*) FROM ${diningTables}
+    WHERE ${tdb.scope(diningTables.tenantId, eq(diningTables.floorId, floorId), eq(diningTables.status, 'active'))}
+      AND ${diningTables.id} IN (SELECT value FROM json_each(${ids}))) = ${places.length}`;
+}
+
+/** Writes every position in one statement, however many tables the floor has. */
+export function setPositions(tdb: TenantDb, floorId: string, places: readonly Place[]) {
+  const xs = JSON.stringify(Object.fromEntries(places.map((p) => [p.id, p.x])));
+  const ys = JSON.stringify(Object.fromEntries(places.map((p) => [p.id, p.y])));
+  const at = (json: string) =>
+    sql<number>`(SELECT value FROM json_each(${json}) WHERE key = ${diningTables.id})`;
+  return tdb.db
+    .update(diningTables)
+    .set({ posX: at(xs), posY: at(ys) })
+    .where(
+      tdb.scope(
+        diningTables.tenantId,
+        eq(diningTables.floorId, floorId),
+        sql`${diningTables.id} IN (SELECT key FROM json_each(${xs}))`,
+      ),
+    );
+}

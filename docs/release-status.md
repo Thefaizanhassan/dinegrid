@@ -42,7 +42,7 @@ Production runs at dinegrid.in and is deployed by the CI workflow from `main` on
 - unit and integration tests in the Workers runtime;
 - Playwright end-to-end tests against `wrangler dev`.
  
-Test count: 1100 unit/integration tests and 34 end-to-end journeys.
+Test count: 1155 unit/integration tests and 36 end-to-end journeys.
  
 ---
  
@@ -75,6 +75,7 @@ Test count: 1100 unit/integration tests and 34 end-to-end journeys.
 | Operator | Restaurant approval and suspension, plans and prices, per-restaurant pricing and limits, integrations switches and approvals, insights, legal pages, password reset links, the owner's mobile number, order details in the activity log |
 | Owner requests, Phase 1 (D-225) | Mobile number required at sign-up; a waiter for every order staff take; *Show order* in activity logs; copy buttons that work or say why not |
 | Owner requests, Phases 2–4 (D-226 to D-228) | No table closes while an order waits or is not on an issued bill (*Prepare bill* prompt); email verification with the account frozen until verified, *Forgot password?*, invitations by name and mobile with optional email, *Copy link* and *Send WhatsApp*; review links and guest feedback after the bill, turned on or off per restaurant. Real sending of email needs the setup in section 4 |
+| Owner requests, Phases 5–7 (D-229 to D-231) | Floor in 3D with chairs by seat count and tables to arrange; the Super Admin clears all data of a suspended restaurant; the restaurant setup manual |
  
 ---
  

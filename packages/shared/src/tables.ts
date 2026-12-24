@@ -72,6 +72,25 @@ export const updateTableSchema = z
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateTableInput = z.infer<typeof updateTableSchema>;
 
+/** Positions on a floor plan run from 0 to this on both axes, whatever the screen's size. */
+export const FLOOR_POSITION_MAX = 1_000;
+export const FLOOR_LAYOUT_MAX_TABLES = 500;
+
+const position = z.number().int().min(0).max(FLOOR_POSITION_MAX);
+
+/** Where the tables of one floor stand (D-229). Tables left out keep their place. */
+export const floorLayoutSchema = z.strictObject({
+  tables: z
+    .array(z.strictObject({ id: z.uuid(), x: position, y: position }))
+    .min(1, 'Nothing to save')
+    .max(FLOOR_LAYOUT_MAX_TABLES)
+    .refine(
+      (list) => new Set(list.map((t) => t.id)).size === list.length,
+      'A table is listed twice',
+    ),
+});
+export type FloorLayoutInput = z.infer<typeof floorLayoutSchema>;
+
 export type QrCodeDto = {
   id: string;
   token: string;

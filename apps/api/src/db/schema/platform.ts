@@ -27,6 +27,12 @@ export const tenants = sqliteTable(
     status: text('status', { enum: TENANT_STATUSES }).notNull(),
     currency: text('currency', { enum: SUPPORTED_CURRENCIES }).notNull().default('INR'),
     timezone: text('timezone').notNull().default(DEFAULT_TIMEZONE),
+    /**
+     * When a Super Admin finished clearing the restaurant's data (D-230). The row stays, with
+     * status `closed`, so the action remains on record; `closed` without it is a clearing
+     * that was interrupted and can be continued.
+     */
+    clearedAt: integer('cleared_at', { mode: 'number' }),
     ...timestamps(),
   },
   (t) => [

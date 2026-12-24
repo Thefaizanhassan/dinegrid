@@ -1,22 +1,13 @@
 import { FLOOR_STATUS_TEXT, FLOOR_TABLE_STATUSES, type FloorTableStatus } from '@dinegrid/shared';
-import type { CSSProperties } from 'react';
 import { formatInr } from '../../lib/format';
-import {
-  chairPlaces,
-  RECEIPT_GST_BPS,
-  RECEIPT_LINES,
-  receiptBill,
-  SCENE_TABLES,
-  type SceneTable,
-} from '../../lib/home';
+import { RECEIPT_GST_BPS, RECEIPT_LINES, receiptBill, SCENE_TABLES } from '../../lib/home';
+import { Chairs, Settings, TableBody, type Vars } from '../TableModel';
 
 /**
  * Product illustrations for the public homepage, drawn with HTML and CSS 3D transforms (no
  * images, no 3D library). They show real DineGrid screens and wording; every scene is
  * decorative (`aria-hidden`) and the page's text says the same thing in words.
  */
-
-type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
 /** The hero: a restaurant floor in 3D, each table lit by its live status. */
 export function FloorScene({
@@ -64,73 +55,6 @@ export function FloorScene({
         </div>
       </div>
     </div>
-  );
-}
-
-/** What holds the top up: four legs and an apron for a square table, a pedestal for a round one. */
-function TableBody({ shape }: { shape: SceneTable['shape'] }) {
-  if (shape === 'round') {
-    return (
-      <>
-        <div className="mk-tb__foot" />
-        <div className="mk-tb__post mk-tb__post--a" />
-        <div className="mk-tb__post mk-tb__post--b" />
-        <div className="mk-tb__rim mk-tb__rim--1" />
-        <div className="mk-tb__rim mk-tb__rim--2" />
-      </>
-    );
-  }
-  return (
-    <>
-      {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => (
-        <div key={corner} className={`mk-tb__leg mk-tb__leg--${corner}`}>
-          <i />
-          <i />
-        </div>
-      ))}
-      <div className="mk-tb__front" />
-      <div className="mk-tb__side" />
-    </>
-  );
-}
-
-/** A chair at each place: a seat on four short legs with a backrest, facing the table. */
-function Chairs({ table }: { table: SceneTable }) {
-  return (
-    <>
-      {chairPlaces(table).map((p, i) => (
-        <span
-          key={i}
-          className="mk-chair"
-          style={{ left: `${p.x}px`, top: `${p.y}px`, '--turn': `${p.turn}deg` } as Vars}
-        >
-          <i className="mk-chair__shadow" />
-          <i className="mk-chair__seat" />
-          <i className="mk-chair__front" />
-          <i className="mk-chair__back" />
-        </span>
-      ))}
-    </>
-  );
-}
-
-/** Place settings on the tabletop, one in front of each chair; shown while guests are there. */
-function Settings({ table }: { table: SceneTable }) {
-  return (
-    <>
-      {chairPlaces(table).map((p, i) => {
-        // Pull each setting from the chair towards the middle of the table.
-        const x = p.x + (table.w / 2 - p.x) * 0.42;
-        const y = p.y + (table.d / 2 - p.y) * 0.42;
-        return (
-          <i
-            key={i}
-            className="mk-tb__set"
-            style={{ left: `${x}px`, top: `${y}px`, '--i': i } as Vars}
-          />
-        );
-      })}
-    </>
   );
 }
 

@@ -100,7 +100,13 @@ export function floorTableStatus(input: FloorStatusInput, now: number): FloorTab
 
 /** One table on the floor view. */
 export type FloorTableDto = {
-  table: { id: string; code: string; seats: number };
+  table: {
+    id: string;
+    code: string;
+    seats: number;
+    /** Where it stands on the floor plan (0 to 1,000 each way); null until it is arranged. */
+    position: { x: number; y: number } | null;
+  };
   status: FloorTableStatus;
   /** The open sitting: since when, and how many guests are at the table now. */
   sitting: { id: string; openedAt: number; guests: number } | null;
@@ -115,7 +121,7 @@ export type FloorTableDto = {
 };
 
 export type FloorViewDto = {
-  floors: { id: string; name: string; tables: FloorTableDto[] }[];
+  floors: { id: string; name: string; arrangedAt: number | null; tables: FloorTableDto[] }[];
   /** How many tables of the outlet are in each status. */
   counts: Record<FloorTableStatus, number>;
   /** When the server read it. */

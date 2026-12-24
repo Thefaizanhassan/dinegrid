@@ -5,12 +5,11 @@ import {
   type RealtimeEventType,
 } from '@dinegrid/shared';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { CloseTable } from '../components/CloseTable';
 import { useOutlet } from '../components/OutletPicker';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
 import { Alert, Loading, PageHeader } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
-import { billGapOf, billGapText, type BillGap } from '../lib/close-table';
 import { formatDateTime, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
@@ -144,26 +143,6 @@ function SessionRow({
   onDone: (text: string) => void;
   onError: (error: unknown) => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  // Set when the server refused to close because orders are not billed (D-226).
-  const [gap, setGap] = useState<BillGap | null>(null);
-
-  async function close() {
-    setBusy(true);
-    try {
-      await api.post<{ session: DiningSessionDto }>(`/tenant/dining-sessions/${s.id}/close`);
-      onDone(`Table ${s.table.code} is closed and free for the next guests.`);
-    } catch (error) {
-      const missing = billGapOf(error);
-      if (missing) setGap(missing);
-      else onError(error);
-      setConfirming(false);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <tr className={s.idle ? 'row--muted' : undefined}>
       <td>
@@ -196,47 +175,13 @@ function SessionRow({
       </td>
       {canClose ? (
         <td>
-          {gap ? (
-            <div
-              className="bill-needed"
-              role="alertdialog"
-              aria-labelledby={`bill-needed-${s.id}`}
-              aria-describedby={`bill-needed-text-${s.id}`}
-            >
-              <strong id={`bill-needed-${s.id}`}>This table has orders without a bill</strong>
-              <p id={`bill-needed-text-${s.id}`} className="small">
-                {billGapText(gap)}
-                {canBill ? null : ' Ask someone who prepares bills.'}
-              </p>
-              <div className="inline-form">
-                {canBill ? (
-                  <Link className="button primary" to={`/bills?session=${s.id}`}>
-                    Prepare bill
-                  </Link>
-                ) : null}
-                <button type="button" onClick={() => setGap(null)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : confirming ? (
-            <div className="inline-form" role="group" aria-label={`Close table ${s.table.code}?`}>
-              <button type="button" className="danger" disabled={busy} onClick={() => void close()}>
-                {busy ? 'Closing…' : `Close ${s.table.code}`}
-              </button>
-              <button type="button" onClick={() => setConfirming(false)} disabled={busy}>
-                Keep open
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirming(true)}
-              aria-label={`Close table ${s.table.code}`}
-            >
-              Close table
-            </button>
-          )}
+          <CloseTable
+            sessionId={s.id}
+            code={s.table.code}
+            canBill={canBill}
+            onDone={onDone}
+            onError={onError}
+          />
         </td>
       ) : null}
     </tr>

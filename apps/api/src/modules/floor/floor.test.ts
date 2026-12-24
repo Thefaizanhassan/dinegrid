@@ -8,7 +8,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
-import { diningSessions, diningTables } from '../../db/schema';
+import { auditLogs, diningSessions, diningTables } from '../../db/schema';
 import type { TestClient } from '../../../test/helpers/http';
 import { open, received } from '../../../test/helpers/live';
 import {
@@ -189,5 +189,99 @@ describe('the table status engine', () => {
     expect((await received(ownerLive, 'table.updated'))?.data).toEqual({ tableCode: 'T1' });
     expect(await status(owner, branchId, 'T1')).toBe('seated');
     expect((await table(owner, branchId, 'T1')).waiterCalled).toBe(true);
+  });
+});
+
+describe('arranging the tables of a floor (D-229)', () => {
+  const layout = (branchId: string, floorId: string) =>
+    `${T}/branches/${branchId}/floors/${floorId}/layout`;
+
+  it('saves positions, shows them on the floor view and logs the change', async () => {
+    const s = await setup();
+    const before = await floor(s.owner, s.branchId);
+    const f = before.floors[0];
+    const t = f?.tables[0]?.table;
+    if (!f || !t) throw new Error('no table');
+    expect(t.position).toBeNull();
+    expect(f.arrangedAt).toBeNull();
+
+    const res = await s.owner.put(layout(s.branchId, f.id), {
+      tables: [{ id: t.id, x: 0, y: 1000 }],
+    });
+    expect(res.status).toBe(200);
+    const after = (await floor(s.owner, s.branchId)).floors[0];
+    expect(after?.arrangedAt).toBeGreaterThan(0);
+    expect(after?.tables.find((x) => x.table.id === t.id)?.table.position).toEqual({
+      x: 0,
+      y: 1000,
+    });
+    // Tables left out keep their (missing) place.
+    for (const x of after?.tables ?? []) {
+      if (x.table.id !== t.id) expect(x.table.position).toBeNull();
+    }
+    const logged = await db.select().from(auditLogs).where(eq(auditLogs.entityId, f.id)).all();
+    expect(logged.map((l) => l.action)).toContain('floor.arranged');
+  });
+
+  it('refuses positions off the plan, a table listed twice and an empty list', async () => {
+    const s = await setup();
+    const f = (await floor(s.owner, s.branchId)).floors[0];
+    const id = f?.tables[0]?.table.id ?? '';
+    const url = layout(s.branchId, f?.id ?? '');
+    for (const tables of [
+      [{ id, x: -1, y: 0 }],
+      [{ id, x: 0, y: 1001 }],
+      [{ id, x: 1.5, y: 0 }],
+      [
+        { id, x: 1, y: 1 },
+        { id, x: 2, y: 2 },
+      ],
+      [],
+    ]) {
+      expect((await s.owner.put(url, { tables })).status).toBe(422);
+    }
+  });
+
+  it('saves nothing when a table is not on that floor', async () => {
+    const s = await setup();
+    const other = await setup();
+    const f = (await floor(s.owner, s.branchId)).floors[0];
+    const mine = f?.tables[0]?.table.id ?? '';
+    const theirs = (await floor(other.owner, other.branchId)).floors[0]?.tables[0]?.table.id ?? '';
+    const res = await s.owner.put(layout(s.branchId, f?.id ?? ''), {
+      tables: [
+        { id: mine, x: 10, y: 10 },
+        { id: theirs, x: 10, y: 10 },
+      ],
+    });
+    expect(res.status).toBe(409);
+    expect((await floor(s.owner, s.branchId)).floors[0]?.tables[0]?.table.position).toBeNull();
+    expect(
+      (await floor(other.owner, other.branchId)).floors[0]?.tables[0]?.table.position,
+    ).toBeNull();
+  });
+
+  it('needs table.manage, in the floor’s own outlet and restaurant', async () => {
+    const s = await setup();
+    const other = await setup();
+    const f = (await floor(s.owner, s.branchId)).floors[0];
+    const body = { tables: [{ id: f?.tables[0]?.table.id ?? '', x: 1, y: 1 }] };
+    const url = layout(s.branchId, f?.id ?? '');
+    const waiter = await staff(s.tenant.id, 'waiter', [s.branchId]);
+    expect((await waiter.client.put(url, body)).status).toBe(403);
+    expect((await other.owner.put(url, body)).status).toBe(404);
+    const second = await outlet(s.owner);
+    expect((await s.owner.put(layout(second.branchId, f?.id ?? ''), body)).status).toBe(404);
+  });
+
+  it('forgets a table’s place when it moves to another floor', async () => {
+    const s = await setup();
+    const f = (await floor(s.owner, s.branchId)).floors[0];
+    const id = f?.tables[0]?.table.id ?? '';
+    await s.owner.put(layout(s.branchId, f?.id ?? ''), { tables: [{ id, x: 5, y: 5 }] });
+    const made = await s.owner.post(`${T}/branches/${s.branchId}/floors`, { name: 'Terrace' });
+    await s.owner.patch(`${T}/tables/${id}`, { floorId: made.body?.data.floor.id });
+    const all = (await floor(s.owner, s.branchId)).floors.flatMap((x) => x.tables);
+    expect(all.find((x) => x.table.id === id)?.table.position).toBeNull();
   });
 });

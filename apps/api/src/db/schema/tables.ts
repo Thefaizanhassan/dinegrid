@@ -35,6 +35,8 @@ export const floors = sqliteTable(
     sortOrder: integer('sort_order', { mode: 'number' }).notNull(),
     status: text('status', { enum: FLOOR_STATUSES }).notNull(),
     archivedAt: integer('archived_at', { mode: 'number' }),
+    /** When someone last arranged this floor's tables on the plan (D-229). */
+    arrangedAt: integer('arranged_at', { mode: 'number' }),
     ...timestamps(),
   },
   (t) => [
@@ -75,6 +77,12 @@ export const diningTables = sqliteTable(
     sortOrder: integer('sort_order', { mode: 'number' }).notNull(),
     status: text('status', { enum: TABLE_STATUSES }).notNull(),
     archivedAt: integer('archived_at', { mode: 'number' }),
+    /**
+     * The table's place on the floor plan, 0 to 1,000 each way; both NULL until arranged
+     * (D-229). The API checks the range; no CHECK, so adding them needed no table rebuild.
+     */
+    posX: integer('pos_x', { mode: 'number' }),
+    posY: integer('pos_y', { mode: 'number' }),
     ...timestamps(),
   },
   (t) => [

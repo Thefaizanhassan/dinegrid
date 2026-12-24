@@ -242,12 +242,14 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0033_recipes.sql` | creates `recipe_lines` | Recipes (D-223): the ingredients one portion of a dish's price option or of an add-on option uses. New table only | Yes |
 | `0034_email_and_invitations.sql` | creates `email_verification_tokens`; adds `users.email_verified_at`; **rebuilds** `invitations` | Email verification links (only the SHA-256 kept, 30 minutes, once) and when each account was verified; accounts that exist when it runs are marked verified. Invitations gain the person's name and mobile number and their email becomes optional (D-227). Data kept | No / No / Yes |
 | `0035_reviews_and_feedback.sql` | creates `review_settings`, `guest_feedback` | The after-service section a restaurant turns on or off: Google review, Instagram and up to 5 other https links, versioned; guests' ratings and messages, one per guest per sitting (D-228). New tables only | Yes |
+| `0036_floor_layout.sql` | adds `dining_tables.pos_x`, `dining_tables.pos_y`, `floors.arranged_at` | Where each table stands in the 3D floor view; empty until someone arranges the floor (D-229). Existing rows are not changed | Yes |
+| `0037_clear_restaurant.sql` | adds `tenants.cleared_at` | When a Super Admin cleared all of a restaurant's data (D-230). Deletes nothing by itself | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0035_reviews_and_feedback.sql` (reviews and feedback, D-228). Later tasks add new files (`0036_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0037_clear_restaurant.sql` (clearing a restaurant, D-230). Later tasks add new files (`0038_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 
@@ -277,7 +279,7 @@ Rules:
 
 ### C.4 Backup and restore
 
-**Point-in-time restore (D1 Time Travel).** Every deployed D1 database keeps 30 days of history; nothing has to be scheduled. Before a release, note a bookmark:
+**Point-in-time restore (D1 Time Travel).** Every deployed D1 database keeps 30 days of history; nothing has to be scheduled. Data of a cleared restaurant (D-230) therefore stays recoverable by the operator for up to 30 days; restoring an older point also brings that data back, so clear the restaurant again afterwards. Before a release, note a bookmark:
 
 ```bash
 pnpm --filter @dinegrid/api exec wrangler d1 time-travel info dinegrid-production

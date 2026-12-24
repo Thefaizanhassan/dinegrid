@@ -34,6 +34,7 @@ describe('migrations', () => {
       timezone: { type: 'TEXT', notNull: true, pk: false },
       created_at: { type: 'INTEGER', notNull: true, pk: false },
       updated_at: { type: 'INTEGER', notNull: true, pk: false },
+      cleared_at: { type: 'INTEGER', notNull: false, pk: false },
     });
   });
 
@@ -65,6 +66,7 @@ describe('migrations', () => {
     expect(Object.keys(await columns('floors')).sort()).toEqual(
       [
         'archived_at',
+        'arranged_at',
         'branch_id',
         'created_at',
         'id',
@@ -83,6 +85,8 @@ describe('migrations', () => {
         'created_at',
         'floor_id',
         'id',
+        'pos_x',
+        'pos_y',
         'seats',
         'sort_order',
         'status',

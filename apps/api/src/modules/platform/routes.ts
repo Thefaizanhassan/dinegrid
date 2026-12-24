@@ -1,4 +1,5 @@
 import {
+  clearTenantSchema,
   createResetLinkSchema,
   limitOverrideSchema,
   planRequestDecisionSchema,
@@ -19,6 +20,7 @@ import { parseWith, readJson } from '../../lib/validation';
 import { superAdminRequired } from '../../middleware/auth';
 import { auditActor, listAuditLogs } from '../audit/service';
 import * as plans from '../plans/service';
+import { clearTenant, refuseClosed } from './clear';
 import * as service from './service';
 import { pendingPlanRequests } from '../subscriptions/admin';
 import * as overrides from '../subscriptions/overrides';
@@ -33,6 +35,14 @@ export const platformRoutes = new Hono<AppEnv>()
   .use('*', async (c, next) => {
     await next();
     c.header('Cache-Control', 'no-store');
+  })
+
+  // A closed restaurant keeps no data: nothing may be written to it again, only cleared.
+  .use('/tenants/:tenantId/*', async (c, next) => {
+    if (c.req.method !== 'GET' && !c.req.path.endsWith('/clear')) {
+      await refuseClosed(createDb(c.env.DB), c.req.param('tenantId'));
+    }
+    await next();
   })
 
   .get('/tenants', async (c) => {
@@ -125,6 +135,14 @@ export const platformRoutes = new Hono<AppEnv>()
       note ? { note } : {},
     );
     return ok(c, { tenant });
+  })
+
+  .post('/tenants/:tenantId/clear', async (c) => {
+    const input = await readJson(c, clearTenantSchema);
+    const db = createDb(c.env.DB);
+    const id = c.req.param('tenantId');
+    await clearTenant(db, c.env.MEDIA, id, input, auditActor(c), c.var.clock.now());
+    return ok(c, { tenant: await service.getTenant(db, id) });
   })
 
   .get('/tenants/:tenantId/subscription', async (c) => {

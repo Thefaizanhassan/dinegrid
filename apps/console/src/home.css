@@ -1,6 +1,6 @@
 /*
- * The public homepage (`/`). Everything here sits under `.mk` so none of it reaches the
- * console. Fonts are self-hosted from /fonts (SIL Open Font License, see the OFL files there).
+ * The public homepage (`/`). Everything here is named `mk-*`; the console's 3D floor
+ * borrows the table, chair and plate pieces and changes nothing else. Fonts are self-hosted from /fonts (SIL Open Font License, see the OFL files there).
  */
 
 /* Fonts are declared once in styles.css. */

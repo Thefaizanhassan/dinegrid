@@ -111,6 +111,7 @@ Money is stored as integer paise. Every change is written atomically together wi
 | Kitchen stations, dish routing, kitchen display with item states | ✅ | |
 | Call a waiter and Ask for the bill, routed to the table's waiter | ✅ | Repeated taps never create a second request |
 | Floor view with six derived table states | ✅ | Free, Seated, Ordered, Served, Bill requested, Closed |
+| 3D floor view: chairs by seat count, live marks, hand-over from the table, tables arranged by drag or keyboard | ✅ | A switch beside the list, remembered per device |
 | Order sources (Table QR, Staff, Zomato, Swiggy, Other) and fulfilment (Dine-in, Pickup, Delivery) | ✅ | Platform orders are typed in by staff |
 | Automatic Zomato/Swiggy order intake | 🔑 | Signed webhook, approvals, mapping and status reports are built and tested. No partner is connected (needs an authorised integration partner) |
 | Takeaway tickets, delivery management, reservations | ⏳ | Phase 7 |
@@ -148,6 +149,7 @@ The plan feature `inventory` is checked by the server on every inventory read an
 | Capability | State | Notes |
 |---|---|---|
 | Approve, suspend, reactivate restaurants | ✅ | |
+| Clear all data of a suspended restaurant, invoices and staff accounts included | ✅ | Needs its address name typed and a reason; cannot be undone |
 | Plans: prices (monthly, quarterly, yearly), limits, features | ✅ | Seeded prices and limits are **placeholders** |
 | A restaurant's own price, discount and limits, with history | ✅ | |
 | Record a subscription after an offline payment | ✅ | |

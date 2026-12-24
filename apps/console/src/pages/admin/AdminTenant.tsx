@@ -2,6 +2,7 @@ import {
   BILLING_PERIODS,
   PLAN_CODES,
   setSubscriptionSchema,
+  clearTenantSchema,
   suspendTenantSchema,
   type BillingPeriod,
   type PlanCode,
@@ -42,11 +43,15 @@ export function AdminTenantPage() {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>();
   const [suspending, setSuspending] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [changingPlan, setChangingPlan] = useState(false);
 
   if (load.loading && !load.data) return <Loading />;
   if (load.error || !load.data) return <Alert>{load.error ?? 'Not found.'}</Alert>;
   const { tenant, sub } = load.data;
+
+  // Closed but not marked cleared: the clearing stopped half-way and can be continued.
+  const unfinished = tenant.status === 'closed' && tenant.clearedAt === null;
 
   async function transition(action: 'approve' | 'suspend' | 'reactivate') {
     let body: unknown = {};
@@ -111,6 +116,11 @@ export function AdminTenantPage() {
               Reactivate
             </button>
           ) : null}
+          {tenant.status === 'suspended' && !clearing ? (
+            <button type="button" className="quiet-danger" onClick={() => setClearing(true)}>
+              Clear all data
+            </button>
+          ) : null}
           {(tenant.status === 'active' || tenant.status === 'pending') && !suspending ? (
             <button type="button" className="quiet-danger" onClick={() => setSuspending(true)}>
               Suspend
@@ -157,7 +167,30 @@ export function AdminTenantPage() {
           </div>
         </form>
       ) : null}
-      {tenant.status === 'closed' ? <Alert kind="info">This restaurant is closed.</Alert> : null}
+      {tenant.clearedAt !== null ? (
+        <Alert kind="info">
+          This restaurant is closed. All its data was cleared on {formatDateTime(tenant.clearedAt)}.
+        </Alert>
+      ) : null}
+      {(clearing && tenant.status === 'suspended') || unfinished ? (
+        <ClearForm
+          tenant={tenant}
+          unfinished={unfinished}
+          onCancel={() => setClearing(false)}
+          onCleared={(next) => {
+            setClearing(false);
+            setMessage(
+              next.clearedAt === null
+                ? {
+                    kind: 'error',
+                    text: `${next.name} has more data than one step can clear. Finish clearing it below.`,
+                  }
+                : { kind: 'success', text: `All data of ${next.name} is cleared.` },
+            );
+            load.reload();
+          }}
+        />
+      ) : null}
       <div className="tenant-overview">
         <section className="card">
           <h2>Restaurant</h2>
@@ -180,7 +213,7 @@ export function AdminTenantPage() {
         <section className="card">
           <div className="section__head">
             <h2>Subscription</h2>
-            {!changingPlan ? (
+            {!changingPlan && tenant.status !== 'closed' ? (
               <div className="section__actions">
                 <button type="button" className="small" onClick={() => setChangingPlan(true)}>
                   Change subscription
@@ -222,11 +255,102 @@ export function AdminTenantPage() {
         view={sub}
         onChange={(next) => load.setData({ tenant, sub: next })}
       />
-      <TenantInsights tenantId={tenant.id} />
-      <TeamAccess tenant={tenant} />
+      <TenantInsights key={tenant.clearedAt ?? 'insights'} tenantId={tenant.id} />
+      <TeamAccess key={tenant.clearedAt ?? 'team'} tenant={tenant} />
       <h2>Activity</h2>
-      <AuditTable path={`/platform/audit-logs`} key={tenant.id} tenantId={tenant.id} />
+      <AuditTable
+        path={`/platform/audit-logs`}
+        key={`${tenant.id}:${tenant.status}:${tenant.clearedAt ?? ''}`}
+        tenantId={tenant.id}
+      />
     </>
+  );
+}
+
+/**
+ * Clearing a restaurant for good (D-230): the address name is typed, never offered, so the
+ * wrong restaurant is not cleared by a slip.
+ */
+function ClearForm({
+  tenant,
+  unfinished,
+  onCancel,
+  onCleared,
+}: {
+  tenant: PlatformTenantDetailDto;
+  unfinished: boolean;
+  onCancel: () => void;
+  onCleared: (tenant: PlatformTenantDetailDto) => void;
+}) {
+  const [values, setValues] = useState({ slug: '', reason: '' });
+  const { busy, errors, message, submit } = useSubmit();
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    await submit(clearTenantSchema, values, async (input) => {
+      const res = await api.post<{ tenant: PlatformTenantDetailDto }>(
+        `/platform/tenants/${tenant.id}/clear`,
+        input,
+      );
+      onCleared(res.tenant);
+    });
+  }
+
+  return (
+    <form
+      className="panel suspend-box"
+      onSubmit={onSubmit}
+      noValidate
+      aria-labelledby="clear-heading"
+    >
+      <h2 id="clear-heading">
+        {unfinished ? `Finish clearing ${tenant.name}` : `Clear all data of ${tenant.name}`}
+      </h2>
+      <p>
+        <strong>This cannot be undone.</strong> Outlets, tables, QR codes, menu, photos, orders,
+        bills, tax invoices, payments, customers, stock and the activity log are deleted, and so are
+        the accounts of staff who work nowhere else. Give the owner their bill records first if the
+        law asks them to keep them.
+      </p>
+      <p className="small muted">
+        Kept: the restaurant’s name and address name, marked closed, and a record of who cleared it,
+        when and why.
+      </p>
+      <Alert>{message}</Alert>
+      <div className="form-grid">
+        <TextField
+          label="Type the restaurant’s address name to confirm"
+          hint={`Shown under the restaurant’s name: ${tenant.slug}`}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={values.slug}
+          error={errors.slug}
+          onChange={(e) => setValues({ ...values, slug: e.target.value })}
+        />
+        <TextField
+          label="Reason for clearing"
+          maxLength={500}
+          value={values.reason}
+          error={errors.reason}
+          onChange={(e) => setValues({ ...values, reason: e.target.value })}
+        />
+      </div>
+      <div className="actions">
+        <button
+          type="submit"
+          className="danger"
+          disabled={busy || values.slug.trim() !== tenant.slug}
+        >
+          {busy ? 'Clearing…' : 'Clear all data for good'}
+        </button>
+        {unfinished ? null : (
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
   );
 }
 

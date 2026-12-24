@@ -117,6 +117,8 @@ The phases are ordered by dependency and risk. Small, self-contained fixes come 
 
 ### Phase 5: 3D floor view (requirement 4)
 
+> As built (D-229): as planned.
+
 - **Positions.** Migration 0036 adds `dining_tables.pos_x` and `pos_y` (nullable, 0 to 1,000) and an `arranged_at` per floor.
   - `PUT /tenant/branches/:id/floors/:floorId/layout` saves positions, with permission `table.manage`.
   - Tables without a position are laid out in a grid until moved.
@@ -129,6 +131,8 @@ The phases are ordered by dependency and risk. Small, self-contained fixes come 
 - **Tests:** unit (table shape and chair count per seat count, grid fallback, position clamping), API (layout save validation, other outlet 404, permission), e2e (switch to 3D, see a 6-seat table with 6 chairs, move a table and save, hand over a waiter from the panel), visual check at three widths.
 
 ### Phase 6: clear a restaurant's data (requirement 8)
+
+> As built (D-230): the status is `closed` with a `cleared_at` time, not a new `cleared` status, and an interrupted clearing can be finished.
 
 - **Super Admin action (owner decision: delete everything).** A Super Admin can clear all the data of a selected restaurant.
   - Confirming requires typing the restaurant's address name (slug) and a reason.
@@ -163,11 +167,11 @@ The phases are ordered by dependency and risk. Small, self-contained fixes come 
 | 1 | Social links and guest feedback | 4 | ☑ | ☑ | ☑ |
 | 2 | Phone required at registration; shown to the owner and the Super Admin | 1 | ☑ | ☑ | ☑ |
 | 3 | Waiter assigned automatically for orders taken at the counter | 1 | ☑ | ☑ | ☑ |
-| 4 | 3D floor view with chairs by seat count, movable tables, hand-over and alerts | 5 | ☐ | ☐ | ☐ |
+| 4 | 3D floor view with chairs by seat count, movable tables, hand-over and alerts | 5 | ☑ | ☑ | ☑ |
 | 5 | No table closes with orders not billed | 2 | ☑ | ☑ | ☑ |
 | 6 | Order details in the activity log | 1 | ☑ | ☑ | ☑ |
-| 7 | Restaurant setup manual | 7 | ☐ | ☐ | ☐ |
-| 8 | Super Admin clears a restaurant's data | 6 | ☐ | ☐ | ☐ |
+| 7 | Restaurant setup manual | 7 | ☑ | ☑ | ☑ |
+| 8 | Super Admin clears a restaurant's data | 6 | ☑ | ☑ | ☑ |
 | 9 | Copy buttons fixed everywhere | 1 | ☑ | ☑ | ☑ |
 | 10 | Cloudflare Email Service: verification, password reset, invitations | 3 | ☑ | ☑ | ☑ |
 | 11 | Staff invitation with name, mobile, optional email, Copy link and WhatsApp | 3 | ☑ | ☑ | ☑ |

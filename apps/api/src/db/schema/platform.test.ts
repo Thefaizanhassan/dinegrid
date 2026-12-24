@@ -25,7 +25,12 @@ describe('tenants', () => {
     await db.insert(tenants).values(row);
 
     const stored = await db.select().from(tenants).where(eq(tenants.id, row.id)).get();
-    expect(stored).toEqual({ ...row, currency: 'INR', timezone: 'Asia/Kolkata' });
+    expect(stored).toEqual({
+      ...row,
+      currency: 'INR',
+      timezone: 'Asia/Kolkata',
+      clearedAt: null,
+    });
   });
 
   it('rejects a duplicate slug', async () => {

@@ -5908,3 +5908,177 @@ button.primary:disabled {
   color: #c98a00;
   letter-spacing: 0.1em;
 }
+
+/* ───────────── The floor in 3D (D-229); tables and chairs are `mk-tb`, `mk-chair` in home.css ───────────── */
+
+.floor3d {
+  --tx: 0;
+  --ty: 0;
+  --mk-ink: var(--ink);
+  --mk-fire: var(--brand);
+  --mk-display: var(--font-display);
+  --mk-body: inherit;
+  --mk-ease: var(--ease);
+  margin-bottom: 1.75rem;
+}
+.page-header .segmented {
+  margin: 0;
+}
+.floor3d__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.floor3d__head h2 {
+  margin: 0;
+}
+.floor3d__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.floor3d__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.floor3d__body--open {
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+}
+.floor3d__frame {
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: radial-gradient(90% 90% at 50% 40%, #fff, var(--sunken));
+}
+.floor3d__stage {
+  position: relative;
+  /* clip, not hidden: bringing a table into view must never scroll the floor inside its frame */
+  overflow: clip;
+}
+.floor3d__plate {
+  transition: none;
+  /* Only the tables take the pointer, never the floor between and under them. */
+  pointer-events: none;
+}
+.floor3d__table {
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    left 0.35s var(--ease),
+    top 0.35s var(--ease);
+}
+.floor3d__stage--arranging .floor3d__table {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: none;
+}
+.floor3d__stage--arranging .floor3d__table:active {
+  cursor: grabbing;
+}
+.floor3d__table.is-selected .mk-tb__top {
+  box-shadow: 0 0 0 4px var(--ink);
+}
+/* Turned to face the screen, then brought in front of every table: with no perspective the
+   last step moves nothing on the screen, it only keeps signs readable and clickable. The
+   doubled class outranks the console's pressed-button effect, which would replace the turn. */
+.floor3d .floor3d__sign.mk-tb__pin.mk-tb__pin {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: 600 12px/1.15 inherit;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: inherit;
+  transform: translate(-50%, -50%) translateZ(calc(var(--th) + 46px)) rotateZ(calc(var(--rz) * -1))
+    rotateX(calc(var(--rx) * -1)) translateZ(600px) scale(var(--unscale));
+}
+.floor3d .floor3d__sign.mk-tb__pin.mk-tb__pin:focus-visible,
+.floor3d .is-selected .floor3d__sign.mk-tb__pin.mk-tb__pin {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.floor3d__name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.floor3d__status {
+  font-weight: 500;
+}
+.floor3d__note {
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--warn);
+  font-size: 11px;
+  text-align: center;
+}
+.floor3d__note--call,
+.floor3d__note--bill {
+  background: var(--brand-strong);
+}
+.floor3d__note--ready {
+  background: var(--ok);
+}
+.floor3d__panel {
+  margin: 0;
+}
+.floor3d__panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.floor3d__panel h3 {
+  margin: 0;
+}
+.floor3d__panel h3:focus {
+  outline: none;
+}
+.floor3d__panel-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+@media (max-width: 900px) {
+  .floor3d__body--open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .floor3d__status {
+    display: none;
+  }
+  /* Room only for the code: a note becomes a coloured dot, its words are in the panel. */
+  .floor3d .floor3d__sign.mk-tb__pin.mk-tb__pin {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 8px;
+  }
+  .floor3d__note {
+    width: 10px;
+    height: 10px;
+    padding: 0;
+    overflow: hidden;
+    text-indent: 2rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor3d__table {
+    transition: none;
+  }
+}

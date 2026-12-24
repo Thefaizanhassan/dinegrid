@@ -1,6 +1,7 @@
 import {
   createFloorSchema,
   createTableSchema,
+  floorLayoutSchema,
   updateFloorSchema,
   updateTableSchema,
 } from '@dinegrid/shared';
@@ -33,6 +34,7 @@ function tableJson(c: Context<AppEnv>, found: Awaited<ReturnType<typeof service.
  */
 export const tableRoutes = new Hono<AppEnv>()
   .use('/branches/:branchId/floors', tenantContext())
+  .use('/branches/:branchId/floors/*', tenantContext())
   .use('/branches/:branchId/tables', tenantContext())
   .use('/floors/*', tenantContext())
   .use('/tables/*', tenantContext())
@@ -56,6 +58,20 @@ export const tableRoutes = new Hono<AppEnv>()
       auditActor(c),
     );
     return created(c, { floor: service.toFloorDto(floor) });
+  })
+
+  .put('/branches/:branchId/floors/:floorId/layout', async (c) => {
+    const input = await readJson(c, floorLayoutSchema);
+    const floor = await service.arrangeFloor(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('branchId'),
+      c.req.param('floorId'),
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    return ok(c, { floor: { id: floor.id, arrangedAt: floor.arrangedAt } });
   })
 
   .patch('/floors/:floorId', async (c) => {

@@ -96,7 +96,12 @@ export async function floorView(
       status === 'closed' && lastClosedAt !== null ? lastClosedAt + TABLE_CLOSED_HOLD_MS : null;
     if (freeAt !== null && (nextChangeAt === null || freeAt < nextChangeAt)) nextChangeAt = freeAt;
     return {
-      table: { id: t.id, code: t.code, seats: t.seats },
+      table: {
+        id: t.id,
+        code: t.code,
+        seats: t.seats,
+        position: t.posX !== null && t.posY !== null ? { x: t.posX, y: t.posY } : null,
+      },
       status,
       sitting: sitting
         ? {
@@ -120,7 +125,12 @@ export async function floorView(
   );
   return {
     floors: floors
-      .map((f) => ({ id: f.id, name: f.name, tables: byFloor.get(f.id) ?? [] }))
+      .map((f) => ({
+        id: f.id,
+        name: f.name,
+        arrangedAt: f.arrangedAt,
+        tables: byFloor.get(f.id) ?? [],
+      }))
       .filter((f) => f.tables.length > 0),
     counts,
     at: now,

@@ -4,7 +4,7 @@ import { ordersText, refreshDelay, tableDetail } from './floor';
 
 const NOW = 10_000_000;
 const tile = (over: Partial<FloorTableDto>): FloorTableDto => ({
-  table: { id: 't1', code: 'T1', seats: 4 },
+  table: { id: 't1', code: 'T1', seats: 4, position: null },
   status: 'free',
   sitting: null,
   waiter: null,

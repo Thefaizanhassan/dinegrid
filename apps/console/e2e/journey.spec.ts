@@ -1684,6 +1684,81 @@ test('every template fits phones, tablets and desktops, with the order button in
   }
 });
 
+test('the owner sees the floor in 3D, hands a table over and arranges the tables', async () => {
+  await owner.goto('/tables');
+  await owner.getByRole('button', { name: 'Add table' }).click();
+  await owner.getByLabel('Table code').fill('T6');
+  await owner.getByLabel('Seats').fill('6');
+  await owner.getByRole('button', { name: 'Save table' }).click();
+  await expect(owner.getByRole('button', { name: 'QR code of table T6' })).toBeVisible();
+
+  // The list stays the default; 3D is a switch away and remembered on this device.
+  await owner.goto('/floor');
+  await expect(owner.getByRole('listitem', { name: 'Table T6: Free' })).toBeVisible();
+  await owner.getByRole('button', { name: '3D', exact: true }).click();
+  await owner.reload();
+  const t6 = owner.locator('[data-table="T6"]');
+  await expect(t6.locator('.mk-chair')).toHaveCount(6);
+  await expect(owner.locator('[data-table="T1"] .mk-chair')).toHaveCount(4);
+
+  // Playwright works out click points as if the floor were flat, so use the sign's real box.
+  const sign = owner.getByRole('button', { name: 'Table T6: Free' });
+  const middle = async () => {
+    const box = await owner
+      .locator('[data-table="T6"] .floor3d__sign')
+      .evaluate((el) => el.getBoundingClientRect().toJSON() as { [k: string]: number });
+    return {
+      x: (box.x ?? 0) + (box.width ?? 0) / 2,
+      y: (box.y ?? 0) + (box.height ?? 0) / 2,
+    };
+  };
+  await sign.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  let at = await middle();
+  await owner.mouse.click(at.x, at.y);
+  const panel = owner.getByRole('region', { name: 'Table T6' });
+  await expect(panel).toContainText('Free');
+  await expect(panel.getByRole('link', { name: 'Take order at T6' })).toBeVisible();
+  const assign = panel.getByLabel('Assign table T6');
+  const ravi = await assign.locator('option', { hasText: WAITER.name }).getAttribute('value');
+  await assign.selectOption(ravi);
+  await expect(owner.getByText(`Table T6 is now served by ${WAITER.name}.`)).toBeVisible();
+  await expect(panel.getByLabel('Hand over table T6')).toBeVisible();
+
+  // Arrange: drag T6, nudge it with the keyboard, cancel; then once more and save.
+  await owner.getByRole('button', { name: 'Arrange tables' }).first().click();
+  const move = owner.getByRole('button', { name: 'Move table T6' });
+  await move.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  at = await middle();
+  await owner.mouse.move(at.x, at.y);
+  await owner.mouse.down();
+  await owner.mouse.move(at.x + 60, at.y - 30, { steps: 4 });
+  await owner.mouse.up();
+  const dragged = await middle();
+  expect(Math.abs(dragged.x - at.x - 60)).toBeLessThan(4);
+  expect(Math.abs(dragged.y - at.y + 30)).toBeLessThan(4);
+  await owner.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(async () => Math.abs((await middle()).x - at.x)).toBeLessThan(3);
+
+  await owner.getByRole('button', { name: 'Arrange tables' }).first().click();
+  await move.focus();
+  for (let i = 0; i < 4; i++) await owner.keyboard.press('ArrowRight');
+  const left = await t6.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--x'));
+  await owner.getByRole('button', { name: 'Save layout' }).click();
+  await expect(owner.getByText(/^The layout of .+ is saved\.$/)).toBeVisible();
+  await owner.reload();
+  await expect
+    .poll(() => t6.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--x')))
+    .toBe(left);
+
+  // A waiter sees the same floor but cannot arrange it.
+  await waiter.goto('/floor');
+  await waiter.getByRole('button', { name: '3D', exact: true }).click();
+  await expect(waiter.locator('[data-table="T6"]')).toBeVisible();
+  await expect(waiter.getByRole('button', { name: 'Arrange tables' })).toHaveCount(0);
+  await owner.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(owner.getByRole('listitem', { name: 'Table T6: Free' })).toBeVisible();
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -2016,4 +2091,35 @@ test('the Super Admin fills in the company details and edits a policy; visitors 
   admin.once('dialog', (d) => void d.accept());
   await admin.getByRole('button', { name: 'Back to starting text' }).click();
   await expect(admin.getByRole('row', { name: /About DineGrid/ })).toContainText('Starting text');
+});
+
+// Last: nothing of the restaurant is left after it.
+test('the Super Admin clears a suspended restaurant’s data for good', async () => {
+  await admin.goto('/admin/tenants');
+  await admin.getByRole('link', { name: RESTAURANT }).click();
+  await expect(admin.getByRole('heading', { level: 1, name: RESTAURANT })).toBeVisible();
+  await expect(admin.getByRole('button', { name: 'Clear all data' })).toHaveCount(0);
+  await admin.getByRole('button', { name: 'Suspend', exact: true }).click();
+  await admin.getByLabel('Reason for suspension').fill('Leaving DineGrid');
+  await admin.getByRole('button', { name: 'Suspend restaurant' }).click();
+
+  await admin.getByRole('button', { name: 'Clear all data', exact: true }).click();
+  const form = admin.getByRole('form', { name: `Clear all data of ${RESTAURANT}` });
+  await expect(form).toContainText('This cannot be undone.');
+  const go = form.getByRole('button', { name: 'Clear all data for good' });
+  await form.getByLabel('Reason for clearing').fill('The owner asked for it in writing');
+  await form.getByLabel(/^Type the restaurant’s address name/).fill('some-other-place');
+  await expect(go).toBeDisabled();
+  await form.getByLabel(/^Type the restaurant’s address name/).fill(SLUG);
+  await go.click();
+  await expect(admin.getByText(`All data of ${RESTAURANT} is cleared.`)).toBeVisible();
+  await expect(admin.getByText(/All its data was cleared on/)).toBeVisible();
+  await expect(admin.getByRole('button', { name: 'Reactivate' })).toHaveCount(0);
+  await expect(admin.getByText(`Cleared all data of the restaurant`)).toBeVisible();
+
+  // The owner's account went with it.
+  await owner.goto('/dashboard');
+  await expect(owner).toHaveURL(/\/login/);
+  await signIn(owner, OWNER.email, OWNER.password);
+  await expect(owner.getByRole('alert')).toBeVisible();
 });

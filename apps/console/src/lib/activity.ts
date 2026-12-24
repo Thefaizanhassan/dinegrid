@@ -68,6 +68,7 @@ const WARNINGS = new Set<AuditAction>([
   'auth.login_failed',
   'refund.failed',
   'tenant.suspended',
+  'tenant.cleared',
   'member.disabled',
   'order.rejected',
   'payment.online_unapplied',
@@ -222,6 +223,7 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'tenant.approved': { text: (c) => `Approved the restaurant ${c.s}` },
   'tenant.suspended': { text: (c) => `Suspended the restaurant ${c.s}` },
   'tenant.reactivated': { text: (c) => `Reactivated the restaurant ${c.s}` },
+  'tenant.cleared': { text: (c) => `Cleared all data of the restaurant ${c.s}` },
   'tenant.profile_updated': { text: () => 'Updated the restaurant profile' },
   'tenant.branding_image_set': {
     text: (c) => `Uploaded a new ${typeof c.d.kind === 'string' ? c.d.kind : 'image'}`,
@@ -287,6 +289,7 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'floor.updated': { text: (c) => `Edited the floor ${c.s}` },
   'floor.archived': { text: (c) => `Archived the floor ${c.s}` },
   'floor.restored': { text: (c) => `Restored the floor ${c.s}` },
+  'floor.arranged': { text: (c) => `Arranged the tables of ${c.s}` },
   'table.created': { text: (c) => `Added ${c.s}`, uses: ['code'] },
   'table.updated': { text: (c) => `Edited ${c.s}` },
   'table.archived': { text: (c) => `Archived ${c.s}` },

@@ -131,9 +131,9 @@ Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, 
 - [x] Phase 2 (D-226): no table closes, from any screen or by the idle sweep, while an order waits or is not on an issued bill; the console prompts *Prepare bill*
 - [x] Phase 3 (D-227): Cloudflare email (verification with the account frozen until verified, *Forgot password?*, invitations); staff invitation by name and mobile with optional email, *Copy link* and *Send WhatsApp*. Sending real email needs the domain onboarded to Cloudflare Email Service (not done from here)
 - [x] Phase 4 (D-228): review links (Google, Instagram, up to 5 more) and guest feedback after the bill is issued, turned on or off per restaurant; *Reviews & feedback* page
-- [ ] Phase 5: 3D floor view with movable tables
-- [ ] Phase 6: Super Admin clears a restaurant's data
-- [ ] Phase 7: restaurant setup manual and final review
+- [x] Phase 5 (D-229): 3D floor view, tables arranged by drag or keyboard and saved for everyone, waiter hand-over, *Take order* and *Close table* from the table's panel. Migration 0036
+- [x] Phase 6 (D-230): the Super Admin clears all data of a suspended restaurant (invoices, staff accounts and files included). Migration 0037
+- [x] Phase 7 (D-231): `restaurant-setup-manual.md` for owners; every request above reviewed, full check and browser journeys run
 
 ## Phases 6–8
 
@@ -706,7 +706,12 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/reviews/reviews.test.ts` | new, 7 (settings start off, save with versions, stale 409, audited; https only, at most 5 links, at least one when on; waiter 403; guests see nothing before the bill, the links after it, feedback once (409 again), rating 1–5 or a message needed; turned off: no section and feedback 403; no guest cookie 401; feedback stays in the restaurant and in a branch manager's outlets, waiter 403) | Workers | D-228 |
 | `packages/shared/src/permissions.test.ts` | updated (`feedback.view` for owner, restaurant manager, branch manager) | Node | D-228 |
 | `apps/console/e2e/journey.spec.ts` | extended (T1 and T2 billed before closing, the *Prepare bill* prompt (D-226); sign-up and invited waiter verify their email, *Send the link again*, the invite with name and mobile, *Send WhatsApp* opens `wa.me` with the exact message (D-227); the owner turns on review links (an `http://` link refused), the T2 guest sees them after the bill, sends 4 stars and a message once, and the owner reads it on *Reviews & feedback*; activity log sentence (D-228)) | Chromium | D-226–D-228 |
-| **Total** | **1133** unit/integration (298 shared, 665 api, 117 console, 53 guest) + **34** end-to-end | | |
+| `apps/api/src/modules/floor/floor.test.ts` | +5 (positions saved and read; other outlet or restaurant 404; a table of another floor 409; waiter 403; bad positions 422; changing floor clears the position) | Workers | D-229 |
+| `apps/console/src/lib/floor3d.test.ts` | new, 8 (shape and chairs per seat count, grid for tables never moved, limits, drag and arrow keys, scale, the notes on a table) | Node | D-229 |
+| `apps/api/src/modules/platform/clear.test.ts` | new, 8 (Super Admin only; wrong address name and an active restaurant refused; no row left in any table with a `tenant_id`; other restaurants, shared accounts and Super Admins untouched; files deleted; an interrupted clearing finished; closed for good) | Workers | D-230 |
+| `apps/console/src/lib/role-pages.test.ts` | new, 1 (the manual's table of pages equals the console's menu) | Node | D-231 |
+| `apps/console/e2e/journey.spec.ts` | +2 (3D floor: 6 chairs at a 6-seat table, waiter given from the panel, drag, arrow keys, save, a waiter cannot arrange (D-229); the Super Admin clears the restaurant and its owner can no longer sign in (D-230)) | Chromium | D-229, D-230 |
+| **Total** | **1155** unit/integration (298 shared, 678 api, 126 console, 53 guest) + **36** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

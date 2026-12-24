@@ -42,6 +42,7 @@ function toDto(
     ownerName: owner?.name ?? null,
     ownerEmail: owner?.email ?? null,
     ownerPhone: owner?.phone ?? null,
+    clearedAt: t.clearedAt,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
   };
