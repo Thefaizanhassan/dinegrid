@@ -49,6 +49,18 @@ export async function createSession(
 }
 
 /**
+ * Who has to verify their email address before working (D-245): the people who answer for a
+ * restaurant or the platform. Staff were let in by the restaurant that invited them.
+ */
+export function mustVerifyEmail(user: {
+  emailVerifiedAt: number | null;
+  platformRole: 'super_admin' | null;
+  ownsRestaurant: boolean;
+}): boolean {
+  return user.emailVerifiedAt === null && (user.platformRole !== null || user.ownsRestaurant);
+}
+
+/**
  * Resolves a cookie token to the signed-in user, or null when the token is unknown,
  * revoked, expired, or belongs to a disabled user. Refreshes the sliding expiry.
  */
@@ -60,7 +72,7 @@ export async function resolveSession(
   if (token.length < 20 || token.length > 100) return null;
   const row = await repo.findSessionWithUser(db, await sha256Hex(token));
   if (!row) return null;
-  const { session, user } = row;
+  const { session, user, ownsRestaurant } = row;
   if (
     session.revokedAt !== null ||
     now >= session.idleExpiresAt ||
@@ -84,6 +96,7 @@ export async function resolveSession(
       phoneE164: user.phoneE164,
       platformRole: user.platformRole,
       emailVerified: user.emailVerifiedAt !== null,
+      mustVerifyEmail: mustVerifyEmail({ ...user, ownsRestaurant }),
     },
     session: {
       id: session.id,

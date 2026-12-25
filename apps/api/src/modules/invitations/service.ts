@@ -11,7 +11,6 @@ import { MINUTE_MS } from '../../lib/time';
 import { hashPassword } from '../auth/password';
 import * as authRepo from '../auth/repo';
 import { buildSession, type SessionMeta } from '../auth/sessions';
-import { newVerificationLink } from '../auth/verify';
 import { auditEntry } from '../audit/service';
 import * as members from '../members/repo';
 import { joinCapacity } from '../subscriptions/service';
@@ -59,8 +58,9 @@ export async function lookup(
  * - An invitation sent without an email (D-227) takes the person's own address from the body.
  * - The email has an account: the caller must be signed in as that account.
  * - It has none: the body supplies a name and password, the account is created and signed in.
- *   A new account starts unverified, like a sign-up: whoever holds the link chose or was
- *   given the address, so the address itself is proven by the verification link it gets.
+ *   Staff go straight to work (D-245): the restaurant vouched for them, so no verification
+ *   link is sent and nothing is frozen. The address stays marked unverified, because the
+ *   link may have come by WhatsApp; they can verify it from Account if they like.
  * Membership, branch scope, the invitation update and the session change are one batch.
  */
 export async function accept(
@@ -69,7 +69,6 @@ export async function accept(
   input: AcceptInvitationInput,
   meta: SessionMeta,
   now: number,
-  linkBase: string,
   requestId: string | null = null,
 ) {
   const { invitation, tenant } = await findOpen(db, input.token, now);
@@ -133,15 +132,11 @@ export async function accept(
   const session = newUser
     ? await buildSession({ userId, activeTenantId: tenant.id, ...meta }, now)
     : undefined;
-  const verification = newUser
-    ? await newVerificationLink(db, { id: userId, email }, linkBase, now)
-    : undefined;
 
   try {
     await runBatch(db, [
       ...(cap.guard ? [cap.guard] : []),
       ...(newUser ? [authRepo.insertUser(db, newUser)] : []),
-      ...(verification ? verification.statements : []),
       members.insertMembership(tdb, membership),
       ...(branchIds.length > 0
         ? [members.insertMembershipBranches(tdb, membership.id, branchIds, now)]
@@ -179,7 +174,5 @@ export async function accept(
     tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status },
     membership: { id: membership.id, role: membership.role, allBranches: membership.allBranches },
     session,
-    /** A new account: the verification link to email (D-227). */
-    verification: verification && newUser ? { url: verification.url, user: newUser } : undefined,
   };
 }

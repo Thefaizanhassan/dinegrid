@@ -473,7 +473,7 @@ Each Razorpay payment id is recorded once (a unique index), so the phone's confi
 
 ### E.7 Email: Cloudflare Email Service
 
-DineGrid sends three emails (D-227): **verify your email** after sign-up and after accepting an invitation, **reset your password** (from *Forgot password?* on the sign-in page and the Super Admin's *Make reset link*), and **staff invitations** when an email address is given. Until an account's email is verified it can open only its Account page (the server answers 403 `EMAIL_NOT_VERIFIED` elsewhere).
+DineGrid sends three emails (D-227): **verify your email** after an owner signs up, **reset your password** (from *Forgot password?* on the sign-in page and the Super Admin's *Make reset link*), and **staff invitations** when an email address is given. Until an owner's email is verified they can open only the Account page; staff who joined by invitation need not verify (D-245) (the server answers 403 `EMAIL_NOT_VERIFIED` elsewhere).
 
 Before the first deploy of staging or production with the `send_email` binding:
 

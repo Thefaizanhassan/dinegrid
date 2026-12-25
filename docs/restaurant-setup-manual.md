@@ -70,7 +70,7 @@ To change how the guest menu itself looks, see [Guest menu design](#guest-menu-d
 1. Press **Invite staff**. Fill in **Name** and **Mobile number**. **Email (optional)** sends the invitation by email too, when email is set up.
 2. Choose the **Role** (see [what each role sees](#part-3-what-each-role-sees)) and the outlets the person works in.
 3. Press **Create invitation**, then **Copy link** or **Send WhatsApp**. WhatsApp opens with the message ready; you press send.
-4. The person opens the link and chooses a password.
+4. The person opens the link, chooses a password and is in. They do not have to verify an email address. Only owners do, after registering.
 
 **What it does:** each person gets their own sign-in and sees only what their role needs. Never share one sign-in: the activity log records who did what.
 
@@ -81,9 +81,10 @@ To change how the guest menu itself looks, see [Guest menu design](#guest-menu-d
 **Where:** Menu → **Menu**.
 
 1. Under **Categories**, press **Add category**, type a name (Starters, Mains, Drinks…) and press **Save category**.
-2. Use **Edit** to change the name or the **Position**. Lower numbers come first.
+2. Drag a category by its handle to where it belongs, then press **Save order**. With a keyboard, choose a handle with Tab and press the up or down arrow. **Undo** drops an order you have not saved.
+3. Use **Edit** to change the name.
 
-**What it does:** categories are the sections guests see on the menu, in this order.
+**What it does:** categories are the sections guests see on the menu, in this order. Take order and Menu availability use the same order.
 
 **Check:** the order is the order you want guests to read.
 

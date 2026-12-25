@@ -5,7 +5,13 @@ import {
   type MenuCategoryDto,
   type MenuItemDto,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { Link, useLocation } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
 import { Icon } from '../components/Icon';
@@ -21,7 +27,7 @@ import {
 import { api, errorMessage } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
-import { outletSummary, priceSummary } from '../lib/menu';
+import { dropIndex, inOrder, moved, outletSummary, priceSummary } from '../lib/menu';
 import { useSession } from '../lib/session';
 
 type Filter = 'active' | 'archived' | 'all';
@@ -160,12 +166,77 @@ function CategoriesSection({
 }) {
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; name: string; sortOrder: string } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const add = useSubmit();
   const rename = useSubmit();
+  /** The order being arranged, until it is saved or dropped (D-246). */
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dy: number; to: number } | null>(null);
+  const start = useRef<{ y: number; from: number; middles: number[] } | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+
+  const saved = categories.filter((c) => c.status === 'active');
+  const active = order ? inOrder(saved, order) : saved;
+  const rows = [...active, ...categories.filter((c) => c.status !== 'active')];
+  const changed = active.some((c, i) => c.id !== saved[i]?.id);
+
+  function place(from: number, to: number) {
+    setOrder(moved(active, from, to).map((c) => c.id));
+  }
+
+  function onGrab(e: ReactPointerEvent<HTMLButtonElement>, from: number, id: string) {
+    if (e.button !== 0) return;
+    const items = [...(list.current?.children ?? [])].slice(0, active.length);
+    const middles = items.map((li) => {
+      const box = li.getBoundingClientRect();
+      return box.top + box.height / 2;
+    });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { y: e.clientY, from, middles };
+    setDrag({ id, dy: 0, to: from });
+  }
+
+  function onDrag(e: ReactPointerEvent<HTMLButtonElement>) {
+    const s = start.current;
+    if (!s || !drag) return;
+    const dy = e.clientY - s.y;
+    setDrag({ ...drag, dy, to: dropIndex(s.middles, s.from, (s.middles[s.from] ?? 0) + dy) });
+  }
+
+  function onDrop(e: ReactPointerEvent<HTMLButtonElement>) {
+    const s = start.current;
+    if (s && drag && e.type === 'pointerup' && drag.to !== s.from) place(s.from, drag.to);
+    start.current = null;
+    setDrag(null);
+  }
+
+  function onKey(e: KeyboardEvent<HTMLButtonElement>, from: number) {
+    const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    if (from + step >= 0 && from + step < active.length) place(from, from + step);
+  }
+
+  async function saveOrder() {
+    setBusy(true);
+    try {
+      await api.put('/tenant/menu/categories/order', { categoryIds: active.map((c) => c.id) });
+      onDone('Category order saved.');
+    } catch (error) {
+      onError(error);
+    } finally {
+      setOrder(null);
+      setBusy(false);
+    }
+  }
+
+  /** The line that shows where the dragged row will land. */
+  function dropMark(index: number): string | undefined {
+    const from = start.current?.from;
+    if (!drag || from === undefined || drag.to !== index || drag.to === from) return undefined;
+    return drag.to < from ? 'drop-before' : 'drop-after';
+  }
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -182,11 +253,8 @@ function CategoriesSection({
   async function onSave(e: FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    const saved = await rename.submit(
-      updateCategorySchema,
-      { name: editing.name, sortOrder: Number(editing.sortOrder) },
-      (body) =>
-        api.patch<{ category: MenuCategoryDto }>(`/tenant/menu/categories/${editing.id}`, body),
+    const saved = await rename.submit(updateCategorySchema, { name: editing.name }, (body) =>
+      api.patch<{ category: MenuCategoryDto }>(`/tenant/menu/categories/${editing.id}`, body),
     );
     if (saved) {
       setEditing(null);
@@ -243,10 +311,36 @@ function CategoriesSection({
         </form>
       ) : null}
       {categories.length === 0 && !adding ? <p className="empty">No categories yet.</p> : null}
+      {canEdit && active.length > 1 ? (
+        <p className="small muted">
+          Drag the categories into the order guests should see, then save. With a keyboard, use the
+          arrow keys on a handle.
+        </p>
+      ) : null}
+      {changed ? (
+        <div className="order-bar" role="status">
+          <span>The new order is not saved yet.</span>
+          <button
+            type="button"
+            className="primary small"
+            disabled={busy}
+            onClick={() => void saveOrder()}
+          >
+            {busy ? 'Saving…' : 'Save order'}
+          </button>
+          <button type="button" className="small" disabled={busy} onClick={() => setOrder(null)}>
+            Undo
+          </button>
+        </div>
+      ) : null}
       {categories.length > 0 ? (
-        <ul className="plain floor-list">
-          {categories.map((c) => (
-            <li key={c.id}>
+        <ul className="plain floor-list" ref={list}>
+          {rows.map((c, index) => (
+            <li
+              key={c.id}
+              className={drag?.id === c.id ? 'dragging' : dropMark(index)}
+              style={drag?.id === c.id ? { transform: `translateY(${drag.dy}px)` } : undefined}
+            >
               {editing?.id === c.id ? (
                 <form className="inline-form" onSubmit={onSave} noValidate>
                   <TextField
@@ -254,15 +348,6 @@ function CategoriesSection({
                     value={editing.name}
                     error={rename.errors.name}
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  />
-                  <TextField
-                    label="Position"
-                    hint="Lower numbers come first"
-                    type="number"
-                    min={0}
-                    value={editing.sortOrder}
-                    error={rename.errors.sortOrder}
-                    onChange={(e) => setEditing({ ...editing, sortOrder: e.target.value })}
                   />
                   <button type="submit" className="primary" disabled={rename.busy}>
                     Save
@@ -274,6 +359,22 @@ function CategoriesSection({
                 </form>
               ) : (
                 <>
+                  {canEdit && c.status === 'active' && active.length > 1 ? (
+                    <button
+                      type="button"
+                      className="drag-handle"
+                      aria-label={`Move ${c.name}, position ${index + 1} of ${active.length}`}
+                      title="Drag to move, or use the arrow keys"
+                      disabled={busy}
+                      onPointerDown={(e) => onGrab(e, index, c.id)}
+                      onPointerMove={onDrag}
+                      onPointerUp={onDrop}
+                      onPointerCancel={onDrop}
+                      onKeyDown={(e) => onKey(e, index)}
+                    >
+                      <Icon name="grip" />
+                    </button>
+                  ) : null}
                   <span>{c.name}</span>{' '}
                   <span className="small muted">
                     {itemCount(c.id)} {itemCount(c.id) === 1 ? 'item' : 'items'}
@@ -287,9 +388,7 @@ function CategoriesSection({
                             type="button"
                             aria-label={`Edit category ${c.name}`}
                             disabled={busy}
-                            onClick={() =>
-                              setEditing({ id: c.id, name: c.name, sortOrder: String(c.sortOrder) })
-                            }
+                            onClick={() => setEditing({ id: c.id, name: c.name })}
                           >
                             Edit
                           </button>

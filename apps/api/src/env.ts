@@ -11,8 +11,10 @@ export type AuthContext = {
     displayName: string;
     phoneE164: string | null;
     platformRole: 'super_admin' | null;
-    /** False until the email link is opened (D-227): only the Account section works. */
+    /** False until the email link is opened (D-227). */
     emailVerified: boolean;
+    /** An owner or Super Admin who has not verified (D-245): only the Account section works. */
+    mustVerifyEmail: boolean;
   };
   session: {
     id: string;

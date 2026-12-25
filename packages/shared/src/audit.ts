@@ -68,6 +68,7 @@ export const AUDIT_ACTIONS = [
   'menu.category_updated',
   'menu.category_archived',
   'menu.category_restored',
+  'menu.categories_reordered',
   'menu.item_created',
   'menu.item_updated',
   'menu.item_archived',

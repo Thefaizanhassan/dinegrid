@@ -52,7 +52,12 @@ export const registrationRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'no-store');
     return created(c, {
       tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name, status: tenant.status },
-      user: toSessionUser({ ...user, platformRole: null, emailVerified: false }),
+      user: toSessionUser({
+        ...user,
+        platformRole: null,
+        emailVerified: false,
+        mustVerifyEmail: true,
+      }),
       membership: { id: membership.id, role: membership.role },
       verification,
     });

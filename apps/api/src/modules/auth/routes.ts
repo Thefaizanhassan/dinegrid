@@ -19,7 +19,9 @@ import { requireAuth } from '../../middleware/auth';
 import { clearSessionCookie, setSessionCookie } from './cookie';
 import { auditActor } from '../audit/service';
 import * as tenancy from '../tenancy/service';
+import { ownsRestaurant } from './repo';
 import * as service from './service';
+import { mustVerifyEmail } from './sessions';
 import { requestPasswordReset, resetPassword } from './reset';
 import * as verify from './verify';
 import type { SessionMeta } from './sessions';
@@ -48,6 +50,7 @@ export function toSessionUser(user: AuthContext['user']): SessionUser {
     phoneE164: user.phoneE164,
     platformRole: user.platformRole,
     emailVerified: user.emailVerified,
+    mustVerifyEmail: user.mustVerifyEmail,
   };
 }
 
@@ -65,7 +68,14 @@ export const authRoutes = new Hono<AppEnv>()
     );
     setSessionCookie(c, token, session.absoluteExpiresAt, now);
     return ok(c, {
-      user: toSessionUser({ ...user, emailVerified: user.emailVerifiedAt !== null }),
+      user: toSessionUser({
+        ...user,
+        emailVerified: user.emailVerifiedAt !== null,
+        mustVerifyEmail: mustVerifyEmail({
+          ...user,
+          ownsRestaurant: await ownsRestaurant(createDb(c.env.DB), user.id),
+        }),
+      }),
     });
   })
 

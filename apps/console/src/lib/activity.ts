@@ -333,6 +333,7 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'menu.category_updated': { text: (c) => `Edited the menu category ${c.s}` },
   'menu.category_archived': { text: (c) => `Archived the menu category ${c.s}` },
   'menu.category_restored': { text: (c) => `Restored the menu category ${c.s}` },
+  'menu.categories_reordered': { text: () => 'Changed the order of the menu categories' },
   'menu.item_created': { text: (c) => `Added the dish ${c.s}`, uses: ['name'] },
   'menu.item_updated': { text: (c) => `Edited the dish ${c.s}` },
   'menu.item_archived': { text: (c) => `Archived the dish ${c.s}` },

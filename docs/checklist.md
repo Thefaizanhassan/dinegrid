@@ -157,6 +157,14 @@ Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, 
 - [x] Phase 6 (D-230): the Super Admin clears all data of a suspended restaurant (invoices, staff accounts and files included). Migration 0037
 - [x] Phase 7 (D-231): `restaurant-setup-manual.md` for owners; every request above reviewed, full check and browser journeys run
 
+## Owner requests of 25 December 2026
+
+Plan and full checklist: `plan-owner-requests-2027-01.md`. One phase at a time, a patch file per phase.
+
+- [x] Phase 1 (D-244 to D-246): the failed deployment's cause fixed and tested; staff join by invitation without email verification, owners still verify; menu categories arranged by dragging
+- [ ] Phase 2: customer name and phone on orders and bills, previous bills, UPI QR on every bill
+- [ ] Phase 3: outlet feature controls, outlet location and ordering area, final regression
+
 ## Phase 8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
@@ -306,6 +314,7 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/tenant/tables/:tableId/assignments?cursor=&limit=` (history, newest first) | `table.assign` | 2.2 |
 | GET | `/api/v1/tenant/menu?status=active\|archived\|all` (categories, items with variants/groups/photo/outlet states, add-on groups; `no-store`) | Any member | 2.4 |
 | POST | `/api/v1/tenant/menu/categories` `{ name, description?, sortOrder? }` | `menu.manage` + all outlets | 2.4 |
+| PUT | `/api/v1/tenant/menu/categories/order` `{ categoryIds }`: every active category once, in order; anything else → 409 (list changed) or 422 | `menu.manage` + all outlets | D-246 |
 | PATCH | `/api/v1/tenant/menu/categories/:id` | `menu.manage` + all outlets | 2.4 |
 | POST | `/api/v1/tenant/menu/categories/:id/archive` (only without active items) · `/restore` | `menu.manage` + all outlets | 2.4 |
 | POST | `/api/v1/tenant/menu/items` `{ categoryId, name, description?, foodType, taxRateBps?, variants[], addonGroupIds?, sortOrder? }` | `menu.manage` + all outlets | 2.4 |
@@ -751,7 +760,11 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/db/migrations.test.ts` | +1 (0040 open-shift index and month check) | Workers | D-243 |
 | `apps/console/src/lib/reports.test.ts`, `nav.test.ts` | new, 7 (labels, India time inputs, tables add up, CSV); **Reports** in the menu | Node | 7.1–7.3 |
 | `apps/console/e2e/journey.spec.ts` | +1 (reports, CSV file, running costs, a missed shift); report pages on a phone | Playwright | 7.1–7.3 |
-| **Total** | **1266** unit/integration (337 shared, 740 api, 136 console, 53 guest) + **41** end-to-end | | |
+| `apps/guest/src/fresh.test.ts` | new, 3 (a read under way when newer state is shown is made again) | Node | D-244 |
+| `apps/api/src/modules/auth/verify.test.ts`, `members.test.ts` | +2, updated (owner and Super Admin must verify; invited staff work at once) | Workers | D-245 |
+| `apps/api/src/modules/menu/menu.test.ts`, `apps/console/src/lib/menu.test.ts` | +1 and +3 (category order: every place follows, stale list 409, roles, isolation; where a dragged row lands) | Workers, Node | D-246 |
+| `apps/console/e2e/journey.spec.ts` | +1, extended (categories dragged and saved; the waiter goes straight in; a held-back answer does not bring the feedback form back) | Playwright | D-244 to D-246 |
+| **Total** | **1275** unit/integration (337 shared, 743 api, 139 console, 56 guest) + **42** end-to-end | | |
 
 ### External integrations
 | Integration | Status |
@@ -765,7 +778,7 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | SMS / OTP (DLT registration) | Not selected. Code ready behind `OtpSender` (Task 2.8); `OTP_PROVIDER` is empty in staging and production, so phone verification is off there until a provider, its Worker secret and a DLT-registered template are set up |
 | Food ordering platforms (Zomato, Swiggy) | Manual capture built and tested (D-215). Signed partner webhook, approvals, mapping and status reports built and tested with signed test deliveries (D-216); **no partner connected**. Neither platform publishes an open order API; automatic intake needs an authorised integration partner and its credentials (D-216) |
 | WhatsApp | Not selected |
-| Email | Not selected |
+| Email | Cloudflare Email Service (D-227); the sending domain must be onboarded |
 
 ### Tooling
 | Tool | Version | Notes |
@@ -784,7 +797,7 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | CI | GitHub Actions `.github/workflows/ci.yml` | job `check`: file-name case guard (D-221), typecheck, lint, format, schema drift + tenant-scope guard, unit tests; job `e2e`: Playwright against `wrangler dev` (builds the console, then the guest app) |
 
 ### Inputs needed from the owner
-- An email provider (e.g. for invitation emails and password resets). Until then the console shows the invitation link to the inviter, who sends it to the person.
+- The sending domain onboarded to Cloudflare Email Service (setup guide E.7). Until then owners cannot verify their address and the inviter sends the invitation link by hand.
 - Turnstile widget (site key + secret) for the production hostname, before deployment.
 - Whether new restaurants need Super Admin approval (`REGISTRATION_REQUIRES_APPROVAL`). Currently `false`: a restaurant is active as soon as it signs up.
 - Prices (monthly / quarterly / yearly) and limits (branches, staff, tables, orders, storage, feature flags) for Starter, Professional and Enterprise. **The seeded values are placeholders** (Starter ₹999/mo, 1 outlet, 10 staff; Professional ₹2,499/mo, 3 outlets, 40 staff; Enterprise ₹5,999/mo, unlimited) and are flagged as such; the Super Admin replaces them in the console, no code change needed.

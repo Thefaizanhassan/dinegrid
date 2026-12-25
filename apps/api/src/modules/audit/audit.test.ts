@@ -5,7 +5,7 @@ import { createDb } from '../../db/client';
 import { auditLogs, branches, users } from '../../db/schema';
 import { testClient } from '../../../test/helpers/http';
 import { tenantWithMember } from '../../../test/helpers/tenants';
-import { createUser, invitee, markEmailVerified, TEST_PASSWORD } from '../../../test/helpers/users';
+import { createUser, invitee, TEST_PASSWORD } from '../../../test/helpers/users';
 import { auditNames } from './repo';
 import { mentionedIds } from './service';
 
@@ -160,7 +160,6 @@ describe('audit entries for existing flows', () => {
       password: PASSWORD,
     });
     expect(accepted.status).toBe(200);
-    await markEmailVerified(String(invite.body?.data.invitation.email));
 
     const inviteLog = await entries({ entityId: invitationId });
     expect(inviteLog.map((e) => e.action)).toEqual(['member.invited']);

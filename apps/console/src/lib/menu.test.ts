@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   bpsToPercent,
+  dropIndex,
+  inOrder,
   move,
+  moved,
   outletSummary,
   percentToBps,
   priceSummary,
@@ -73,5 +76,30 @@ describe('selectionRule', () => {
     expect(selectionRule(0, 1)).toBe('Optional, up to 1');
     expect(selectionRule(1, 1)).toBe('Pick exactly 1');
     expect(selectionRule(1, 3)).toBe('Pick 1 to 3');
+  });
+});
+
+describe('arranging categories (D-246)', () => {
+  const list = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
+  const ids = (l: { id: string }[]) => l.map((x) => x.id).join('');
+
+  it('moves one entry anywhere in the list', () => {
+    expect(ids(moved(list, 3, 0))).toBe('dabc');
+    expect(ids(moved(list, 0, 2))).toBe('bcad');
+    expect(ids(moved(list, 1, 9))).toBe('acdb');
+    expect(ids(list)).toBe('abcd');
+  });
+
+  it('shows the arranged order; an entry added meanwhile goes last', () => {
+    expect(ids(inOrder(list, ['d', 'b', 'a']))).toBe('dbac');
+    expect(ids(inOrder(list, []))).toBe('abcd');
+  });
+
+  it('works out where a dragged row lands', () => {
+    const middles = [20, 60, 100, 140];
+    expect(dropIndex(middles, 3, 15)).toBe(0);
+    expect(dropIndex(middles, 3, 70)).toBe(2);
+    expect(dropIndex(middles, 0, 500)).toBe(3);
+    expect(dropIndex(middles, 1, 60)).toBe(1);
   });
 });

@@ -4,8 +4,9 @@ import {
   type GuestBillsDto,
   type OnlineCheckoutDto,
 } from '@dinegrid/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, sendJson } from './api';
+import { Freshness } from './fresh';
 import {
   billStatusText,
   checkoutOptions,
@@ -27,13 +28,17 @@ export function BillsPanel({ version, themeColor }: { version: number; themeColo
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setData(await getJson<GuestBillsDto>('/guest/bills', signal));
-    } catch (e) {
-      if (!signal?.aborted) setNotice({ kind: 'alert', text: message(e) });
-    }
-  }, []);
+  const fresh = useRef(new Freshness()).current;
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        setData(await fresh.read(() => getJson<GuestBillsDto>('/guest/bills', signal)));
+      } catch (e) {
+        if (!signal?.aborted) setNotice({ kind: 'alert', text: message(e) });
+      }
+    },
+    [fresh],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,6 +55,7 @@ export function BillsPanel({ version, themeColor }: { version: number; themeColo
         `/guest/online-payments/${encodeURIComponent(checkout.attemptId)}/confirm`,
         confirmBody(response),
       );
+      fresh.changed();
       setData(after);
       setNotice({ kind: 'status', text: `Thank you. ${formatInr(checkout.amountMinor)} paid.` });
     } catch (e) {

@@ -44,7 +44,8 @@ export function AccountPage() {
           <dd>{formatPhone(me.user.phoneE164)}</dd>
         </dl>
       </section>
-      {me.user.emailVerified ? <NotificationPreferences /> : <VerifyEmailPanel />}
+      {me.user.mustVerifyEmail ? null : <NotificationPreferences />}
+      {me.user.emailVerified ? null : <VerifyEmailPanel />}
       <form className="panel form-narrow" onSubmit={onSubmit} noValidate>
         <h2>Change password</h2>
         {done ? (
@@ -100,8 +101,9 @@ function SentNote({ sent, email }: { sent: LinkSent; email: string }) {
 }
 
 /**
- * Until the email address is verified, the account section is all that works (D-227):
- * send the link again, or correct a mistyped address.
+ * Until an owner verifies the email address, the account section is all that works (D-227):
+ * send the link again, or correct a mistyped address. For staff it is a choice (D-245): a
+ * reset link for a forgotten password only helps if the address is right.
  */
 function VerifyEmailPanel() {
   const { me, refresh } = useSession();
@@ -112,6 +114,7 @@ function VerifyEmailPanel() {
   const [values, setValues] = useState({ email: '', password: '' });
   const change = useSubmit();
   if (!me) return null;
+  const required = me.user.mustVerifyEmail;
 
   async function resend() {
     setResending(true);
@@ -138,16 +141,25 @@ function VerifyEmailPanel() {
 
   return (
     <section className="panel form-narrow verify-email" aria-labelledby="verify-email-title">
-      <h2 id="verify-email-title">Verify your email address</h2>
-      <p>
-        We sent a verification link to <strong>{me.user.email}</strong>. Open it to start using
-        DineGrid; until then only this Account page works.
-      </p>
+      <h2 id="verify-email-title">
+        {required ? 'Verify your email address' : 'Verify your email address (optional)'}
+      </h2>
+      {required ? (
+        <p>
+          We sent a verification link to <strong>{me.user.email}</strong>. Open it to start using
+          DineGrid; until then only this Account page works.
+        </p>
+      ) : (
+        <p>
+          You can work without this. If you forget your password, the reset link goes to{' '}
+          <strong>{me.user.email}</strong>, so check that the address is right.
+        </p>
+      )}
       {sent ? <SentNote sent={sent} email={me.user.email} /> : null}
       <Alert>{resendError}</Alert>
       <div className="actions">
         <button type="button" className="button" disabled={resending} onClick={() => void resend()}>
-          {resending ? 'Sending…' : 'Send the link again'}
+          {resending ? 'Sending…' : required ? 'Send the link again' : 'Send a verification link'}
         </button>
         <button
           type="button"

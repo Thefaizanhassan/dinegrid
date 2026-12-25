@@ -84,6 +84,27 @@ export function categoryCountSql(tdb: TenantDb): SQL {
     AND ${menuCategories.status} = 'active')`;
 }
 
+/** SQL: `ids` are exactly the restaurant's active categories (an in-batch guard, D-246). */
+export function activeCategoriesAreSql(tdb: TenantDb, ids: string[]): SQL {
+  const list = JSON.stringify(ids);
+  return sql`${categoryCountSql(tdb)} = ${ids.length} AND ${ids.length} = (
+    SELECT count(*) FROM ${menuCategories} WHERE ${menuCategories.tenantId} = ${tdb.tenantId}
+    AND ${menuCategories.status} = 'active'
+    AND ${menuCategories.id} IN (SELECT value FROM json_each(${list})))`;
+}
+
+/** Numbers the active categories in the order given; archived ones go after them. */
+export function reorderCategories(tdb: TenantDb, ids: string[], now: number) {
+  const list = JSON.stringify(ids);
+  return tdb.db
+    .update(menuCategories)
+    .set({
+      sortOrder: sql`coalesce((SELECT key FROM json_each(${list}) WHERE value = ${menuCategories.id}), ${ids.length})`,
+      updatedAt: now,
+    })
+    .where(tdb.scope(menuCategories.tenantId));
+}
+
 export async function nextCategorySort(tdb: TenantDb) {
   const row = await tdb.db
     .select({ n: sql<number>`coalesce(max(${menuCategories.sortOrder}) + 1, 0)` })

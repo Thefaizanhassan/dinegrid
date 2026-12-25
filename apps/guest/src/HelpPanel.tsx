@@ -4,8 +4,9 @@ import {
   type GuestAssistanceDto,
   type GuestAssistanceListDto,
 } from '@dinegrid/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, sendJson } from './api';
+import { Freshness } from './fresh';
 import { HELP_BUTTON_TEXT, helpStatusText, openOf } from './help';
 
 /** While a request waits and the phone is not live, look again this often. */
@@ -21,15 +22,21 @@ export function HelpPanel({ version, live = false }: { version: number; live?: b
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const data = await getJson<GuestAssistanceListDto>('/guest/assistance', signal);
-      setRequests(data.requests);
-      setError(null);
-    } catch (e) {
-      if (!signal?.aborted) setError(message(e));
-    }
-  }, []);
+  const fresh = useRef(new Freshness()).current;
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const data = await fresh.read(() =>
+          getJson<GuestAssistanceListDto>('/guest/assistance', signal),
+        );
+        setRequests(data.requests);
+        setError(null);
+      } catch (e) {
+        if (!signal?.aborted) setError(message(e));
+      }
+    },
+    [fresh],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,6 +58,7 @@ export function HelpPanel({ version, live = false }: { version: number; live?: b
     setError(null);
     try {
       await sendJson('POST', '/guest/assistance', { kind });
+      fresh.changed();
       await load();
     } catch (e) {
       setError(message(e));
@@ -67,6 +75,7 @@ export function HelpPanel({ version, live = false }: { version: number; live?: b
         'POST',
         `/guest/assistance/${encodeURIComponent(id)}/cancel`,
       );
+      fresh.changed();
       setRequests(data.requests);
     } catch (e) {
       setError(message(e));

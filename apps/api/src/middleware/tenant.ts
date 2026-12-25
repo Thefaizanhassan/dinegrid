@@ -26,7 +26,8 @@ const STATUS_DENIAL: Partial<Record<TenantStatus, AppError>> = {
  * are never consulted. The user's membership is re-checked on every request, so removing a
  * member or closing a restaurant takes effect immediately.
  *
- * An account whose email address is not verified yet gets 403 EMAIL_NOT_VERIFIED (D-227).
+ * An owner whose email address is not verified yet gets 403 EMAIL_NOT_VERIFIED (D-227);
+ * staff who joined by invitation work without verifying (D-245).
  *
  * `allow` lists the tenant statuses that may use the route. Day-to-day routes allow only
  * `active`; a few (e.g. the tenant summary) also allow `pending` and `suspended` so the
@@ -46,8 +47,8 @@ export function tenantContext(options: { allow?: readonly TenantStatus[] } = {})
       return;
     }
     const auth = requireAuth(c);
-    // Until the email address is verified only the Account section works (D-227).
-    if (!auth.user.emailVerified) throw errors.emailNotVerified();
+    // Until an owner's address is verified only the Account section works (D-227, D-245).
+    if (auth.user.mustVerifyEmail) throw errors.emailNotVerified();
     const tenantId = auth.session.activeTenantId;
     if (!tenantId) throw denied('no_active_tenant', 'Choose a restaurant first');
 

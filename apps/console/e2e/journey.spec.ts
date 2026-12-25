@@ -336,7 +336,7 @@ test('the waiter accepts and sees only what a waiter may see', async ({ browser 
   await waiter.getByLabel('Your name').fill(WAITER.name);
   await waiter.getByLabel('Choose a password').fill(WAITER.password);
   await waiter.getByRole('button', { name: 'Create account and join' }).click();
-  await verifyEmail(waiter);
+  // Staff go straight in: no verification email, no frozen account (D-245).
   await expect(waiter.getByRole('heading', { name: RESTAURANT })).toBeVisible();
   await expect(waiter.getByRole('main').getByText('Waiter', { exact: true })).toBeVisible();
   const nav = waiter.getByRole('navigation', { name: 'Main' });
@@ -561,6 +561,39 @@ test('the owner builds the menu with add-ons, a photo and outlet availability', 
   await expect(waiter.getByRole('link', { name: 'Add item' })).toHaveCount(0);
   await expect(waiter.getByRole('link', { name: 'Edit Paneer Tikka' })).toHaveCount(0);
   await expect(waiterNav.getByRole('link', { name: 'Menu availability' })).toHaveCount(0);
+});
+
+test('the owner drags the categories into order and the menu follows', async () => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Menu', exact: true }).click();
+  await owner.getByRole('button', { name: 'Add category' }).click();
+  await owner.getByLabel('New category name').fill('Drinks');
+  await owner.getByRole('button', { name: 'Save category' }).click();
+  const order = owner.getByRole('main').getByRole('heading', { level: 3 });
+  await expect(order).toHaveText(['Starters', 'Drinks']);
+
+  // Drag Drinks above Starters (D-246).
+  const drinks = await owner.getByRole('button', { name: /^Move Drinks/ }).boundingBox();
+  const starters = await owner.getByRole('button', { name: /^Move Starters/ }).boundingBox();
+  if (!drinks || !starters) throw new Error('no drag handles');
+  await owner.mouse.move(drinks.x + drinks.width / 2, drinks.y + drinks.height / 2);
+  await owner.mouse.down();
+  await owner.mouse.move(starters.x + starters.width / 2, starters.y - 5, { steps: 5 });
+  await owner.mouse.up();
+  await expect(owner.getByText('The new order is not saved yet.')).toBeVisible();
+  await owner.getByRole('button', { name: 'Save order' }).click();
+  await expect(owner.getByText('Category order saved.')).toBeVisible();
+  await expect(order).toHaveText(['Drinks', 'Starters']);
+  await owner.reload();
+  await expect(order).toHaveText(['Drinks', 'Starters']);
+  await nav.getByRole('link', { name: 'Menu', exact: true }).click();
+
+  // The arrow keys do the same; Undo forgets an order that was not saved.
+  await owner.getByRole('button', { name: /^Move Drinks/ }).press('ArrowDown');
+  await owner.getByRole('button', { name: 'Undo' }).click();
+  await expect(owner.getByRole('button', { name: 'Move Drinks, position 1 of 2' })).toBeVisible();
+  await owner.getByRole('button', { name: 'Archive category Drinks' }).click();
+  await expect(owner.getByText('Category Drinks archived.')).toBeVisible();
 });
 
 test('a guest browses the outlet menu on a phone', async ({ browser }) => {
@@ -1255,6 +1288,15 @@ test('the floor shows every table’s status live, worked out by the server', as
   // A guest sits down at T2: seated.
   const context = await browser.newContext({ ...devices['Pixel 7'] });
   const phone = await context.newPage();
+  // Lets the test make the phone read everything again, as a live update would.
+  let refreshPhone = () => {};
+  await phone.routeWebSocket(/\/guest/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      ws.send(message);
+      refreshPhone = () => ws.send(JSON.stringify({ type: 'hello', at: Date.now() }));
+    });
+  });
   await phone.goto(t2Path);
   await phone.getByRole('button', { name: 'Join table' }).click();
   await expectSeated(phone, 'T2');
@@ -1323,7 +1365,32 @@ test('the floor shows every table’s status live, worked out by the server', as
   await stars('Service (optional)').getByRole('button', { name: '5 out of 5' }).click();
   await after.getByRole('button', { name: 'Compliment' }).click();
   await after.getByLabel('Anything to tell us? (optional)').fill('Lovely paneer, quick service');
+  // A live update reads the section again just before the feedback is sent, and its answer
+  // (still without the feedback) arrives last: it must not bring the form back (D-244).
+  let started = () => {};
+  const readStarted = new Promise<void>((resolve) => (started = resolve));
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await phone.route(
+    '**/api/v1/guest/after-service',
+    async (route) => {
+      const response = await route.fetch();
+      started();
+      await released;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  refreshPhone();
+  await readStarted;
   await after.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(after.getByText('Thanks for your feedback!')).toBeVisible();
+  let answers = 0;
+  phone.on('response', (r) => {
+    if (r.url().endsWith('/guest/after-service')) answers += 1;
+  });
+  release();
+  await expect.poll(() => answers).toBeGreaterThanOrEqual(2); // the old answer, then a new read
   await expect(after.getByText('Thanks for your feedback!')).toBeVisible();
   await nav.getByRole('link', { name: 'Open tables' }).click();
   await row.getByRole('button', { name: 'Close table T2' }).click();

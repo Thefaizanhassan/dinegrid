@@ -1,6 +1,7 @@
 import type { GuestOrderDto, GuestOrdersDto, GuestStateDto } from '@dinegrid/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson } from './api';
+import { Freshness } from './fresh';
 
 /** While an order waits for the staff and the phone is not live, look again this often. */
 const WAITING_REFRESH_MS = 20_000;
@@ -11,17 +12,30 @@ const WAITING_REFRESH_MS = 20_000;
  * bar all see the same state. `version` changes when a live update says the table changed.
  */
 export function useGuest(enabled: boolean, version: number) {
-  const [state, setState] = useState<GuestStateDto | null>(null);
+  const [state, show] = useState<GuestStateDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setState(await getJson<GuestStateDto>('/guest/session', signal));
-      setError(null);
-    } catch (e) {
-      if (!signal?.aborted) setError(errorText(e));
-    }
-  }, []);
+  const fresh = useRef(new Freshness()).current;
+  /** What the server answered to something the guest just did (joined, renamed, left). */
+  const setState = useCallback(
+    (next: GuestStateDto | null) => {
+      fresh.changed();
+      show(next);
+    },
+    [fresh],
+  );
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        show(await fresh.read(() => getJson<GuestStateDto>('/guest/session', signal)));
+        setError(null);
+      } catch (e) {
+        if (!signal?.aborted) setError(errorText(e));
+      }
+    },
+    [fresh],
+  );
 
   useEffect(() => {
     if (!enabled) return;

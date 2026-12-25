@@ -33,6 +33,7 @@ describe('POST /api/v1/auth/login', () => {
           phoneE164: null,
           platformRole: null,
           emailVerified: true,
+          mustVerifyEmail: false,
         },
       },
     });

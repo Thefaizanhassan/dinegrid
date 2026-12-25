@@ -2,6 +2,7 @@ import {
   createAddonGroupSchema,
   createCategorySchema,
   createItemSchema,
+  reorderCategoriesSchema,
   setAvailabilitySchema,
   updateAddonGroupSchema,
   updateCategorySchema,
@@ -61,6 +62,16 @@ export const menuRoutes = new Hono<AppEnv>()
       auditActor(c),
     );
     return created(c, { category: service.toCategoryDto(category) });
+  })
+  .put('/menu/categories/order', async (c) => {
+    const input = await readJson(c, reorderCategoriesSchema, MENU_JSON_MAX_BYTES);
+    const categories = await service.reorderCategories(
+      ...args(c),
+      input,
+      c.var.clock.now(),
+      auditActor(c),
+    );
+    return ok(c, { categories: categories.map(service.toCategoryDto) });
   })
   .patch('/menu/categories/:id', async (c) => {
     const input = await readJson(c, updateCategorySchema);

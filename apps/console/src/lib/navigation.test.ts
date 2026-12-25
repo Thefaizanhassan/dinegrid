@@ -10,6 +10,7 @@ const user = {
   phoneE164: null,
   platformRole: null,
   emailVerified: true,
+  mustVerifyEmail: false,
 } satisfies SessionUser;
 const membership = {
   membershipId: 'm',
@@ -56,10 +57,15 @@ describe('homeFor', () => {
     );
     expect(homeFor(me({}), null)).toBe('/dashboard');
   });
-  it('sends an account whose email is not verified to Account (D-227)', () => {
-    const unverified = { ...user, emailVerified: false };
+  it('sends an owner whose email is not verified to Account (D-227)', () => {
+    const unverified = { ...user, emailVerified: false, mustVerifyEmail: true };
     expect(
       homeFor(me({ user: unverified, activeTenantId: 't', memberships: [membership] }), null),
     ).toBe('/account');
+    // Staff need not verify (D-245).
+    const staff = { ...user, emailVerified: false };
+    expect(homeFor(me({ user: staff, activeTenantId: 't', memberships: [membership] }), null)).toBe(
+      '/dashboard',
+    );
   });
 });

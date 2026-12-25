@@ -4,6 +4,7 @@ import type { Database } from '../../db/client';
 import {
   authSessions,
   emailVerificationTokens,
+  memberships,
   passwordResetTokens,
   users,
   type AuthSession,
@@ -38,9 +39,31 @@ export function insertSession(db: Database, session: AuthSession) {
 }
 
 /** The session for a token hash, with its user. Validity checks are the caller's job. */
+/** SQL: the user of the row is an active owner of some restaurant (D-245). */
+const ownsRestaurantSql = sql<number>`EXISTS (SELECT 1 FROM ${memberships}
+  WHERE ${memberships.userId} = ${users.id} AND ${memberships.role} = 'owner'
+  AND ${memberships.status} = 'active')`.mapWith(Boolean);
+
+/** The user is an active owner of some restaurant (D-245). */
+export async function ownsRestaurant(db: Database, userId: string): Promise<boolean> {
+  const row = await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.userId, userId),
+        eq(memberships.role, 'owner'),
+        eq(memberships.status, 'active'),
+      ),
+    )
+    .limit(1)
+    .get();
+  return row !== undefined;
+}
+
 export function findSessionWithUser(db: Database, tokenHash: string) {
   return db
-    .select({ session: authSessions, user: users })
+    .select({ session: authSessions, user: users, ownsRestaurant: ownsRestaurantSql })
     .from(authSessions)
     .innerJoin(users, eq(users.id, authSessions.userId))
     .where(eq(authSessions.tokenHash, tokenHash))

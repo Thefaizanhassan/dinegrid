@@ -10,7 +10,7 @@ import { DAY_MS } from '../../lib/time';
 import { manualClock } from '../../../test/helpers/clock';
 import { testClient, type TestClient } from '../../../test/helpers/http';
 import { signIn, tenantWithMember } from '../../../test/helpers/tenants';
-import { createUser, invitee, markEmailVerified } from '../../../test/helpers/users';
+import { createUser, invitee } from '../../../test/helpers/users';
 
 const db = createDb(env.DB);
 const MEMBERS = '/api/v1/tenant/members';
@@ -51,8 +51,6 @@ async function inviteAndJoin(
     password: PASSWORD,
   });
   if (accepted.status !== 200) throw new Error(`accept failed: ${JSON.stringify(accepted.body)}`);
-  // A new account verifies its email before it can work (D-227).
-  await markEmailVerified(to);
   return { client, email: to };
 }
 
@@ -248,7 +246,12 @@ describe('inviting staff', () => {
     });
     expect(accepted.status).toBe(200);
     const me = await client.get('/api/v1/auth/me');
-    expect(me.body?.data.user).toMatchObject({ email: to, emailVerified: false });
+    expect(me.body?.data.user).toMatchObject({
+      email: to,
+      emailVerified: false,
+      mustVerifyEmail: false,
+    });
+    expect((await client.get('/api/v1/tenant')).status).toBe(200);
     expect(me.body?.data.user.phoneE164).toMatch(/^\+919/);
   });
 
@@ -339,20 +342,11 @@ describe('accepting an invitation', () => {
     expect(accepted.body?.data).toMatchObject({
       tenant: { id: tenant.id },
       membership: { role: 'waiter', allBranches: false },
-      // No email service in tests: the dev link comes back instead (D-227).
-      verification: { emailed: 'not_configured' },
     });
-
-    // Signed in, but the new account verifies its email first (D-227).
-    const frozen = await client.get('/api/v1/tenant');
-    expect(frozen.status).toBe(403);
-    expect(frozen.body?.error.code).toBe('EMAIL_NOT_VERIFIED');
-    const devUrl = String(accepted.body?.data.verification.devUrl);
-    expect(devUrl).toMatch(/^http:\/\/dinegrid\.test\/verify-email\?token=/);
-    const verified = await testClient().post('/api/v1/auth/verify-email', {
-      token: new URL(devUrl).searchParams.get('token'),
-    });
-    expect(verified.body?.data).toEqual({ verified: true, email: to });
+    // Staff are not asked to verify their email (D-245): no link is made or sent.
+    expect(accepted.body?.data).not.toHaveProperty('verification');
+    const me = await client.get('/api/v1/auth/me');
+    expect(me.body?.data.user).toMatchObject({ emailVerified: false, mustVerifyEmail: false });
 
     // Working in the restaurant, seeing only the assigned branch.
     expect((await client.get('/api/v1/tenant')).body?.data.membership).toMatchObject({

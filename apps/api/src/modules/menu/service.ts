@@ -18,6 +18,7 @@ import {
   type MenuItemDto,
   type OutletMenuDto,
   type UpdateAddonGroupInput,
+  type ReorderCategoriesInput,
   type UpdateCategoryInput,
   type UpdateItemInput,
 } from '@dinegrid/shared';
@@ -324,6 +325,7 @@ type MenuAuditAction =
   | 'menu.category_updated'
   | 'menu.category_archived'
   | 'menu.category_restored'
+  | 'menu.categories_reordered'
   | 'menu.item_created'
   | 'menu.item_updated'
   | 'menu.item_archived'
@@ -344,7 +346,7 @@ function audit(
   now: number,
   data: Record<string, unknown> = {},
 ) {
-  const entityType = action.startsWith('menu.category')
+  const entityType = action.startsWith('menu.categor')
     ? 'menu_category'
     : action.startsWith('menu.addon_group')
       ? 'addon_group'
@@ -461,6 +463,32 @@ export async function updateCategory(
     STALE,
   );
   return getCategoryRow(tdb, id);
+}
+
+/** Saves the order the active categories were dragged into (D-246). */
+export async function reorderCategories(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  input: ReorderCategoriesInput,
+  now: number,
+  actor: AuditActor,
+) {
+  requireCatalogueEditor(ctx);
+  await requireUsable(tdb, now);
+  const before = await repo.listCategories(tdb, 'active');
+  const ids = input.categoryIds;
+  if (before.length !== ids.length || before.some((c, i) => c.id !== ids[i])) {
+    await runMenuBatch(
+      tdb,
+      [
+        batchAssertion(tdb.db, 'menu_categories_known', repo.activeCategoriesAreSql(tdb, ids)),
+        repo.reorderCategories(tdb, ids, now),
+        audit(tdb, actor, 'menu.categories_reordered', tdb.tenantId, now, { categoryIds: ids }),
+      ],
+      'The categories changed meanwhile. Check the list and arrange them again',
+    );
+  }
+  return repo.listCategories(tdb, 'active');
 }
 
 /** Archive (only when it has no active item) or restore. Idempotent. */

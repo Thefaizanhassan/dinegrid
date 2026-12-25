@@ -64,3 +64,25 @@ export function selectionRule(minSelect: number, maxSelect: number): string {
   if (minSelect === maxSelect) return `Pick exactly ${minSelect}`;
   return `Pick ${minSelect} to ${maxSelect}`;
 }
+
+/** The list with the entry at `from` moved to `to` (kept inside the list). */
+export function moved<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = [...list];
+  const entry = next.splice(from, 1);
+  next.splice(Math.max(0, Math.min(to, list.length - 1)), 0, ...entry);
+  return next;
+}
+
+/** `list` in the order of `ids`; entries not named keep their place after them (D-246). */
+export function inOrder<T extends { id: string }>(list: readonly T[], ids: readonly string[]): T[] {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  return [...list].sort((a, b) => (at.get(a.id) ?? ids.length) - (at.get(b.id) ?? ids.length));
+}
+
+/**
+ * Where a dragged row lands: `middles` are the rows' vertical middles as the drag started,
+ * `y` the dragged row's own middle now.
+ */
+export function dropIndex(middles: readonly number[], from: number, y: number): number {
+  return middles.filter((middle, i) => i !== from && middle < y).length;
+}

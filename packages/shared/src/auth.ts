@@ -101,10 +101,14 @@ export type SessionUser = {
   phoneE164: string | null;
   platformRole: 'super_admin' | null;
   /**
-   * False until the person opens the link emailed to them (D-227). Until then only the
-   * Account section works: the server refuses everything else with EMAIL_NOT_VERIFIED.
-   */
+   * False until the person opens the link emailed to them (D-227). */
   emailVerified: boolean;
+  /**
+   * Restaurant owners (and Super Admins) must verify; staff who joined by invitation need
+   * not (D-245). While true only the Account section works: the server refuses everything
+   * else with EMAIL_NOT_VERIFIED.
+   */
+  mustVerifyEmail: boolean;
 };
 
 // ---------------------------------------------------------------- email (D-227)

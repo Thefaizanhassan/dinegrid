@@ -18,11 +18,12 @@ export function RequireAuth() {
 
 /**
  * Restaurant pages need an active restaurant chosen on the server-side session, and a
- * verified email address: until then the API refuses everything but the account (D-227).
+ * owner's verified email address: until then the API refuses everything but the account
+ * (D-227). Staff who joined by invitation need not verify (D-245).
  */
 export function RequireTenant() {
   const { me, active, isSuperAdmin } = useSession();
-  if (me && !me.user.emailVerified) return <Navigate to="/account" replace />;
+  if (me && me.user.mustVerifyEmail) return <Navigate to="/account" replace />;
   if (active) return <Outlet />;
   if (me && me.memberships.length > 0) return <Navigate to="/choose-restaurant" replace />;
   if (isSuperAdmin) return <Navigate to="/admin/growth" replace />;
@@ -41,6 +42,6 @@ export function RequireTenant() {
 export function RequireSuperAdmin() {
   const { me, isSuperAdmin } = useSession();
   if (!isSuperAdmin) return <Navigate to={CONSOLE_HOME} replace />;
-  if (me && !me.user.emailVerified) return <Navigate to="/account" replace />;
+  if (me && me.user.mustVerifyEmail) return <Navigate to="/account" replace />;
   return <Outlet />;
 }

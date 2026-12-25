@@ -15,8 +15,8 @@ export function Layout() {
   const { me, active, can, isSuperAdmin, signOut } = useSession();
   const location = useLocation();
   const [open, setOpen] = useState(false);
-  // Until the email is verified only Account works (D-227): no other links, no bell.
-  const verified = me?.user.emailVerified ?? false;
+  // Until an owner's email is verified only Account works (D-227): no other links, no bell.
+  const verified = me ? !me.user.mustVerifyEmail : false;
   const notify = useNotificationsEnabled() && verified;
   const notes = useNotifications(notify);
 

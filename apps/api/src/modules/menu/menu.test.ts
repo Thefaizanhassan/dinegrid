@@ -208,6 +208,57 @@ describe('categories', () => {
     expect((await client.post(`${M}/items/${item.id}/restore`)).status).toBe(200);
   });
 
+  it('are put in a new order at once, everywhere (D-246)', async () => {
+    const { tenant, client, branchId, categoryId } = await setup();
+    const mains = await createCategory(client, 'Mains');
+    const drinks = await createCategory(client, 'Drinks');
+    const old = await createCategory(client, 'Old');
+    await client.post(`${M}/categories/${old}/archive`);
+    const names = async (path: string) =>
+      (await client.get(path)).body?.data.categories.map((c: { name: string }) => c.name);
+    const put = (categoryIds: unknown, by = client) =>
+      by.put(`${M}/categories/order`, { categoryIds });
+
+    const res = await put([drinks, categoryId, mains]);
+    expect(res.status).toBe(200);
+    expect(res.body?.data.categories.map((c: { id: string }) => c.id)).toEqual([
+      drinks,
+      categoryId,
+      mains,
+    ]);
+    expect(await names(M)).toEqual(['Drinks', 'Starters', 'Mains']);
+    // The outlet's menu, which guests and staff order from, follows (categories with items).
+    await createItem(client, categoryId);
+    await createItem(client, drinks);
+    const outlet = await client.get(`${T}/branches/${branchId}/menu`);
+    expect(outlet.body?.data.menu.categories.map((c: { name: string }) => c.name)).toEqual([
+      'Drinks',
+      'Starters',
+    ]);
+    // A new category, and a restored one, go to the end.
+    await createCategory(client, 'Specials');
+    await client.post(`${M}/categories/${old}/restore`);
+    expect(await names(M)).toEqual(['Drinks', 'Starters', 'Mains', 'Old', 'Specials']);
+    // Saved once; saving the same order again changes and records nothing.
+    const list = (await client.get(M)).body?.data.categories.map((c: { id: string }) => c.id);
+    expect((await put(list)).status).toBe(200);
+    expect(await auditActions(tenant.id, tenant.id)).toEqual(['menu.categories_reordered']);
+
+    // Every active category exactly once, and only this restaurant's.
+    const elsewhere = await setup();
+    expect((await put([drinks, categoryId])).status).toBe(409);
+    expect((await put([...list.slice(1), elsewhere.categoryId])).status).toBe(409);
+    expect((await put([...list.slice(1), list[1]])).status).toBe(422);
+    expect((await put([])).status).toBe(422);
+    expect(await names(M)).toEqual(['Drinks', 'Starters', 'Mains', 'Old', 'Specials']);
+    expect((await elsewhere.client.get(M)).body?.data.categories[0].sortOrder).toBe(0);
+
+    const waiter = await memberClient(tenant.id, 'waiter');
+    expect((await put(list, waiter)).status).toBe(403);
+    const oneOutlet = await memberClient(tenant.id, 'restaurant_manager', [branchId]);
+    expect((await put(list, oneOutlet)).status).toBe(403);
+  });
+
   it('are capped per restaurant', async () => {
     const { tenant, client } = await tenantWithMember();
     for (let i = 0; i < MENU_CATEGORIES_MAX; i++) {

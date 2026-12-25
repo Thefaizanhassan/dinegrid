@@ -114,6 +114,19 @@ export const createCategorySchema = z.strictObject({
 });
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
+/**
+ * The order of the menu's active categories, first to last (D-246). It must name every
+ * active category once, so two people arranging at the same time cannot lose one.
+ */
+export const reorderCategoriesSchema = z.strictObject({
+  categoryIds: z
+    .array(z.string().min(1).max(64))
+    .min(1, 'List the categories in order')
+    .max(MENU_CATEGORIES_MAX)
+    .superRefine((ids, ctx) => distinctIds(ids, ctx, 'Each category can appear only once')),
+});
+export type ReorderCategoriesInput = z.infer<typeof reorderCategoriesSchema>;
+
 export const updateCategorySchema = z
   .strictObject({
     name: name('Category name', CATEGORY_NAME_MAX_LENGTH),

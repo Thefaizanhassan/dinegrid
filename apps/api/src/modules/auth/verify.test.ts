@@ -7,7 +7,7 @@ import { sha256Hex } from '../../lib/crypto';
 import { MINUTE_MS } from '../../lib/time';
 import { manualClock } from '../../../test/helpers/clock';
 import { testClient, type TestClient } from '../../../test/helpers/http';
-import { signIn, tenantWithMember } from '../../../test/helpers/tenants';
+import { addMember, signIn, tenantWithMember } from '../../../test/helpers/tenants';
 import { createUser } from '../../../test/helpers/users';
 
 const db = createDb(env.DB);
@@ -37,6 +37,45 @@ async function register(client: TestClient) {
   expect(res.status).toBe(201);
   return { email, res };
 }
+
+describe('who has to verify (D-245)', () => {
+  it('an owner does; the same unverified account does not as staff', async () => {
+    const { email, res } = await register(testClient());
+    expect(res.body?.data.user.mustVerifyEmail).toBe(true);
+    const owner = testClient();
+    const login = await owner.post('/api/v1/auth/login', { email, password: PASSWORD });
+    expect(login.body?.data.user).toMatchObject({ emailVerified: false, mustVerifyEmail: true });
+    expect((await owner.get('/api/v1/tenant')).body?.error.code).toBe('EMAIL_NOT_VERIFIED');
+
+    // Staff of another restaurant, but still an owner of their own: still frozen.
+    const staff = await createUser({ emailVerifiedAt: null });
+    const { tenant } = await tenantWithMember();
+    await addMember(tenant.id, staff.id, { role: 'restaurant_manager' });
+    const client = testClient();
+    const staffLogin = await client.post('/api/v1/auth/login', {
+      email: staff.email,
+      password: staff.password,
+    });
+    expect(staffLogin.body?.data.user).toMatchObject({
+      emailVerified: false,
+      mustVerifyEmail: false,
+    });
+    await client.post('/api/v1/auth/switch-tenant', { tenantId: tenant.id });
+    expect((await client.get('/api/v1/tenant')).status).toBe(200);
+
+    const other = await tenantWithMember();
+    await addMember(other.tenant.id, staff.id, { role: 'owner' });
+    expect((await client.get('/api/v1/tenant')).body?.error.code).toBe('EMAIL_NOT_VERIFIED');
+  });
+
+  it('a Super Admin does', async () => {
+    const admin = await createUser({ emailVerifiedAt: null, platformRole: 'super_admin' });
+    const client = await signIn(admin.email, admin.password);
+    expect((await client.get('/api/v1/platform/tenants')).body?.error.code).toBe(
+      'EMAIL_NOT_VERIFIED',
+    );
+  });
+});
 
 describe('email verification (D-227)', () => {
   it('sends the verification email at sign-up and freezes everything but Account until opened', async () => {

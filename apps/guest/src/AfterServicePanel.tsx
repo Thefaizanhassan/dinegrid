@@ -9,8 +9,9 @@ import {
   type FeedbackKind,
   type GuestAfterServiceDto,
 } from '@dinegrid/shared';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { getJson, sendJson } from './api';
+import { Freshness } from './fresh';
 
 /**
  * After service (D-228): once the table's bill is issued, and only if the restaurant turned
@@ -30,13 +31,19 @@ export function AfterServicePanel({ version }: { version: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setData(await getJson<GuestAfterServiceDto>('/guest/after-service', signal));
-    } catch {
-      // Nothing to show: the section is optional and the rest of the page still works.
-    }
-  }, []);
+  const fresh = useRef(new Freshness()).current;
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        setData(
+          await fresh.read(() => getJson<GuestAfterServiceDto>('/guest/after-service', signal)),
+        );
+      } catch {
+        // Nothing to show: the section is optional and the rest of the page still works.
+      }
+    },
+    [fresh],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,7 +61,9 @@ export function AfterServicePanel({ version }: { version: number }) {
     }
     setBusy(true);
     try {
-      setData(await sendJson<GuestAfterServiceDto>('POST', '/guest/feedback', parsed.data));
+      const after = await sendJson<GuestAfterServiceDto>('POST', '/guest/feedback', parsed.data);
+      fresh.changed();
+      setData(after);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {

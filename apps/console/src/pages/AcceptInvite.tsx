@@ -13,7 +13,8 @@ import { useSession } from '../lib/session';
 /**
  * The invitation link carries its token after `#`, so it never reaches server logs or the
  * Referer header. It is sent only in POST bodies. An invitation sent without an email
- * (D-227) asks for the person's own address; a new account then verifies it by email.
+ * (D-227) asks for the person's own address. A new account chooses its password here and goes
+ * straight into the restaurant: staff do not verify their email (D-245).
  */
 export function AcceptInvitePage() {
   const location = useLocation();
@@ -24,7 +25,10 @@ export function AcceptInvitePage() {
     (_signal) => api.post<InvitationLookupDto>('/invitations/lookup', { token }),
     [token],
   );
-  const [values, setValues] = useState({ email: '', displayName: '', password: '' });
+  const [typed, setTyped] = useState({ email: '', displayName: '', password: '' });
+  // The name the restaurant gave is filled in; the person can correct it.
+  const [renamed, setRenamed] = useState(false);
+  const values = renamed ? typed : { ...typed, displayName: lookup.data?.name ?? '' };
   const { busy, errors, message, submit } = useSubmit();
 
   async function accept(event: FormEvent) {
@@ -89,10 +93,10 @@ export function AcceptInvitePage() {
                 label="Your email"
                 type="email"
                 autoComplete="email"
-                hint="We will send a link to verify it. Have an account? Sign in first."
+                hint="You will sign in with it. Have an account? Sign in first."
                 value={values.email}
                 error={errors.email}
-                onChange={(e) => setValues({ ...values, email: e.target.value })}
+                onChange={(e) => setTyped({ ...typed, email: e.target.value })}
               />
             )}
             <TextField
@@ -100,7 +104,10 @@ export function AcceptInvitePage() {
               autoComplete="name"
               value={values.displayName}
               error={errors.displayName}
-              onChange={(e) => setValues({ ...values, displayName: e.target.value })}
+              onChange={(e) => {
+                setRenamed(true);
+                setTyped({ ...typed, displayName: e.target.value });
+              }}
             />
             <TextField
               label="Choose a password"
@@ -109,7 +116,7 @@ export function AcceptInvitePage() {
               hint="At least 10 characters"
               value={values.password}
               error={errors.password}
-              onChange={(e) => setValues({ ...values, password: e.target.value })}
+              onChange={(e) => setTyped({ ...typed, password: e.target.value })}
             />
             <button type="submit" className="primary" disabled={busy}>
               {busy ? 'Creating account…' : 'Create account and join'}
