@@ -60,7 +60,8 @@ export function segmentsOf(
   return all.filter(([, on]) => on).map(([segment]) => segment);
 }
 
-const name = z
+/** A customer's name as staff type it: blank is none. */
+export const customerNameSchema = z
   .string()
   .trim()
   .max(GUEST_NAME_MAX_LENGTH, `Keep it under ${GUEST_NAME_MAX_LENGTH} characters`)
@@ -72,11 +73,14 @@ export const lookupCustomerSchema = z.strictObject({ phone: mobileSchema });
 export type LookupCustomerInput = z.infer<typeof lookupCustomerSchema>;
 
 /** Add a customer by phone; a number already known answers with that customer. */
-export const createCustomerSchema = z.strictObject({ phone: mobileSchema, name });
+export const createCustomerSchema = z.strictObject({
+  phone: mobileSchema,
+  name: customerNameSchema,
+});
 export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
 
 export const updateCustomerSchema = z.strictObject({
-  name,
+  name: customerNameSchema,
   note: z
     .string()
     .trim()

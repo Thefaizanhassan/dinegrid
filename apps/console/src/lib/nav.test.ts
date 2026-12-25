@@ -54,6 +54,7 @@ describe('the console navigation', () => {
       'Waiter assignments',
       'Staff',
       'Billing settings',
+      'Outlet settings',
       'Online payments',
       'Integrations',
       'Profile & branding',

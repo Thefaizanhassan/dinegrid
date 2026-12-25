@@ -51,6 +51,10 @@ export const billingSettings = sqliteTable(
     gstRateBps: integer('gst_rate_bps', { mode: 'number' }).notNull(),
     serviceChargeEnabled: integer('service_charge_enabled', { mode: 'boolean' }).notNull(),
     serviceChargeBps: integer('service_charge_bps', { mode: 'number' }).notNull(),
+    /** Where the UPI code on bills pays to (D-248); validated by the API, no CHECK. */
+    upiId: text('upi_id'),
+    /** Null: the restaurant's name. */
+    upiPayeeName: text('upi_payee_name'),
     version: integer('version', { mode: 'number' }).notNull().default(1),
     updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
     updatedByUserId: text('updated_by_user_id')
@@ -118,6 +122,9 @@ export const bills = sqliteTable(
     branchId: text('branch_id').notNull(),
     tableId: text('table_id').notNull(),
     diningSessionId: text('dining_session_id').notNull(),
+    /** Who the bill is for (D-247), copied when it is issued; erased with the customer. */
+    customerName: text('customer_name'),
+    customerPhone: text('customer_phone'),
     /** The table's code when the bill was issued. */
     tableCode: text('table_code').notNull(),
     status: text('status', { enum: BILL_STATUSES }).notNull(),

@@ -1,4 +1,4 @@
-import { devices, expect, test, type Browser, type Page } from '@playwright/test';
+import { devices, expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -1713,6 +1713,25 @@ async function readCanvasQr(page: Page, selector: string) {
   });
 }
 
+/** Reads a QR code as it looks on the page, whatever it is drawn with. */
+async function readShownQr(page: Page, code: Locator) {
+  const png = (await code.screenshot()).toString('base64');
+  await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.id = 'shown-qr';
+    canvas.width = image.width * 3;
+    canvas.height = image.height * 3;
+    canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    document.body.append(canvas);
+  }, png);
+  const text = await readCanvasQr(page, '#shown-qr');
+  await page.evaluate(() => document.getElementById('shown-qr')?.remove());
+  return text;
+}
+
 test('the owner picks a menu template, customises and publishes it; guests order the same way', async ({
   browser,
 }) => {
@@ -2011,6 +2030,89 @@ test('the owner runs a loyalty programme and bills a known customer with a coupo
   await expect(owner.getByText(/^Table T6 is closed/)).toBeVisible();
 });
 
+test('the customer of an order is on the bill, with a UPI code, and found again later', async () => {
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Billing settings' }).click();
+  await owner.getByLabel('UPI ID').fill('masala');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Enter a UPI ID like name@bank')).toBeVisible();
+  await owner.getByLabel('UPI ID').fill('masala@okaxis');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(owner.getByText('Billing settings saved.')).toBeVisible();
+
+  // The waiter types the number Meera verified: her name comes back, and can be changed.
+  const waiterNav = waiter.getByRole('navigation', { name: 'Main' });
+  await waiterNav.getByRole('link', { name: 'Take order' }).click();
+  const t6 =
+    (await waiter.getByLabel('Table').locator('option', { hasText: 'T6' }).textContent()) ?? '';
+  await waiter.getByLabel('Table').selectOption({ label: t6 });
+  await waiter.getByRole('button', { name: 'Add Paneer Tikka' }).click();
+  const chooser = waiter.getByRole('dialog', { name: /Paneer Tikka/ });
+  await chooser.getByRole('radio', { name: /Half/ }).check();
+  await chooser.getByRole('button', { name: 'Add to order' }).click();
+  await waiter.getByLabel('Mobile number').fill('12345');
+  await waiter.getByRole('button', { name: 'Send to kitchen' }).click();
+  await expect(waiter.getByText('Enter a 10-digit Indian mobile number')).toBeVisible();
+  await waiter.getByLabel('Mobile number').fill('98765 43210');
+  await expect(waiter.getByLabel('Customer name')).toHaveValue('Meera');
+  await waiter.getByLabel('Customer name').fill('Meera Nair');
+  await waiter.getByRole('button', { name: 'Send to kitchen' }).click();
+  await expect(waiter.getByText(/^Order #\d+ for table T6 is sent/)).toBeVisible();
+  await expect(waiter.getByText('This table is for Meera Nair, +91 ••••••3210.')).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Bills' }).click();
+  await owner.getByRole('button', { name: /^T6 Open/ }).click();
+  const bill = owner.getByRole('region', { name: 'Bill', exact: true });
+  await expect(bill.getByText('Customer: Meera Nair, +91 ••••••3210')).toBeVisible();
+  await bill.getByRole('button', { name: /^Issue bill for ₹/ }).click();
+  const issued = bill.getByRole('article');
+  await expect(issued).toContainText('Bill for Meera Nair, +91 ••••••3210');
+  await expect(issued.getByRole('img', { name: /^UPI code to pay ₹/ })).toBeVisible();
+
+  // The printed bill carries the name and the code; switched off, it carries no code.
+  await issued.getByRole('link', { name: 'Print receipt' }).click();
+  const paper = owner.getByRole('article', { name: 'Printable bill' });
+  await expect(paper).toContainText('Meera Nair');
+  await expect(paper).toContainText('masala@okaxis');
+  await expect(paper.getByRole('img', { name: /^UPI code to pay ₹/ })).toBeVisible();
+  // Scanned from the paper, it asks for this bill's exact amount.
+  const total = /Total₹([\d,.]+)/.exec((await paper.textContent()) ?? '')?.[1]?.replace(',', '');
+  const uri = await readShownQr(owner, paper.getByRole('img', { name: /^UPI code to pay ₹/ }));
+  expect(uri).toMatch(/^upi:\/\/pay\?pa=masala@okaxis&pn=Masala%20House/);
+  expect(uri).toContain(`&am=${total}&cu=INR`);
+  const printed = owner.url();
+  await nav.getByRole('link', { name: 'Outlet settings' }).click();
+  const code = owner.getByRole('checkbox', { name: 'UPI QR code on bills' });
+  await expect(code).toBeChecked();
+  const saved = owner.waitForResponse(
+    (r) => r.url().endsWith('/settings') && r.request().method() === 'PUT',
+  );
+  await code.click();
+  expect((await saved).ok()).toBe(true);
+  await expect(code).not.toBeChecked();
+  await owner.goto(printed);
+  await expect(paper).toContainText('Meera Nair');
+  await expect(paper.getByRole('img', { name: /^UPI code/ })).toHaveCount(0);
+
+  // Found again by name among the earlier bills, then paid there.
+  await nav.getByRole('link', { name: 'Bills' }).click();
+  const history = owner.getByRole('region', { name: 'Previous bills' });
+  await history.getByLabel('Find a bill').fill('meera nair');
+  await history.getByRole('button', { name: 'Search' }).click();
+  const found = history.getByRole('row').filter({ hasText: 'Meera Nair' });
+  await expect(found).toHaveCount(1);
+  await expect(history.getByRole('row')).toHaveCount(2);
+  await found.getByRole('button').click();
+  await issued.getByRole('button', { name: /^Record ₹.* cash$/ }).click();
+  await expect(found).toContainText('Paid');
+
+  await nav.getByRole('link', { name: 'Open tables' }).click();
+  const row = owner.getByRole('row').filter({ hasText: 'T6' });
+  await row.getByRole('button', { name: 'Close table T6' }).click();
+  await row.getByRole('button', { name: 'Close T6' }).click();
+  await expect(owner.getByText(/^Table T6 is closed/)).toBeVisible();
+});
+
 test('a guest sees the offers, and the points saved under their number', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const phone = await context.newPage();
@@ -2140,7 +2242,7 @@ test('the activity log records what happened', async () => {
     /^Added the add-on group /,
     /^Added the dish /,
     /^Added a photo of /,
-    /^Changed GST and service charge settings$/,
+    /^Changed GST, service charge or UPI settings$/,
     /^Changed the reviews and feedback section$/,
     /^Issued bill .+ for ₹/,
     /^Recorded a .*payment of ₹/,

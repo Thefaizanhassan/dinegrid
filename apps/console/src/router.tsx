@@ -44,6 +44,7 @@ import { StaffPage } from './pages/Staff';
 import { SubscriptionPage } from './pages/Subscription';
 import { TablesPage } from './pages/Tables';
 import { BillingSettingsPage } from './pages/BillingSettings';
+import { OutletSettingsPage } from './pages/OutletSettings';
 import { IntegrationsPage } from './pages/Integrations';
 import { OnlinePaymentsPage } from './pages/OnlinePayments';
 import { AdminIntegrationsPage } from './pages/admin/AdminIntegrations';
@@ -120,6 +121,7 @@ export const router = createBrowserRouter([
               { path: '/guest-menu/studio', element: <GuestMenuStudioPage /> },
               { path: '/qr-studio', element: <QrStudioPage /> },
               { path: '/billing-settings', element: <BillingSettingsPage /> },
+              { path: '/outlet-settings', element: <OutletSettingsPage /> },
               { path: '/online-payments', element: <OnlinePaymentsPage /> },
               { path: '/integrations', element: <IntegrationsPage /> },
               { path: '/subscription', element: <SubscriptionPage /> },

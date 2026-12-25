@@ -19,6 +19,8 @@ type Form = {
   gst: string;
   serviceChargeEnabled: boolean;
   serviceCharge: string;
+  upiId: string;
+  upiPayeeName: string;
 };
 
 function toForm(s: BillingSettingsDto): Form {
@@ -27,11 +29,13 @@ function toForm(s: BillingSettingsDto): Form {
     gst: s.gstRateBps > 0 ? bpsToPercent(s.gstRateBps) : '5',
     serviceChargeEnabled: s.serviceChargeEnabled,
     serviceCharge: s.serviceChargeBps > 0 ? bpsToPercent(s.serviceChargeBps) : '',
+    upiId: s.upiId ?? '',
+    upiPayeeName: s.upiPayeeName ?? '',
   };
 }
 
 /**
- * GST and service charge for the whole restaurant (Task 4.2, D-186, D-187). Everyone sees
+ * GST, service charge and the UPI ID for the whole restaurant (Task 4.2, D-186, D-187, D-248). Everyone sees
  * what applies; the owner and restaurant managers who cover every outlet change it.
  */
 export function BillingSettingsPage() {
@@ -62,6 +66,8 @@ export function BillingSettingsPage() {
       serviceChargeBps: form.serviceChargeEnabled
         ? (percentToBps(form.serviceCharge) ?? Number.NaN)
         : 0,
+      upiId: form.upiId,
+      upiPayeeName: form.upiPayeeName,
     };
     const result = await submit(updateBillingSettingsSchema, values, (body) =>
       api.put<{ settings: BillingSettingsDto }>('/tenant/billing-settings', body),
@@ -130,6 +136,32 @@ export function BillingSettingsPage() {
                 onChange={(e) => setForm({ ...form, serviceCharge: e.target.value })}
               />
             ) : null}
+          </fieldset>
+          <fieldset disabled={!editable || busy}>
+            <legend>UPI payments on bills</legend>
+            <TextField
+              label="UPI ID"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.upiId}
+              error={errors.upiId}
+              hint="Like name@bank. Every unpaid bill then carries a QR code for its exact amount. Leave empty for no code. The money goes straight to this account, so check it with a small payment first."
+              onChange={(e) => setForm({ ...form, upiId: e.target.value })}
+            />
+            <TextField
+              label="UPI payee name"
+              autoComplete="off"
+              value={form.upiPayeeName}
+              placeholder={active?.tenantName}
+              error={errors.upiPayeeName}
+              hint={`Leave empty to use the restaurant’s name, ${active?.tenantName ?? ''}.`}
+              onChange={(e) => setForm({ ...form, upiPayeeName: e.target.value })}
+            />
+            <p className="small muted">
+              DineGrid cannot see UPI payments: staff check that the money arrived and record it on
+              the bill. Switch the code on or off per outlet in Outlet settings.
+            </p>
           </fieldset>
           <p className="small muted">
             New orders are priced at these rates. Orders already placed keep the GST rate they were

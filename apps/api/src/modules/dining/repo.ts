@@ -155,7 +155,7 @@ export function openUnlessOpen(
         (SELECT ta.waiter_membership_id FROM ${tableAssignments} ta
           WHERE ta.table_id = ${s.tableId} AND ta.tenant_id = ${tdb.tenantId}
             AND ta.released_at IS NULL),
-        ${s.now}, ${s.now}, NULL, NULL, NULL
+        ${s.now}, ${s.now}, NULL, NULL, NULL, NULL, NULL
       WHERE NOT EXISTS (
         SELECT 1 FROM ${diningSessions} ds
         WHERE ds.table_id = ${s.tableId} AND ds.tenant_id = ${tdb.tenantId} AND ds.status = 'open'
@@ -209,6 +209,18 @@ export function touchSession(tdb: TenantDb, sessionId: string, now: number) {
   return tdb.db
     .update(diningSessions)
     .set({ lastActivityAt: sql`max(${diningSessions.lastActivityAt}, ${now})` })
+    .where(openIn(tdb, { sessionId }));
+}
+
+/** Who the open table is ordering for (D-247). */
+export function setCustomer(
+  tdb: TenantDb,
+  sessionId: string,
+  customer: { name: string | null; phone: string | null },
+) {
+  return tdb.db
+    .update(diningSessions)
+    .set({ customerName: customer.name, customerPhone: customer.phone })
     .where(openIn(tdb, { sessionId }));
 }
 

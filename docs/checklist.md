@@ -162,7 +162,7 @@ Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, 
 Plan and full checklist: `plan-owner-requests-2027-01.md`. One phase at a time, a patch file per phase.
 
 - [x] Phase 1 (D-244 to D-246): the failed deployment's cause fixed and tested; staff join by invitation without email verification, owners still verify; menu categories arranged by dragging
-- [ ] Phase 2: customer name and phone on orders and bills, previous bills, UPI QR on every bill
+- [x] Phase 2 (D-247, D-248, migration 0041): customer name and phone on orders for counter and waiters, on the bill and in print; previous bills by day, number, table and customer; UPI code for the exact amount due on every unpaid bill, switched per outlet
 - [ ] Phase 3: outlet feature controls, outlet location and ordering area, final regression
 
 ## Phase 8
@@ -176,6 +176,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 ### Database migrations
 | File | Creates | Task |
 |---|---|---|
+| `apps/api/migrations/0041_bill_customers_upi.sql` | Columns: `dining_sessions.customer_name`, `customer_phone`; `bills.customer_name`, `customer_phone`; `billing_settings.upi_id`, `upi_payee_name`; `branch_settings.upi_qr_on_bills` | D-247, D-248 |
 | `apps/api/migrations/0040_reports_attendance.sql` | New `running_costs` (per outlet and month range, versioned) and `staff_shifts` (one open shift per person); index `orders_branch_decided_idx` | D-240 to D-243 |
 | `apps/api/migrations/0024_designs.sql` | New `guest_menu_designs` (one row per restaurant: draft and published JSON, version, who and when) and `qr_designs` (one row per restaurant: QR and stand settings JSON, version) | D-208 |
 | `apps/api/migrations/0025_staff.sql` | New `staff_duty` (PK membership + outlet), `staff_notifications` (PK recipient + id; unique recipient + dedupe key), `staff_notification_prefs`; `branch_settings.auto_assign_waiters`, `staff_alerts` | D-210 |
@@ -267,13 +268,16 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | DELETE | `/api/v1/guest/session/phone` (unlink the number from this place; the customer record stays) | Public (guest cookie) | 2.8 |
 | GET | `/api/v1/guest/orders` (every order at this phone's table, newest first, each marked `isYours`; no staff names; `no-store`) | Public (guest cookie) | 2.9 |
 | POST | `/api/v1/guest/orders` `{ lines: [{ itemId, variantId, quantity, addonOptionIds, note? }] (1–30), note?, expectedTotalMinor }` + header `Idempotency-Key` (16–64 of `A–Z a–z 0–9 _ -`). Priced by the server; 201 `{ order }`; a replay returns the same order with `Idempotent-Replayed: true`; the same key with another body → 409; missing key → 400; dish, size or add-on not orderable → 422 per line; total differs → 409 with the new total; table closed or no place → 401/409; subscription expired → 402, monthly limit → 403 (both "not taking orders from phones"); 30 per guest and 600 per IP per hour | Public (guest cookie) | 2.9 |
-| POST | `/api/v1/tenant/tables/:tableId/orders` `{ lines, note?, expectedTotalMinor }` + header `Idempotency-Key`. Staff take an order at the table: priced by the server like a guest order, confirmed by the sender and sent to the kitchen at once; opens the table if no sitting is open. 201 `{ order }` (`guest: null`, `takenBy`); replay → same order with `Idempotent-Replayed: true`; key reused for another order → 409; total differs → 409 with the new total; dish not orderable → 422; archived table or outlet → 409; sitting opened or closed meanwhile → 409; no `order.create` → 403; table outside the member's outlets → 404 | `order.create` | 4.1 |
+| POST | `/api/v1/tenant/tables/:tableId/orders` `{ lines, note?, expectedTotalMinor, customer?: { name, phone } }` + header `Idempotency-Key`. Staff take an order at the table: priced by the server like a guest order, confirmed by the sender and sent to the kitchen at once; opens the table if no sitting is open. 201 `{ order }` (`guest: null`, `takenBy`); replay → same order with `Idempotent-Replayed: true`; key reused for another order → 409; total differs → 409 with the new total; dish not orderable → 422; archived table or outlet → 409; sitting opened or closed meanwhile → 409; no `order.create` → 403; table outside the member's outlets → 404 | `order.create` | 4.1 |
 | GET | `/api/v1/tenant/billing-settings` → `{ settings }` (GST on/off and rate, service charge on/off and rate, `version` null until first saved) | Any member | 4.2 |
 | PUT | `/api/v1/tenant/billing-settings` `{ version, gstEnabled, gstRateBps, serviceChargeEnabled, serviceChargeBps }` (rates 0–40 % and 0–20 % in 0.25 % steps, a rate for what is on; stale version 409; audited `billing.settings_updated`) | `billing.settings.manage`, covering every outlet | 4.2 |
 | GET | `/api/v1/tenant/branches/:branchId/billing` → `{ tables: [{ diningSessionId, table, sessionStatus, openedAt, unbilledMinor, waitingOrders, dueMinor }], issuedToday: [bill], takenToday: { cash, card, upi, online } }` (open sittings and sittings with a bill not paid) | `bill.manage` | 4.2 |
 | GET | `/api/v1/tenant/dining-sessions/:id/billing` → `{ draft, serviceChargeBps, waitingOrders, bills, table, sessionStatus }` (the draft is the unbilled lines priced, `id: null`) | `bill.manage` | 4.2 |
 | POST | `/api/v1/tenant/dining-sessions/:id/bills` `{ discount: null \| { kind: percent, bps, reason } \| { kind: amount, minor, reason }, serviceChargeRemoved, expectedLineCount, expectedTotalMinor }` + `Idempotency-Key` → 201 `{ bill }` with the next invoice number; replay → same bill (`Idempotent-Replayed`); order waiting, lines or total changed, nothing to bill, look-alike outlet prefixes → 409; discount without `bill.discount` → 403; outside the caller's outlets → 404 | `bill.manage` (+ `bill.discount`) | 4.3 |
 | GET | `/api/v1/tenant/bills/:id` → `{ bill }` (lines, discount and who gave it, service charge, totals with the GST breakup, invoice number, year, issuer, seller, paid, due, payments) | `bill.manage` or `report.financial.view` | 4.3 |
+| GET | `/api/v1/tenant/branches/:branchId/bills?from=&to=&search=&offset=` → `{ bills, hasMore }`: earlier bills, 50 at a time; days in India time; search by number, table, customer name or whole mobile number | `bill.manage` or `report.financial.view` | D-247 |
+| POST | `/api/v1/tenant/orders/customer-lookup` `{ phone }` → `{ customer: { name } \| null }`; 60 a minute per member | `order.create` | D-247 |
+| GET | `/api/v1/tenant/tables/:tableId/customer` → `{ customer: { name, phoneMasked } \| null }` of the open sitting | `order.create` | D-247 |
 | POST | `/api/v1/tenant/bills/:id/payments` `{ method: cash, amountMinor, tenderedMinor, payerLabel, expectedDueMinor } \| { method: card \| upi, amountMinor, reference, payerLabel, expectedDueMinor }` (whole rupees; not more than due; cash change under ₹2,000; reference 4–40 characters, never a card number) + `Idempotency-Key` → 201 `{ bill }` with its payments; replay → same (`Idempotent-Replayed`); due changed meanwhile → 409 with `dueMinor`; paid in full → 409; outside the caller's outlets or restaurant → 404 | `payment.cash` | 4.4 |
 | GET | `/api/v1/tenant/payment-gateway` → `{ gateway: null \| { provider, keyId, mode, keySecretHint, webhookSecretSet, enabled, webhookUrl, version, updatedAt, updatedBy, keysReadable }, canStoreKeys }` (`no-store`; never a secret) | `payment.gateway.manage` (owner) | 4.5 |
 | PUT | `/api/v1/tenant/payment-gateway` `{ version, keyId (rzp_test_/rzp_live_…), keySecret?, webhookSecret?, removeWebhookSecret, enabled }` (a secret left out keeps the saved one; key secret required the first time → 422; stale version → 409; no server key → 503; audited `payment_gateway.updated` without secrets) | `payment.gateway.manage` | 4.5 |
@@ -764,7 +768,11 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/auth/verify.test.ts`, `members.test.ts` | +2, updated (owner and Super Admin must verify; invited staff work at once) | Workers | D-245 |
 | `apps/api/src/modules/menu/menu.test.ts`, `apps/console/src/lib/menu.test.ts` | +1 and +3 (category order: every place follows, stale list 409, roles, isolation; where a dragged row lands) | Workers, Node | D-246 |
 | `apps/console/e2e/journey.spec.ts` | +1, extended (categories dragged and saved; the waiter goes straight in; a held-back answer does not bring the feedback form back) | Playwright | D-244 to D-246 |
-| **Total** | **1275** unit/integration (337 shared, 743 api, 139 console, 56 guest) + **42** end-to-end | | |
+| `packages/shared/src/upi.test.ts` | new, 5 (what a customer on an order may be; the address and what a scanner reads back, amounts, UPI ID rules, masking) | Node | D-248 |
+| `apps/api/src/modules/billing/billing.test.ts` | +6 (customer from order to bill, lookup, validation, erasing; earlier bills; UPI amount after part payments, outlet switch, roles, isolation, masked log) | Workers | D-247, D-248 |
+| `apps/console/src/lib/pos.test.ts` | +1 (customer sent as typed or not at all) | Node | D-247 |
+| `apps/console/e2e/journey.spec.ts` | +1 (a waiter types a known number; name and code on the bill and in print; switch off; found again and paid) | Playwright | D-247, D-248 |
+| **Total** | **1287** unit/integration (342 shared, 749 api, 140 console, 56 guest) + **43** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

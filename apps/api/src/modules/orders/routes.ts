@@ -1,6 +1,7 @@
 import {
   cancelOrderSchema,
   captureOrderSchema,
+  lookupCustomerSchema,
   orderListQuerySchema,
   platformPaymentSchema,
   placeOrderSchema,
@@ -10,6 +11,7 @@ import {
 import { Hono } from 'hono';
 import { createDb } from '../../db/client';
 import type { AppEnv } from '../../env';
+import * as rateLimit from '../../lib/rate-limit';
 import { created, ok } from '../../lib/response';
 import { parseWith, readJson } from '../../lib/validation';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
@@ -56,6 +58,31 @@ export const orderRoutes = new Hono<AppEnv>()
   .use('/branches/:branchId/counter', tenantContext())
   .use('/orders/*', tenantContext())
   .use('/tables/:tableId/orders', tenantContext())
+  .use('/tables/:tableId/customer', tenantContext())
+
+  // D-247: a number the restaurant knows brings the customer's name back.
+  .post('/orders/customer-lookup', async (c) => {
+    const { phone } = await readJson(c, lookupCustomerSchema);
+    const ctx = requireTenant(c);
+    await rateLimit.enforce(
+      c.env.DB,
+      `customer-lookup:${ctx.membership.id}`,
+      { limit: 60, windowMs: 60_000 },
+      c.var.clock.now(),
+    );
+    const customer = await service.knownCustomer(tenantDb(c), ctx, phone);
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { customer });
+  })
+  .get('/tables/:tableId/customer', async (c) => {
+    const customer = await service.tableCustomer(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('tableId'),
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, { customer });
+  })
 
   // Staff take an order at a table (Task 4.1).
   .post('/tables/:tableId/orders', async (c) => {

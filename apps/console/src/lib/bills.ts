@@ -8,6 +8,7 @@ import {
   type PaymentDto,
   type RecordPaymentInput,
   type StaffPaymentMethod,
+  type TableCustomerDto,
 } from '@dinegrid/shared';
 import { formatInr, inputToMinor } from './format';
 import { percentToBps } from './menu';
@@ -169,4 +170,9 @@ export function billStatusLabel(
   if (b.status === 'cancelled') return 'Cancelled';
   if (b.status === 'paid') return b.refundedMinor > 0 ? 'Paid (part refunded)' : 'Paid';
   return b.paidMinor - b.refundedMinor > 0 ? 'Part paid' : 'Unpaid';
+}
+
+/** "Asha Rao, +91 ••••••3210"; null when the bill is for nobody in particular. */
+export function customerText(customer: TableCustomerDto | null): string | null {
+  return [customer?.name, customer?.phoneMasked].filter(Boolean).join(', ') || null;
 }

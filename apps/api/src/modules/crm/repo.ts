@@ -255,8 +255,31 @@ export function feedbackOf(
  * Removes a customer for good, at their request (D-236): the number, the name, the note,
  * the points and the codes sent to them go; bills, orders and feedback stay without them.
  */
+/**
+ * Keeps a customer staff typed with an order (D-247): a new number is added, unverified; a
+ * known customer keeps their name, and gets this one only if they had none.
+ */
+export function rememberCustomer(
+  tdb: TenantDb,
+  row: { id: string; phone: string; name: string | null },
+  now: number,
+) {
+  return insertCustomer(tdb, row, now).onConflictDoUpdate({
+    target: [customers.tenantId, customers.phone],
+    set: { name: sql`coalesce(${customers.name}, excluded.name)` },
+  });
+}
+
 export function deleteCustomer(tdb: TenantDb, id: string, phone: string) {
   return [
+    tdb.db
+      .update(diningSessions)
+      .set({ customerName: null, customerPhone: null })
+      .where(tdb.scope(diningSessions.tenantId, eq(diningSessions.customerPhone, phone))),
+    tdb.db
+      .update(bills)
+      .set({ customerName: null, customerPhone: null })
+      .where(tdb.scope(bills.tenantId, eq(bills.customerPhone, phone))),
     tdb.db
       .delete(otpChallenges)
       .where(tdb.scope(otpChallenges.tenantId, eq(otpChallenges.phone, phone))),

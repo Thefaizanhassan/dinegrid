@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, lt, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { TenantDb } from '../../db/tenant';
 import {
   billingSettings,
@@ -8,6 +8,7 @@ import {
   diningTables,
   floors,
   gatewayOrders,
+  guestSessions,
   invoiceSeries,
   orderItemAddons,
   orderItems,
@@ -42,6 +43,8 @@ export function saveSettings(
     gstRateBps: number;
     serviceChargeEnabled: boolean;
     serviceChargeBps: number;
+    upiId: string | null;
+    upiPayeeName: string | null;
     updatedAt: number;
     updatedByUserId: string;
   },
@@ -219,6 +222,68 @@ export function branchBillsSince(tdb: TenantDb, branchId: string, since: number)
     .where(tdb.scope(bills.tenantId, eq(bills.branchId, branchId), gte(bills.issuedAt, since)))
     .orderBy(desc(bills.issuedAt), desc(bills.invoiceSequence))
     .all();
+}
+
+/** Earlier bills of an outlet, newest first (D-247). */
+export function billHistory(
+  tdb: TenantDb,
+  branchId: string,
+  filter: {
+    from: number | null;
+    until: number | null;
+    search: string | null;
+    /** The search as a whole mobile number, when it is one. */
+    phone: string | null;
+  },
+  page: { limit: number; offset: number },
+) {
+  const has = (column: AnyColumn) => sql`instr(lower(${column}), lower(${filter.search})) > 0`;
+  return tdb.db
+    .select()
+    .from(bills)
+    .where(
+      tdb.scope(
+        bills.tenantId,
+        eq(bills.branchId, branchId),
+        ...(filter.from === null ? [] : [gte(bills.issuedAt, filter.from)]),
+        ...(filter.until === null ? [] : [lt(bills.issuedAt, filter.until)]),
+        ...(filter.phone !== null
+          ? [eq(bills.customerPhone, filter.phone)]
+          : filter.search !== null
+            ? [
+                sql`(${has(bills.invoiceNumber)} OR ${has(bills.customerName)}
+                  OR lower(${bills.tableCode}) = lower(${filter.search}))`,
+              ]
+            : []),
+      ),
+    )
+    .orderBy(desc(bills.issuedAt), desc(bills.invoiceSequence))
+    .limit(page.limit)
+    .offset(page.offset)
+    .all();
+}
+
+/** The name given at the table by the guest whose phone sent the sitting's first order. */
+export async function firstGuestName(tdb: TenantDb, diningSessionId: string) {
+  const row = await tdb.db
+    .select({ name: guestSessions.displayName })
+    .from(orders)
+    .innerJoin(
+      guestSessions,
+      and(eq(guestSessions.id, orders.guestSessionId), eq(guestSessions.tenantId, orders.tenantId)),
+    )
+    .where(
+      tdb.scope(
+        orders.tenantId,
+        eq(orders.diningSessionId, diningSessionId),
+        eq(orders.status, 'confirmed'),
+        isNotNull(guestSessions.displayName),
+      ),
+    )
+    .orderBy(asc(orders.number))
+    .limit(1)
+    .get();
+  return row?.name ?? null;
 }
 
 /** Lines of the given bills (ids in one JSON value). */

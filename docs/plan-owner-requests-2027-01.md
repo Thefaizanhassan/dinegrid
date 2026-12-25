@@ -21,13 +21,13 @@ Each phase is delivered as one patch file. Nothing is committed or pushed from t
 
 ## Phase 2
 
-- [ ] **2A. Take order.** Optional customer name and phone. A phone number the restaurant already knows brings the customer back.
-- [ ] **2B. Waiters.** The same fields, from the same component, in the waiter's workflow.
-- [ ] **2C. Name on the bill.** The customer given while ordering is on the bill, on screen and in print.
-- [ ] **2D. Previous bills.** Earlier bills can be found by date, number and customer.
-- [ ] **4A. UPI settings.** UPI ID and payee name per outlet. The payee name starts as the restaurant's name.
-- [ ] **4B. UPI QR on every bill.** The code carries the UPI ID, the payee name and the exact amount due on that bill, and is printed with it.
-- [ ] **5A (part). Bill QR switch.** On or off per outlet.
+- [x] **2A. Take order.** Optional customer name and phone. A phone number the restaurant already knows brings the customer back.
+- [x] **2B. Waiters.** The same fields, from the same component, in the waiter's workflow.
+- [x] **2C. Name on the bill.** The customer given while ordering is on the bill, on screen and in print.
+- [x] **2D. Previous bills.** Earlier bills can be found by date, number and customer.
+- [x] **4A. UPI settings.** One UPI ID and payee name for the restaurant. The payee name is the restaurant's name unless changed.
+- [x] **4B. UPI QR on every bill.** The code carries the UPI ID, the payee name and the exact amount due on that bill, and is printed with it.
+- [x] **5A (part). Bill QR switch.** On or off per outlet.
 
 ## Phase 3
 

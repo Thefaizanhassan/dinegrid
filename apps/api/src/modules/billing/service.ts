@@ -1,4 +1,5 @@
 import {
+  BILL_HISTORY_PAGE,
   billDueMinor,
   billLineDescription,
   computeBill,
@@ -10,6 +11,11 @@ import {
   IDEMPOTENCY_KEY_TTL_MS,
   invoiceNumber,
   invoicePrefix,
+  maskUpiId,
+  normalizeIndianMobile,
+  upiPaymentUri,
+  type BillHistoryDto,
+  type BillHistoryQuery,
   type BillDiscount,
   type BillDto,
   type BillingSettingsDto,
@@ -40,8 +46,10 @@ import { authorize, can } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
 import * as branchRepo from '../branches/repo';
 import { getBranch } from '../branches/service';
+import * as customerRepo from '../customers/repo';
 import * as diningRepo from '../dining/repo';
 import * as orderRepo from '../orders/repo';
+import { toTableCustomer } from '../orders/service';
 import * as profileRepo from '../profile/repo';
 import * as realtime from '../realtime/repo';
 import * as refundRepo from '../refunds/repo';
@@ -72,6 +80,8 @@ export async function billingSettingsOf(tdb: TenantDb): Promise<BillingSettingsD
     gstRateBps: s.gstRateBps,
     serviceChargeEnabled: s.serviceChargeEnabled,
     serviceChargeBps: s.serviceChargeBps,
+    upiId: s.upiId,
+    upiPayeeName: s.upiPayeeName,
     version: s.version,
     updatedAt: s.updatedAt,
     updatedBy: { userId: s.updatedByUserId, displayName: row.updatedByName },
@@ -105,11 +115,13 @@ export async function updateBillingSettings(
     gstRateBps: input.gstEnabled ? input.gstRateBps : 0,
     serviceChargeEnabled: input.serviceChargeEnabled,
     serviceChargeBps: input.serviceChargeEnabled ? input.serviceChargeBps : 0,
+    upiId: input.upiId === undefined ? current.upiId : input.upiId,
+    upiPayeeName: input.upiPayeeName === undefined ? current.upiPayeeName : input.upiPayeeName,
   };
   const changes = Object.fromEntries(
     (Object.keys(next) as (keyof typeof next)[])
       .filter((k) => current[k] !== next[k])
-      .map((k) => [k, { from: current[k], to: next[k] }]),
+      .map((k) => [k, { from: logged(k, current[k]), to: logged(k, next[k]) }]),
   );
   if (Object.keys(changes).length === 0 && current.version !== null) return current;
 
@@ -140,6 +152,10 @@ export async function updateBillingSettings(
   }
   return billingSettingsOf(tdb);
 }
+
+/** The activity log never holds the whole UPI ID. */
+const logged = (key: string, value: string | number | boolean | null) =>
+  key === 'upiId' && typeof value === 'string' ? maskUpiId(value) : value;
 
 const staleSettings = () =>
   errors.conflict('Someone else changed the billing settings. Check them and save again.');
@@ -234,8 +250,10 @@ function toBillDto(
   paid: PaymentRow[],
   money: { notes: CreditNoteRow[]; refunds: RefundRow[]; unapplied: UnappliedRow[] },
   holdUntil: number | null,
+  payee: { upiId: string; name: string } | null,
 ): BillDto {
   const b = row.bill;
+  const dueMinor = billDueMinor(b);
   const discountBy =
     b.discountByUserId === null
       ? null
@@ -279,10 +297,26 @@ function toBillDto(
       issuedBy: { userId: b.issuedByUserId, displayName: row.issuedByName ?? 'Former member' },
     },
     seller: b.seller,
+    customer: toTableCustomer(b.customerName, b.customerPhone),
+    upi:
+      payee && b.status === 'issued' && dueMinor > 0
+        ? {
+            upiId: payee.upiId,
+            payeeName: payee.name,
+            amountMinor: dueMinor,
+            uri: upiPaymentUri({
+              upiId: payee.upiId,
+              payeeName: payee.name,
+              amountMinor: dueMinor,
+              reference: b.id.replaceAll('-', ''),
+              note: `Bill ${b.invoiceNumber.replace('/', '-')}`,
+            }),
+          }
+        : null,
     paidMinor: b.paidMinor,
     creditedMinor: b.creditedMinor,
     refundedMinor: b.refundedMinor,
-    dueMinor: billDueMinor(b),
+    dueMinor,
     payments: paid.map((p) => toPaymentDto(p, money.refunds)),
     creditNotes: money.notes.map(toCreditNoteDto),
     refunds: money.refunds.map(toRefundDto),
@@ -309,16 +343,40 @@ export async function sessionBillDtos(tdb: TenantDb, diningSessionId: string) {
   return toBillDtos(tdb, await repo.sessionBills(tdb, diningSessionId));
 }
 
+/**
+ * Where the UPI code on each outlet's bills pays to (D-248): nowhere without the
+ * restaurant's UPI ID, or while the outlet has the code switched off.
+ */
+async function upiPayees(tdb: TenantDb, branchIds: string[]) {
+  const payees = new Map<string, { upiId: string; name: string }>();
+  const settings = branchIds.length > 0 ? await billingSettingsOf(tdb) : null;
+  const upiId = settings?.upiId;
+  if (!upiId) return payees;
+  const [profile, outlets] = await Promise.all([
+    profileRepo.findProfile(tdb),
+    Promise.all(branchIds.map((id) => branchRepo.findSettings(tdb, id))),
+  ]);
+  const name = settings.upiPayeeName ?? profile?.tenant.name ?? '';
+  branchIds.forEach((id, i) => {
+    if (outlets[i]?.settings.upiQrOnBills ?? true) payees.set(id, { upiId, name });
+  });
+  return payees;
+}
+
 async function toBillDtos(tdb: TenantDb, rows: BillRow[]): Promise<BillDto[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.bill.id);
-  const [lines, paid, holds, notes, refunds, unapplied] = await Promise.all([
+  const unpaidIn = [
+    ...new Set(rows.filter((r) => r.bill.status === 'issued').map((r) => r.bill.branchId)),
+  ];
+  const [lines, paid, holds, notes, refunds, unapplied, payees] = await Promise.all([
     repo.linesOfBills(tdb, ids),
     repo.paymentsOfBills(tdb, ids),
     repo.onlineHolds(tdb, ids),
     refundRepo.creditNotesOfBills(tdb, ids),
     refundRepo.refundsOfBills(tdb, ids),
     refundRepo.unappliedOfBills(tdb, ids),
+    upiPayees(tdb, unpaidIn),
   ]);
   return rows.map((r) =>
     toBillDto(
@@ -333,6 +391,7 @@ async function toBillDtos(tdb: TenantDb, rows: BillRow[]): Promise<BillDto[]> {
       r.bill.status === 'issued'
         ? (holds.find((h) => h.billId === r.bill.id)?.holdUntil ?? null)
         : null,
+      payees.get(r.bill.branchId) ?? null,
     ),
   );
 }
@@ -350,6 +409,27 @@ function sellerOf(
     stateCode: branch.stateCode,
     gstin: branch.gstin,
   };
+}
+
+/**
+ * Who a bill is for (D-247): the customer chosen on it, else the one staff typed with an
+ * order, else the name of the guest whose phone ordered first.
+ */
+async function customerFor(
+  tdb: TenantDb,
+  session: diningRepo.SessionRow,
+  customerId: string | null,
+): Promise<{ name: string | null; phone: string | null }> {
+  const typed = { name: session.s.customerName, phone: session.s.customerPhone };
+  const chosen = customerId === null ? undefined : await customerRepo.findCustomer(tdb, customerId);
+  if (chosen) {
+    return {
+      name: chosen.name ?? (chosen.phone === typed.phone ? typed.name : null),
+      phone: chosen.phone,
+    };
+  }
+  if (typed.name !== null || typed.phone !== null) return typed;
+  return { name: await repo.firstGuestName(tdb, session.s.id), phone: null };
 }
 
 /** What a sitting would be billed now: its unbilled lines, priced. */
@@ -388,12 +468,13 @@ export async function sessionBilling(
   now: number,
 ): Promise<SessionBillingDto> {
   const session = await billableSession(tdb, ctx, diningSessionId);
-  const [settings, waitingOrders, billRows, branch, profile] = await Promise.all([
+  const [settings, waitingOrders, billRows, branch, profile, customer] = await Promise.all([
     billingSettingsOf(tdb),
     repo.waitingOrderNumbers(tdb, session.s.id),
     repo.sessionBills(tdb, session.s.id),
     getBranch(tdb, session.s.branchId),
     profileRepo.findProfile(tdb),
+    customerFor(tdb, session, null),
   ]);
   const serviceChargeBps = effectiveServiceChargeBps(settings);
   const { lines, totals } = await draftOf(tdb, session, null, serviceChargeBps);
@@ -419,6 +500,8 @@ export async function sessionBilling(
             documentKind: totals.taxMinor > 0 && branch.gstin ? 'tax_invoice' : 'bill',
             invoice: null,
             seller: sellerOf(branch, profile),
+            customer: toTableCustomer(customer.name, customer.phone),
+            upi: null,
             paidMinor: 0,
             creditedMinor: 0,
             refundedMinor: 0,
@@ -501,6 +584,56 @@ export async function branchBilling(
     dueMinor: Number(s.dueMinor),
   }));
   return { tables, issuedToday: await toBillDtos(tdb, today), takenToday };
+}
+
+/** An outlet's earlier bills, by day, number, table or customer (D-247). */
+export async function billHistory(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  branchId: string,
+  query: BillHistoryQuery,
+): Promise<BillHistoryDto> {
+  if (!isUuid(branchId) || !can(ctx, 'branch.view', { branchId })) {
+    throw errors.notFound('Branch');
+  }
+  if (!can(ctx, 'bill.manage', { branchId }) && !can(ctx, 'report.financial.view', { branchId })) {
+    throw errors.forbidden();
+  }
+  await getBranch(tdb, branchId);
+  const start = (day: string | undefined) =>
+    day === undefined ? null : Date.parse(`${day}T00:00:00+05:30`);
+  const from = start(query.from);
+  const to = start(query.to);
+  if (Number.isNaN(from) || Number.isNaN(to)) throw errors.badRequest('Choose a date');
+  const rows = await repo.billHistory(
+    tdb,
+    branchId,
+    {
+      from,
+      until: to === null ? null : to + 86_400_000,
+      search: query.search ?? null,
+      phone: query.search ? normalizeIndianMobile(query.search) : null,
+    },
+    { limit: BILL_HISTORY_PAGE + 1, offset: query.offset },
+  );
+  return {
+    bills: rows.slice(0, BILL_HISTORY_PAGE).map((b) => ({
+      id: b.id,
+      diningSessionId: b.diningSessionId,
+      number: b.invoiceNumber,
+      financialYear: b.financialYear,
+      issuedAt: b.issuedAt,
+      tableCode: b.tableCode,
+      customer: toTableCustomer(b.customerName, b.customerPhone),
+      totalMinor: b.totalMinor,
+      paidMinor: b.paidMinor,
+      creditedMinor: b.creditedMinor,
+      refundedMinor: b.refundedMinor,
+      dueMinor: billDueMinor(b),
+      status: b.status,
+    })),
+    hasMore: rows.length > BILL_HISTORY_PAGE,
+  };
 }
 
 // ---------------------------------------------------------------- issuing
@@ -603,6 +736,7 @@ export async function issueBill(
 
   const fy = financialYearOf(now).label;
   const billId = newId();
+  const customer = await customerFor(tdb, session, input.customerId);
   const documentKind = totals.taxMinor > 0 && branch.gstin ? 'tax_invoice' : 'bill';
 
   for (let attempt = 1; ; attempt++) {
@@ -634,6 +768,8 @@ export async function issueBill(
           tableId: session.s.tableId,
           diningSessionId: session.s.id,
           tableCode: session.tableCode,
+          customerName: customer.name,
+          customerPhone: customer.phone,
           status: totals.totalMinor === 0 ? 'paid' : 'issued',
           documentKind,
           financialYear: fy,

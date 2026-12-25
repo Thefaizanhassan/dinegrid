@@ -3,8 +3,9 @@ import {
   type CartLine,
   type FloorViewDto,
   type OutletMenuDto,
-  type TakeOrderInput,
+  type takeOrderSchema,
 } from '@dinegrid/shared';
+import type { z } from 'zod';
 
 /**
  * Taking an order at a table on a staff screen (Task 4.1). The basket and its prices are
@@ -42,11 +43,21 @@ export function choiceProblem(menu: OutletMenuDto, line: Omit<CartLine, 'key'>):
 }
 
 /** The request body: the lines as chosen and the total the screen shows. */
+/** The customer fields as typed. */
+export type CustomerForm = { name: string; phone: string };
+export const NO_CUSTOMER: CustomerForm = { name: '', phone: '' };
+
+/** What to send for them: null when nothing was typed, so the table keeps who it has. */
+export function customerBody(form: CustomerForm): CustomerForm | null {
+  return form.name.trim() === '' && form.phone.trim() === '' ? null : form;
+}
+
 export function takeOrderBody(
   lines: readonly CartLine[],
   note: string,
   expectedTotalMinor: number,
-): TakeOrderInput {
+  customer: CustomerForm = NO_CUSTOMER,
+): z.input<typeof takeOrderSchema> {
   return {
     lines: lines.map((l) => ({
       itemId: l.itemId,
@@ -57,6 +68,7 @@ export function takeOrderBody(
     })),
     note: note.trim() === '' ? null : note.trim(),
     expectedTotalMinor,
+    customer: customerBody(customer),
   };
 }
 

@@ -168,8 +168,15 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             to: '/billing-settings',
             label: 'Billing settings',
             icon: 'settings',
-            hint: 'GST and service charge',
+            hint: 'GST, service charge and UPI',
             show: open,
+          },
+          {
+            to: '/outlet-settings',
+            label: 'Outlet settings',
+            icon: 'toggle',
+            hint: 'What is on in each outlet',
+            show: open && can('branch.settings.manage'),
           },
           {
             to: '/online-payments',

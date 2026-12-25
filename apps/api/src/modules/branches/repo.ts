@@ -63,6 +63,7 @@ export function saveSettings(
     orderConfirmation: OrderConfirmationMode;
     autoAssignWaiters: boolean;
     staffAlerts: StaffAlertMode;
+    upiQrOnBills: boolean;
     updatedAt: number;
     updatedByUserId: string;
   },

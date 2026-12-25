@@ -42,6 +42,7 @@ describe('outlet settings', () => {
       orderConfirmation: 'staff',
       autoAssignWaiters: true,
       staffAlerts: 'assigned',
+      upiQrOnBills: true,
       updatedAt: null,
       updatedBy: null,
     });

@@ -6345,3 +6345,34 @@ button.primary:disabled {
     break-inside: avoid;
   }
 }
+
+/* Customer on an order, and the UPI code on a bill (D-247, D-248) */
+.pos__customer {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.pos__customer .field,
+.pos__customer p {
+  margin: 0;
+}
+.upi-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+  break-inside: avoid;
+}
+.upi-code figcaption {
+  display: grid;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+}
+.receipt .upi-code {
+  flex-direction: column;
+  text-align: center;
+}

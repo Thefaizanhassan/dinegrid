@@ -49,6 +49,8 @@ const ATTEMPTS_PER_HOUR = 10;
 function forGuest(bill: BillDto): BillDto {
   return {
     ...bill,
+    customer: null,
+    upi: null,
     discount: bill.discount ? { ...bill.discount, by: null } : null,
     invoice: bill.invoice ? { ...bill.invoice, issuedBy: null } : null,
     payments: bill.payments.map((p) => ({ ...p, reference: null, receivedBy: null })),

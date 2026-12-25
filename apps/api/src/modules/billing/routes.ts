@@ -1,4 +1,5 @@
 import {
+  billHistoryQuerySchema,
   issueBillSchema,
   offerSchema,
   recordPaymentSchema,
@@ -7,7 +8,7 @@ import {
 import { Hono } from 'hono';
 import type { AppEnv } from '../../env';
 import { created, ok } from '../../lib/response';
-import { readJson } from '../../lib/validation';
+import { parseWith, readJson } from '../../lib/validation';
 import { requireTenant, tenantContext, tenantDb } from '../../middleware/tenant';
 import { auditActor } from '../audit/service';
 import { recordPayment } from './payments';
@@ -20,6 +21,7 @@ import * as service from './service';
 export const billingRoutes = new Hono<AppEnv>()
   .use('/billing-settings', tenantContext())
   .use('/branches/:branchId/billing', tenantContext())
+  .use('/branches/:branchId/bills', tenantContext())
   .use('/dining-sessions/:id/billing', tenantContext())
   .use('/dining-sessions/:id/bills', tenantContext())
   .use('/bills/*', tenantContext())
@@ -53,6 +55,18 @@ export const billingRoutes = new Hono<AppEnv>()
     );
     c.header('Cache-Control', 'no-store');
     return ok(c, billing);
+  })
+
+  .get('/branches/:branchId/bills', async (c) => {
+    const query = parseWith(billHistoryQuerySchema, c.req.query());
+    const history = await service.billHistory(
+      tenantDb(c),
+      requireTenant(c),
+      c.req.param('branchId'),
+      query,
+    );
+    c.header('Cache-Control', 'no-store');
+    return ok(c, history);
   })
 
   .get('/dining-sessions/:id/billing', async (c) => {

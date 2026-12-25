@@ -8,7 +8,16 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { createDb } from '../../db/client';
-import { auditLogs, billLines, bills, branches, invoiceSeries } from '../../db/schema';
+import {
+  auditLogs,
+  billLines,
+  bills,
+  branches,
+  customers,
+  invoiceSeries,
+  orders,
+  outboxEvents,
+} from '../../db/schema';
 import type { TestClient } from '../../../test/helpers/http';
 import {
   guest,
@@ -116,6 +125,8 @@ describe('billing settings', () => {
       gstRateBps: 500,
       serviceChargeEnabled: false,
       serviceChargeBps: 0,
+      upiId: null,
+      upiPayeeName: null,
       version: null,
       updatedAt: null,
       updatedBy: null,
@@ -536,5 +547,243 @@ describe('a table’s bill', () => {
     await expect(
       db.insert(billLines).values({ ...line, id: crypto.randomUUID(), lineNumber: 2 }),
     ).rejects.toThrow();
+  });
+});
+
+describe('who a bill is for (D-247)', () => {
+  const customerOf = async (client: TestClient, tableId: string) =>
+    (await client.get(`${T}/tables/${tableId}/customer`)).body?.data.customer;
+
+  it('is the customer given with the order, found again by their number', async () => {
+    const { tenant, owner, branchId, menu } = await setup();
+    const { t1, t2 } = await tableIds(owner, branchId);
+    const waiter = await staff(tenant.id, 'waiter');
+    const lookup = (phone: string, client = waiter.client) =>
+      client.request('POST', `${T}/orders/customer-lookup`, { phone });
+
+    expect((await lookup('98765 43210')).body?.data.customer).toBeNull();
+    expect(await customerOf(waiter.client, t1)).toBeNull();
+    const s1 = await takeOrder(waiter.client, t1, {
+      ...lassi(menu),
+      customer: { name: 'Asha Rao', phone: '98765 43210' },
+    });
+    expect(await customerOf(waiter.client, t1)).toEqual({
+      name: 'Asha Rao',
+      phoneMasked: '+91 ••••••3210',
+    });
+    // Only the name comes back: a waiter sees no visits, spending or notes.
+    expect((await lookup('+91 9876543210')).body?.data).toEqual({ customer: { name: 'Asha Rao' } });
+
+    // A second order without a customer keeps the first one.
+    await takeOrder(waiter.client, t1, lassi(menu));
+    const view = await billing(owner, s1);
+    expect(view.draft?.customer?.name).toBe('Asha Rao');
+    const bill = (await issueShown(owner, s1)).body?.data.bill as BillDto;
+    expect(bill.customer).toEqual({ name: 'Asha Rao', phoneMasked: '+91 ••••••3210' });
+
+    // The number alone brings the name to the next bill.
+    const s2 = await takeOrder(owner, t2, {
+      ...lassi(menu),
+      customer: { name: null, phone: '9876543210' },
+    });
+    expect(((await issueShown(owner, s2)).body?.data.bill as BillDto).customer?.name).toBe(
+      'Asha Rao',
+    );
+    const rows = await db.select().from(customers).where(eq(customers.tenantId, tenant.id)).all();
+    expect(rows).toEqual([
+      expect.objectContaining({ phone: '+919876543210', name: 'Asha Rao', verified: false }),
+    ]);
+
+    // The number is in no log or live event.
+    const logs = await db.select().from(auditLogs).where(eq(auditLogs.tenantId, tenant.id)).all();
+    const events = await db
+      .select()
+      .from(outboxEvents)
+      .where(eq(outboxEvents.tenantId, tenant.id))
+      .all();
+    expect(JSON.stringify([logs, events])).not.toContain('9876543210');
+
+    // Another restaurant and other outlets learn nothing; the kitchen may not ask.
+    const stranger = await tenantWithMember();
+    expect((await lookup('9876543210', stranger.client)).body?.data.customer).toBeNull();
+    expect((await stranger.client.get(`${T}/tables/${t1}/customer`)).status).toBe(404);
+    const kitchen = await staff(tenant.id, 'kitchen_staff');
+    expect((await lookup('9876543210', kitchen.client)).status).toBe(403);
+    expect((await kitchen.client.get(`${T}/tables/${t1}/customer`)).status).toBe(403);
+  });
+
+  it('needs a name or a real number, and may be left out', async () => {
+    const { owner, branchId, menu } = await setup();
+    const { t1 } = await tableIds(owner, branchId);
+    const send = (customer: unknown) =>
+      owner.request(
+        'POST',
+        `${T}/tables/${t1}/orders`,
+        { ...lassi(menu), customer },
+        { 'idempotency-key': key() },
+      );
+    for (const bad of [
+      { name: '', phone: '' },
+      { name: 'Asha', phone: '12345' },
+      { name: '<b>', phone: '' },
+      { name: 'Asha', phone: '', extra: 1 },
+    ]) {
+      expect((await send(bad)).status).toBe(422);
+    }
+    expect((await send({ name: 'Asha', phone: '' })).status).toBe(201);
+    expect(await customerOf(owner, t1)).toEqual({ name: 'Asha', phoneMasked: null });
+  });
+
+  it('falls back to the guest who ordered, and is erased with the customer', async () => {
+    const { tenant, owner, branchId, menu, tokens } = await setup();
+    const { t2 } = await tableIds(owner, branchId);
+    await owner.put(`${T}/branches/${branchId}/settings`, { orderConfirmation: 'auto' });
+    const phone = await guest(tokens[0], 'Meera');
+    const order = (await place(phone, lassi(menu))).body?.data.order;
+    const placed = await db.select().from(orders).where(eq(orders.id, order.id)).get();
+    const guestBill = (await issueShown(owner, placed?.diningSessionId as string)).body?.data
+      .bill as BillDto;
+    expect(guestBill.customer).toEqual({ name: 'Meera', phoneMasked: null });
+    const s2 = await takeOrder(owner, t2, {
+      ...lassi(menu),
+      customer: { name: 'Ravi', phone: '9123456780' },
+    });
+    const bill = (await issueShown(owner, s2)).body?.data.bill as BillDto;
+    const [row] = await db.select().from(customers).where(eq(customers.tenantId, tenant.id)).all();
+    expect((await owner.request('DELETE', `${T}/customers/${row?.id}`)).status).toBeLessThan(300);
+    expect(((await owner.get(`${T}/bills/${bill.id}`)).body?.data.bill as BillDto).customer).toBe(
+      null,
+    );
+    expect(await customerOf(owner, t2)).toBeNull();
+  });
+});
+
+describe('earlier bills (D-247)', () => {
+  it('are found by day, number, table and customer, only in the own outlet', async () => {
+    const { tenant, owner, branchId, menu } = await setup();
+    const { t1, t2 } = await tableIds(owner, branchId);
+    const a = await takeOrder(owner, t1, {
+      ...lassi(menu),
+      customer: { name: 'Asha Rao', phone: '9876543210' },
+    });
+    const billA = (await issueShown(owner, a)).body?.data.bill as BillDto;
+    const b = await takeOrder(owner, t2, lassi(menu, 2));
+    const billB = (await issueShown(owner, b)).body?.data.bill as BillDto;
+    // Move the first one a month back.
+    await db
+      .update(bills)
+      .set({ issuedAt: Date.parse('2026-01-15T20:00:00Z') })
+      .where(eq(bills.id, billA.id as string));
+
+    const find = async (query: string, client = owner) => {
+      const res = await client.get(`${T}/branches/${branchId}/bills${query}`);
+      expect(res.status).toBe(200);
+      return (res.body?.data.bills as { id: string }[]).map((x) => x.id);
+    };
+    expect(await find('')).toEqual([billB.id, billA.id]);
+    // 20:00 UTC is the next day in India.
+    expect(await find('?from=2026-01-16&to=2026-01-16')).toEqual([billA.id]);
+    expect(await find('?from=2026-01-15&to=2026-01-15')).toEqual([]);
+    expect(await find('?search=asha')).toEqual([billA.id]);
+    expect(await find('?search=98765%2043210')).toEqual([billA.id]);
+    expect(await find('?search=t2')).toEqual([billB.id]);
+    expect(await find(`?search=${encodeURIComponent(billB.invoice?.number ?? '')}`)).toEqual([
+      billB.id,
+    ]);
+    expect(await find('?search=%25')).toEqual([]);
+    expect(await find('?offset=1')).toEqual([billA.id]);
+
+    const path = `${T}/branches/${branchId}/bills`;
+    expect((await owner.get(`${path}?from=2026-13-45`)).status).toBe(400);
+    expect((await owner.get(`${path}?from=yesterday`)).status).toBe(422);
+    expect((await (await staff(tenant.id, 'accountant')).client.get(path)).status).toBe(200);
+    expect((await (await staff(tenant.id, 'kitchen_staff')).client.get(path)).status).toBe(403);
+    expect((await (await tenantWithMember()).client.get(path)).status).toBe(404);
+    const elsewhere = await outlet(owner);
+    const other = await staff(tenant.id, 'counter', [elsewhere.branchId]);
+    expect((await other.client.get(path)).status).toBe(404);
+  });
+});
+
+describe('the UPI code on bills (D-248)', () => {
+  it('pays the exact amount due, follows part payments, and never settles a bill', async () => {
+    const { tenant, owner, branchId, menu } = await setup();
+    const { t1, t2 } = await tableIds(owner, branchId);
+    const s1 = await takeOrder(owner, t1, lassi(menu));
+    const read = async (id: string | null) =>
+      (await owner.get(`${T}/bills/${id}`)).body?.data.bill as BillDto;
+    const bill = (await issueShown(owner, s1)).body?.data.bill as BillDto;
+    expect(bill.upi).toBeNull();
+
+    const saved = await saveSettings(owner, { upiId: 'masala@okaxis', upiPayeeName: '' });
+    expect(saved.body?.data.settings).toMatchObject({ upiId: 'masala@okaxis', upiPayeeName: null });
+    const upi = (await read(bill.id)).upi;
+    expect(upi).toMatchObject({ upiId: 'masala@okaxis', amountMinor: 10_400 });
+    expect(upi?.payeeName.length).toBeGreaterThan(0);
+    const fields = new URL(upi?.uri ?? '').searchParams;
+    expect(Object.fromEntries(fields)).toEqual({
+      pa: 'masala@okaxis',
+      pn: upi?.payeeName,
+      tr: bill.id?.replaceAll('-', ''),
+      tn: `Bill ${bill.invoice?.number.replace('/', '-')}`,
+      am: '104.00',
+      cu: 'INR',
+    });
+    // Reading the code changes nothing: the bill waits for staff to record the money.
+    expect(await read(bill.id)).toMatchObject({ status: 'issued', paidMinor: 0 });
+
+    // Another bill has its own amount; a part payment lowers this one.
+    const s2 = await takeOrder(owner, t2, lassi(menu, 2));
+    expect(((await issueShown(owner, s2)).body?.data.bill as BillDto).upi?.amountMinor).toBe(
+      20_800,
+    );
+    const pay = (amountMinor: number, expectedDueMinor: number) =>
+      owner.request(
+        'POST',
+        `${T}/bills/${bill.id}/payments`,
+        { method: 'upi', amountMinor, reference: 'UTR123456', payerLabel: null, expectedDueMinor },
+        { 'idempotency-key': key() },
+      );
+    expect((await pay(4_000, 10_400)).status).toBe(201);
+    expect((await read(bill.id)).upi?.uri).toContain('&am=64.00&');
+    expect((await pay(6_400, 6_400)).status).toBe(201);
+    expect(await read(bill.id)).toMatchObject({ status: 'paid', upi: null });
+
+    // The log says it changed without holding the whole UPI ID.
+    const logs = JSON.stringify(
+      await db.select().from(auditLogs).where(eq(auditLogs.tenantId, tenant.id)).all(),
+    );
+    expect(logs).toContain('ma•••@okaxis');
+    expect(logs).not.toContain('masala@okaxis');
+  });
+
+  it('is switched off per outlet by its manager, who cannot change where it pays', async () => {
+    const { tenant, owner, branchId, menu } = await setup();
+    const { t1 } = await tableIds(owner, branchId);
+    await saveSettings(owner, { upiId: 'masala@okaxis', upiPayeeName: 'Masala Pay' });
+    const s1 = await takeOrder(owner, t1, lassi(menu));
+    const bill = (await issueShown(owner, s1)).body?.data.bill as BillDto;
+    expect(bill.upi?.payeeName).toBe('Masala Pay');
+
+    const manager = await staff(tenant.id, 'branch_manager', [branchId]);
+    const settings = `${T}/branches/${branchId}/settings`;
+    const off = await manager.client.put(settings, { upiQrOnBills: false });
+    expect(off.body?.data.settings.upiQrOnBills).toBe(false);
+    expect(((await owner.get(`${T}/bills/${bill.id}`)).body?.data.bill as BillDto).upi).toBeNull();
+    expect((await saveSettings(manager.client, { upiId: 'mine@okaxis' })).status).toBe(403);
+    const waiter = await staff(tenant.id, 'waiter');
+    expect((await waiter.client.put(settings, { upiQrOnBills: true })).status).toBe(403);
+    const elsewhere = await outlet(owner);
+    expect(
+      (
+        await manager.client.put(`${T}/branches/${elsewhere.branchId}/settings`, {
+          upiQrOnBills: false,
+        })
+      ).status,
+    ).toBe(404);
+    // Settings saved by an older screen, without the UPI fields, keep them.
+    await saveSettings(owner, { gstRateBps: 1200 });
+    expect((await owner.get(SETTINGS)).body?.data.settings.upiId).toBe('masala@okaxis');
+    expect((await saveSettings(owner, { upiId: 'not a upi id' })).status).toBe(422);
   });
 });

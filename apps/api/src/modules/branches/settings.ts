@@ -35,6 +35,7 @@ export async function settingsOf(tdb: TenantDb, branchId: string): Promise<Branc
         orderConfirmation: row.settings.orderConfirmation,
         autoAssignWaiters: row.settings.autoAssignWaiters,
         staffAlerts: row.settings.staffAlerts,
+        upiQrOnBills: row.settings.upiQrOnBills,
         updatedAt: row.settings.updatedAt,
         updatedBy: { userId: row.settings.updatedByUserId, displayName: row.updatedByName },
       }
@@ -43,6 +44,7 @@ export async function settingsOf(tdb: TenantDb, branchId: string): Promise<Branc
         orderConfirmation: DEFAULT_ORDER_CONFIRMATION,
         autoAssignWaiters: DEFAULT_AUTO_ASSIGN_WAITERS,
         staffAlerts: DEFAULT_STAFF_ALERTS,
+        upiQrOnBills: true,
         updatedAt: null,
         updatedBy: null,
       };
@@ -82,6 +84,7 @@ export async function updateSettings(
     orderConfirmation: input.orderConfirmation ?? current.orderConfirmation,
     autoAssignWaiters: input.autoAssignWaiters ?? current.autoAssignWaiters,
     staffAlerts: input.staffAlerts ?? current.staffAlerts,
+    upiQrOnBills: input.upiQrOnBills ?? current.upiQrOnBills,
   };
   const changes: Record<string, { from: string | boolean; to: string | boolean }> = {};
   for (const key of Object.keys(next) as (keyof typeof next)[]) {

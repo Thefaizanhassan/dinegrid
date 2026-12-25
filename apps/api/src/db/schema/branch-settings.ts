@@ -23,6 +23,8 @@ export const branchSettings = sqliteTable(
     autoAssignWaiters: integer('auto_assign_waiters', { mode: 'boolean' }).notNull().default(true),
     /** Who hears table events: the table's waiter, or every member who handles them. */
     staffAlerts: text('staff_alerts', { enum: STAFF_ALERT_MODES }).notNull().default('assigned'),
+    /** 1: bills carry the UPI code, once the restaurant has a UPI ID (D-248). */
+    upiQrOnBills: integer('upi_qr_on_bills', { mode: 'boolean' }).notNull().default(true),
     updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
     updatedByUserId: text('updated_by_user_id')
       .notNull()

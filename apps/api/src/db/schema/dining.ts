@@ -46,6 +46,9 @@ export const diningSessions = sqliteTable(
     closedAt: integer('closed_at', { mode: 'number' }),
     closeReason: text('close_reason', { enum: DINING_CLOSE_REASONS }),
     closedByUserId: text('closed_by_user_id').references(() => users.id),
+    /** Who the table is ordering for, as staff typed it with an order (D-247). */
+    customerName: text('customer_name'),
+    customerPhone: text('customer_phone'),
   },
   (t) => [
     // One open sitting per table.

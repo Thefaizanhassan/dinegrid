@@ -28,6 +28,21 @@ export const mobileSchema = z
     return normalized;
   });
 
+/** The same, where leaving it empty is fine: null then. */
+export const optionalMobileSchema = z
+  .string()
+  .max(20, 'Enter a 10-digit mobile number')
+  .nullable()
+  .transform((value, ctx) => {
+    if (value === null || value.trim() === '') return null;
+    const normalized = normalizeIndianMobile(value);
+    if (!normalized) {
+      ctx.addIssue({ code: 'custom', message: 'Enter a 10-digit Indian mobile number' });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
 /** Send a code to this number. */
 export const requestOtpSchema = z.strictObject({ phone: mobileSchema });
 export type RequestOtpInput = z.infer<typeof requestOtpSchema>;

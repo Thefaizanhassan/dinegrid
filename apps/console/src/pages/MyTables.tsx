@@ -12,6 +12,7 @@ import {
   type WaiterViewDto,
 } from '@dinegrid/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
 import { DutySwitch } from '../components/Staffing';
 import { Alert, Loading, PageHeader, SelectField, TextField } from '../components/ui';
@@ -172,6 +173,11 @@ export function MyTablesPage() {
                     calls={callsAt(view.requests, t.assignment.table.id)}
                     now={now}
                     canServe={can('order.serve')}
+                    orderHref={
+                      can('order.create')
+                        ? `/take-order?outlet=${branch.id}&table=${t.assignment.table.id}`
+                        : null
+                    }
                     onServe={serve}
                     colleagues={colleagues}
                     onDone={done}
@@ -258,6 +264,7 @@ function WaiterTableCard({
   calls,
   now,
   canServe,
+  orderHref,
   onServe,
   colleagues,
   onDone,
@@ -267,6 +274,7 @@ function WaiterTableCard({
   calls: AssistanceRequestDto[];
   now: number;
   canServe: boolean;
+  orderHref: string | null;
   onServe: (table: WaiterTableDto) => Promise<void>;
   colleagues: AssignableWaiterDto[];
   onDone: (text: string) => void;
@@ -340,6 +348,11 @@ function WaiterTableCard({
         >
           Served · {ready.length} {ready.length === 1 ? 'dish' : 'dishes'} ready
         </button>
+      ) : null}
+      {orderHref ? (
+        <Link className="button" to={orderHref}>
+          Take order
+        </Link>
       ) : null}
       <HandOverTable assignment={a} colleagues={colleagues} onDone={onDone} onError={onError} />
     </li>

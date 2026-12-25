@@ -106,7 +106,7 @@ If an outlet does not sell a dish, or it has run out, set it in **Menu availabil
 
 ### 8. Settings
 
-1. **Billing settings** (Restaurant): turn GST on or off and set the rate. Add a service charge if you use one. Guests are told it is voluntary, and staff can take it off a bill. Press **Save**.
+1. **Billing settings** (Restaurant): turn GST on or off and set the rate. Add a service charge if you use one. Guests are told it is voluntary, and staff can take it off a bill. To print a UPI code on bills, enter your **UPI ID** (like `name@bank`); the payee name is your restaurant's name unless you type another. Press **Save**, then pay one small bill yourself to check that the money reaches you.
 2. **Counter** (Service): choose whether staff confirm each phone order or orders are **Confirmed automatically**. Automatic orders go straight to the kitchen.
 3. **Waiter assignments** (Restaurant): under **Assignment and alerts**, choose whether tables are given to a waiter on duty automatically, and who hears new orders and calls. Mark who is on duty at the start of each shift.
 4. **Online payments** (Restaurant, Professional and Enterprise plans, owner only): enter your own Razorpay keys if guests should pay from their phone. The money goes straight to your Razorpay account.
@@ -153,9 +153,9 @@ This test bill takes a real invoice number and is part of your records.
 
 - **Dashboard:** your restaurant at a glance.
 - **Counter:** phone orders waiting for confirmation, oldest first, with a chime. Press **Turn on sound** once on each device. An order waiting too long is marked.
-- **Take order:** staff order for a table whose guests do not use a phone. The order goes straight to the kitchen. If the table has no waiter, a waiter on duty gets it.
+- **Take order:** staff order for a table whose guests do not use a phone. The order goes straight to the kitchen. If the table has no waiter, a waiter on duty gets it. Add the customer's **mobile number** and **name** if you like: a number you already know fills in the name, and the name is printed on the bill. Waiters open the same page from **My tables** (*Take order*).
 - **Platform order:** type in an order from the Zomato or Swiggy tablet, so the kitchen sees it with the others. The same platform order cannot be entered twice.
-- **Bills:** prepare a bill, give a discount with a reason, take off the service charge, and issue the invoice. Take cash (change is worked out), card or UPI, in one or more parts. Refunds make a credit note. Bills print on A4 or an 80 mm roll.
+- **Bills:** prepare a bill, give a discount with a reason, take off the service charge, and issue the invoice. Take cash (change is worked out), card or UPI, in one or more parts. Refunds make a credit note. Bills print on A4 or an 80 mm roll. With a UPI ID saved, an unpaid bill shows and prints a code for the exact amount due: the customer scans it with any UPI app. DineGrid cannot see that payment, so check that it arrived and record it as UPI. **Previous bills** finds any earlier bill by day, number, table, customer name or mobile number, to open or print again.
 - **Orders:** every order with its progress. Confirm, turn down or cancel with a reason.
 - **Kitchen:** live tickets, for one station or all. **Start**, **Ready**, **Served**, with undo.
 - **Floor:** every table's status, live: Free, Seated, Ordered, Served, Bill requested, Closed.
@@ -249,6 +249,7 @@ Each person's menu shows only the pages in their column. People limited to some 
 | Waiter assignments | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | Staff | ✓ | ✓ | ✓ | — | — | — | — | — |
 | Billing settings | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Outlet settings | ✓ | ✓ | ✓ | — | — | — | — | — |
 | Online payments | ✓ | — | — | — | — | — | — | — |
 | Integrations | ✓ | ✓ | — | — | — | — | — | — |
 | Profile & branding | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -266,6 +267,7 @@ Each person's menu shows only the pages in their column. People limited to some 
 Seeing a page does not mean changing it:
 
 - **Menu, Outlets, Tables & QR:** every role can look. Menu and tables are changed by the owner, restaurant manager and branch manager; outlets only by the owner and restaurant manager.
+- **Outlet settings:** switches for one outlet, such as the UPI code on bills. A branch manager changes only their own outlets.
 - **Profile & branding, Billing settings:** every role can look; the owner and restaurant manager change them.
 - **Bills:** discounts and refunds need the owner or a manager. A waiter prepares and issues a bill; the owner, managers and counter staff take the payment.
 - **Orders, Floor, Open tables** for kitchen staff and the accountant are read only.

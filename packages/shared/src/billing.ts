@@ -5,6 +5,8 @@ import { couponCodeSchema } from './coupons';
 import { redeemPointsSchema, type BillCustomerDto, type BillOfferDto } from './loyalty';
 import { allocate, bpsToPercent, fractionOf, percentOf, roundToNearest, sumMinor } from './money';
 import type { PaymentDto, PaymentsTakenDto } from './payments';
+import { upiIdSchema, upiPayeeNameSchema, type BillUpiDto } from './upi';
+import type { TableCustomerDto } from './orders';
 import type { CreditNoteDto, RefundDto, UnappliedOnlinePaymentDto } from './refunds';
 
 /**
@@ -43,6 +45,10 @@ export const updateBillingSettingsSchema = z
     gstRateBps: rate(GST_RATE_MAX_BPS, 'GST'),
     serviceChargeEnabled: z.boolean(),
     serviceChargeBps: rate(SERVICE_CHARGE_MAX_BPS, 'service charge'),
+    /** Where the code on bills pays to (D-248); left out keeps what is saved. */
+    upiId: upiIdSchema.optional(),
+    /** Null uses the restaurant's name. */
+    upiPayeeName: upiPayeeNameSchema.optional(),
   })
   .superRefine((v, ctx) => {
     if (v.gstEnabled && v.gstRateBps === 0) {
@@ -63,6 +69,9 @@ export type BillingSettingsDto = {
   gstRateBps: number;
   serviceChargeEnabled: boolean;
   serviceChargeBps: number;
+  upiId: string | null;
+  /** Null: the restaurant's name is used. */
+  upiPayeeName: string | null;
   /** Null until the restaurant first saves its settings (the defaults apply). */
   version: number | null;
   updatedAt: number | null;
@@ -74,6 +83,8 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettingsDto = {
   gstRateBps: DEFAULT_GST_RATE_BPS,
   serviceChargeEnabled: false,
   serviceChargeBps: 0,
+  upiId: null,
+  upiPayeeName: null,
   version: null,
   updatedAt: null,
   updatedBy: null,
@@ -382,6 +393,10 @@ export type BillDto = {
     issuedBy: { userId: string; displayName: string } | null;
   } | null;
   seller: BillSellerDto;
+  /** Who it is for, as given with the order or chosen on the bill (D-247). */
+  customer: TableCustomerDto | null;
+  /** The UPI code for what is due; null when nothing is, or the outlet has it off (D-248). */
+  upi: BillUpiDto | null;
   paidMinor: number;
   /** Credit notes against it (Task 4.7), and payments refunded. */
   creditedMinor: number;
@@ -497,3 +512,40 @@ export function receiptRows(
   }
   return rows;
 }
+
+// ---------------------------------------------------------------- previous bills
+
+export const BILL_HISTORY_PAGE = 50;
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date');
+
+/** Finding an outlet's earlier bills (D-247); days are India time, both included. */
+export const billHistoryQuerySchema = z.strictObject({
+  from: day.optional(),
+  to: day.optional(),
+  /** An invoice number, a table, a customer's name or their whole mobile number. */
+  search: z
+    .string()
+    .trim()
+    .max(60)
+    .transform((v) => (v === '' ? undefined : v))
+    .optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type BillHistoryQuery = z.infer<typeof billHistoryQuerySchema>;
+
+export type BillHistoryRowDto = {
+  id: string;
+  diningSessionId: string;
+  number: string;
+  financialYear: string;
+  issuedAt: number;
+  tableCode: string;
+  customer: TableCustomerDto | null;
+  totalMinor: number;
+  paidMinor: number;
+  creditedMinor: number;
+  refundedMinor: number;
+  dueMinor: number;
+  status: BillStatus;
+};
+export type BillHistoryDto = { bills: BillHistoryRowDto[]; hasMore: boolean };

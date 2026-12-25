@@ -360,7 +360,7 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
     text: (c) => `Took an order${at(c)}${amount(c, 'totalMinor').replace(' of', ' for')}`,
     uses: ['tableCode', 'totalMinor'],
   },
-  'billing.settings_updated': { text: () => 'Changed GST and service charge settings' },
+  'billing.settings_updated': { text: () => 'Changed GST, service charge or UPI settings' },
   'reviews.settings_updated': { text: () => 'Changed the reviews and feedback section' },
   'feedback.updated': { text: () => 'Followed up guest feedback' },
   'customer.created': { text: () => 'Added a customer' },

@@ -248,11 +248,12 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0039_customers_loyalty.sql` | creates `loyalty_settings`, `bill_customers`, `loyalty_entries`, `coupons`, `coupon_redemptions`; adds columns to `customers` and `guest_feedback`; adds the feature `loyalty` to the Professional and Enterprise plans | Customers, points, coupons and feedback follow-up (D-236 to D-239). Existing customers count as verified, without consent to offers; no table is rebuilt | Yes |
 | `0040_reports_attendance.sql` | creates `running_costs`, `staff_shifts`; adds the index `orders_branch_decided_idx` | Monthly running costs and attendance (D-240 to D-243). Starts one open shift for each person on duty at that moment; no table is rebuilt | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
+| `0041_bill_customers_upi.sql` | adds columns only: `dining_sessions` and `bills` (`customer_name`, `customer_phone`), `billing_settings` (`upi_id`, `upi_payee_name`), `branch_settings.upi_qr_on_bills` | Customers on orders and bills, UPI code (D-247, D-248). No table is rebuilt | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0040_reports_attendance.sql` (running costs and attendance, D-240 to D-243). Later tasks add new files (`0041_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0041_bill_customers_upi.sql` (customers on bills and the UPI code, D-247, D-248). Later tasks add new files (`0042_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 

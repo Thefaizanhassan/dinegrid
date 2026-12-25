@@ -2,6 +2,7 @@ import {
   dayStartIst,
   IDEMPOTENCY_KEY_PATTERN,
   IDEMPOTENCY_KEY_TTL_MS,
+  maskPhone,
   orderProgress,
   priceOrder,
   type CounterDto,
@@ -14,6 +15,7 @@ import {
   type OrderStatus,
   type PlaceOrderInput,
   type RejectOrderInput,
+  type TableCustomerDto,
   type TakeOrderInput,
 } from '@dinegrid/shared';
 import { batchAssertion, isBatchAssertionFailure } from '../../db/assert';
@@ -29,6 +31,7 @@ import * as rateLimit from '../../lib/rate-limit';
 import { HOUR_MS } from '../../lib/time';
 import { can } from '../../middleware/permissions';
 import { auditEntry, type AuditActor } from '../audit/service';
+import * as crmRepo from '../crm/repo';
 import * as diningRepo from '../dining/repo';
 import { requireActive } from '../dining/service';
 import { buildOutletMenu } from '../menu/service';
@@ -737,6 +740,11 @@ export async function takeOrder(
   }
   const capacity = await subscriptions.orderCapacity(tdb, plan, now);
 
+  // The name typed goes on the bill; without one, the name this number is known by.
+  const given = input.customer ?? null;
+  const known = given?.phone ? await crmRepo.findByPhone(tdb, given.phone) : undefined;
+  const customer = given && { name: given.name ?? known?.name ?? null, phone: given.phone };
+
   const { versions, pricing } = await priceAgainstMenu(
     tdb,
     table.branchId,
@@ -799,6 +807,16 @@ export async function takeOrder(
       kitchenRepo.queueOrder(tdb, orderId, now),
       ...useStock,
       diningRepo.touchSession(tdb, sessionId, now),
+      ...(customer ? [diningRepo.setCustomer(tdb, sessionId, customer)] : []),
+      ...(customer?.phone
+        ? [
+            crmRepo.rememberCustomer(
+              tdb,
+              { id: newId(), phone: customer.phone, name: customer.name },
+              now,
+            ),
+          ]
+        : []),
       auditEntry(
         tdb.db,
         actor,
@@ -850,4 +868,37 @@ export async function takeOrder(
     throw error;
   }
   return { order: await getOrder(tdb, ctx, orderId), replayed: false };
+}
+
+/**
+ * The name a mobile number is known by, for staff taking an order (D-247). Only the name:
+ * visits, spending and notes stay with the customer pages and their permissions.
+ */
+export async function knownCustomer(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  phone: string,
+): Promise<{ name: string | null } | null> {
+  if (!can(ctx, 'order.create')) throw errors.forbidden();
+  const found = await crmRepo.findByPhone(tdb, phone);
+  return found ? { name: found.name } : null;
+}
+
+/** Who a table is ordering for now, or null. */
+export async function tableCustomer(
+  tdb: TenantDb,
+  ctx: TenantContext,
+  tableId: string,
+): Promise<TableCustomerDto | null> {
+  const { table } = await getTable(tdb, ctx, tableId, 'order.create');
+  const open = await diningRepo.findOpenForTable(tdb, table.id);
+  return open ? toTableCustomer(open.customerName, open.customerPhone) : null;
+}
+
+export function toTableCustomer(
+  name: string | null,
+  phone: string | null,
+): TableCustomerDto | null {
+  if (name === null && phone === null) return null;
+  return { name, phoneMasked: phone === null ? null : maskPhone(phone) };
 }

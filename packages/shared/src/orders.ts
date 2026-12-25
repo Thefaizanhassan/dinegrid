@@ -3,6 +3,8 @@ import type { OrderConfirmationMode } from './branches';
 import type { KitchenItemStatus, OrderProgress } from './kitchen';
 import type { Fulfilment, OrderSource, PlatformOrderInfo } from './channels';
 import { FULFILMENT_TYPES, ORDER_SOURCES } from './channels';
+import { customerNameSchema } from './crm';
+import { optionalMobileSchema } from './customers';
 import type { FoodType } from './menu';
 import { ORDER_LINE_QUANTITY_MAX, ORDER_LINES_MAX } from './order-pricing';
 
@@ -81,11 +83,33 @@ export const placeOrderSchema = z.strictObject({
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
 
 /**
- * Staff take an order at the table (Task 4.1): the same shape as a guest's order. The
- * total is the one the screen showed; the order is refused (409) if the server's differs.
+ * Who a table's order is for, as staff type it (D-247): a name, a mobile number, or both.
+ * The name is printed on the bill; a number brings a known customer's name back.
  */
-export const takeOrderSchema = placeOrderSchema;
-export type TakeOrderInput = PlaceOrderInput;
+export const orderCustomerSchema = z
+  .strictObject({
+    name: customerNameSchema,
+    phone: optionalMobileSchema,
+  })
+  .refine((v) => v.name !== null || v.phone !== null, {
+    path: ['name'],
+    message: 'Enter a name or a mobile number',
+  });
+export type OrderCustomerInput = z.infer<typeof orderCustomerSchema>;
+
+/** The customer a table is ordering for; the number is never shown in full. */
+export type TableCustomerDto = { name: string | null; phoneMasked: string | null };
+
+/**
+ * Staff take an order at the table (Task 4.1): the same shape as a guest's order, and
+ * optionally the customer. The total is the one the screen showed; the order is refused
+ * (409) if the server's differs.
+ */
+export const takeOrderSchema = placeOrderSchema.extend({
+  /** Left out or null keeps the customer the table already has. */
+  customer: orderCustomerSchema.nullable().optional(),
+});
+export type TakeOrderInput = z.infer<typeof takeOrderSchema>;
 
 export const rejectOrderSchema = z.strictObject({
   reason: z

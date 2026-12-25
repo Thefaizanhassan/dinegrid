@@ -13,13 +13,16 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { BillOffers, EMPTY_OFFER, offerPending, type OfferForm } from '../components/BillOffers';
+import { BillHistory } from '../components/BillHistory';
 import { BillPayments } from '../components/BillPayments';
 import { BillRefunds } from '../components/BillRefunds';
 import { useOutlet } from '../components/OutletPicker';
+import { UpiCode } from '../components/UpiCode';
 import { Alert, Loading, PageHeader, TextField } from '../components/ui';
 import { api } from '../lib/api';
 import {
   billTitle,
+  customerText,
   discountInput,
   NO_DISCOUNT,
   NO_OFFER,
@@ -63,6 +66,8 @@ export function BillsPage() {
     [branch?.id],
   );
   const [version, setVersion] = useState(0);
+  // Bills issued or paid here: the history below shows them at once.
+  const [changes, setChanges] = useState(0);
   const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => {
     data.refresh();
     setVersion((v) => v + 1);
@@ -137,7 +142,10 @@ export function BillsPage() {
                   key={sessionId}
                   sessionId={sessionId}
                   version={version}
-                  onChanged={() => data.refresh()}
+                  onChanged={() => {
+                    data.refresh();
+                    setChanges((v) => v + 1);
+                  }}
                 />
               ) : (
                 <p className="empty">Choose a table to see its bill.</p>
@@ -186,6 +194,15 @@ export function BillsPage() {
               </table>
             )}
           </section>
+          <BillHistory
+            key={branch.id}
+            branchId={branch.id}
+            version={version + changes}
+            onOpen={(id) => {
+              choose(id);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         </>
       ) : null}
     </>
@@ -306,6 +323,9 @@ function SessionBill({
       {draft && prepared ? (
         <div className="card bill-card">
           <h3>To bill</h3>
+          {draft.customer ? (
+            <p className="small">Customer: {customerText(draft.customer)}</p>
+          ) : null}
           <BillLines bill={draft} />
           {can('bill.discount') ? (
             <fieldset className="bill-card__discount" disabled={busy}>
@@ -430,6 +450,12 @@ function SessionBill({
             <br />
             Issued {formatDateTime(b.invoice?.issuedAt)}
             {b.invoice?.issuedBy ? ` by ${b.invoice.issuedBy.displayName}` : ''}
+            {b.customer ? (
+              <>
+                <br />
+                Bill for {customerText(b.customer)}
+              </>
+            ) : null}
           </p>
           <BillLines bill={b} />
           <Totals
@@ -451,6 +477,7 @@ function SessionBill({
           {b.serviceCharge.removed ? (
             <p className="small muted">Service charge taken off at the guest’s request.</p>
           ) : null}
+          {b.upi ? <UpiCode upi={b.upi} size={150} /> : null}
           <BillPayments
             bill={b}
             onPaid={() => {

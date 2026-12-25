@@ -1,6 +1,13 @@
 import type { FloorViewDto, OutletMenuDto } from '@dinegrid/shared';
 import { describe, expect, it } from 'vitest';
-import { choiceProblem, findDishes, needsChoice, tableChoices, takeOrderBody } from './pos';
+import {
+  choiceProblem,
+  findDishes,
+  needsChoice,
+  tableChoices,
+  takeOrderBody,
+  customerBody,
+} from './pos';
 
 const ids = {
   tikka: '0190a000-0000-7000-8000-000000000001',
@@ -111,6 +118,7 @@ describe('taking an order at a table', () => {
       ],
       note: 'window seat',
       expectedTotalMinor: 20790,
+      customer: null,
     });
     expect(takeOrderBody([], '   ', 0).note).toBeNull();
   });
@@ -128,5 +136,16 @@ describe('taking an order at a table', () => {
     expect(tableChoices(floor, (s) => (s === 'free' ? 'Free' : s))).toEqual([
       { id: 't1', code: 'T1', label: 'Ground · T1 (Free)' },
     ]);
+  });
+});
+
+describe('the customer on an order (D-247)', () => {
+  it('is sent as typed, or not at all', () => {
+    expect(customerBody({ name: ' ', phone: '' })).toBeNull();
+    expect(takeOrderBody([], '', 100).customer).toBeNull();
+    expect(takeOrderBody([], '', 100, { name: 'Asha', phone: '' }).customer).toEqual({
+      name: 'Asha',
+      phone: '',
+    });
   });
 });

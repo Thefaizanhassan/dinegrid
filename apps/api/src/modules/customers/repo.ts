@@ -5,6 +5,7 @@ import {
   bills,
   branches,
   customers,
+  diningSessions,
   diningTables,
   guestSessions,
   orderItems,
@@ -238,17 +239,26 @@ export function customersAtTable(tdb: TenantDb, diningSessionId: string) {
       phone: customers.phone,
       points: customers.points,
     })
-    .from(guestSessions)
-    .innerJoin(
-      customers,
+    .from(customers)
+    .leftJoin(
+      guestSessions,
       and(
-        eq(customers.id, guestSessions.customerId),
-        eq(customers.tenantId, guestSessions.tenantId),
+        eq(guestSessions.customerId, customers.id),
+        eq(guestSessions.tenantId, customers.tenantId),
+        eq(guestSessions.diningSessionId, diningSessionId),
       ),
     )
-    .where(tdb.scope(guestSessions.tenantId, eq(guestSessions.diningSessionId, diningSessionId)))
+    .where(
+      tdb.scope(
+        customers.tenantId,
+        // Someone verified the number at the table, or staff typed it with an order (D-247).
+        sql`(${guestSessions.id} IS NOT NULL OR ${customers.phone} = (
+          SELECT ds.customer_phone FROM ${diningSessions} ds
+          WHERE ds.id = ${diningSessionId} AND ds.tenant_id = ${tdb.tenantId}))`,
+      ),
+    )
     .groupBy(customers.id)
-    .orderBy(sql`min(${guestSessions.guestNumber})`)
+    .orderBy(sql`coalesce(min(${guestSessions.guestNumber}), 0)`)
     .all();
 }
 

@@ -177,6 +177,8 @@ describe('migrations', () => {
         'close_reason',
         'closed_at',
         'closed_by_user_id',
+        'customer_name',
+        'customer_phone',
         'id',
         'last_activity_at',
         'opened_at',
@@ -352,6 +354,7 @@ describe('migrations', () => {
         'tenant_id',
         'updated_at',
         'updated_by_user_id',
+        'upi_qr_on_bills',
       ].sort(),
     );
     expect(await columns('orders')).toHaveProperty('auto_confirmed', {

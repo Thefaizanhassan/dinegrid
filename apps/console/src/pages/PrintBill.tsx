@@ -1,8 +1,9 @@
 import { PAYMENT_METHOD_LABELS, receiptRows, type BillDto } from '@dinegrid/shared';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { UpiCode } from '../components/UpiCode';
 import { Alert, Loading } from '../components/ui';
 import { api } from '../lib/api';
-import { billTitle } from '../lib/bills';
+import { billTitle, customerText } from '../lib/bills';
 import { formatDateTime, formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
@@ -98,6 +99,12 @@ export function PrintBillPage() {
                 <dd>{formatDateTime(bill.invoice?.issuedAt)}</dd>
                 <dt>Table</dt>
                 <dd>{bill.table.code}</dd>
+                {bill.customer ? (
+                  <>
+                    <dt>Customer</dt>
+                    <dd>{customerText(bill.customer)}</dd>
+                  </>
+                ) : null}
                 {bill.status === 'cancelled' ? (
                   <>
                     <dt>Status</dt>
@@ -160,6 +167,7 @@ export function PrintBillPage() {
               {bill.serviceCharge.removed ? null : bill.totals.serviceChargeMinor > 0 ? (
                 <p className="receipt__small">Service charge is voluntary.</p>
               ) : null}
+              {bill.upi ? <UpiCode upi={bill.upi} size={size === '80mm' ? 170 : 150} /> : null}
             </>
           )}
           <footer className="receipt__foot">Thank you for dining with us</footer>

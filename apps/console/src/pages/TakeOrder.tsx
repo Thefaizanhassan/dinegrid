@@ -6,6 +6,7 @@ import {
   ORDER_NOTE_MAX_LENGTH,
   priceCart,
   setQuantity,
+  takeOrderSchema,
   type CartLine,
   type FloorViewDto,
   type OrderDto,
@@ -14,15 +15,18 @@ import {
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
+import { OrderCustomer } from '../components/OrderCustomer';
 import { useOutlet } from '../components/OutletPicker';
 import { Alert, Loading, PageHeader, SelectField } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatInr } from '../lib/format';
+import { zodErrors, fieldErrors, type FieldErrors } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import {
   choiceProblem,
   findDishes,
   needsChoice,
+  NO_CUSTOMER,
   tableChoices,
   takeOrderBody,
   type MenuItem,
@@ -44,6 +48,8 @@ export function TakeOrderPage() {
   const tableId = params.get('table') ?? '';
   const [lines, setLines] = useState<CartLine[]>([]);
   const [note, setNote] = useState('');
+  const [customer, setCustomer] = useState(NO_CUSTOMER);
+  const [customerErrors, setCustomerErrors] = useState<FieldErrors>({});
   const [query, setQuery] = useState('');
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
   const [sending, setSending] = useState(false);
@@ -81,6 +87,9 @@ export function TakeOrderPage() {
       return p;
     });
     setSent(null);
+    // Whoever was typed was for the other table.
+    setCustomer(NO_CUSTOMER);
+    setCustomerErrors({});
   }
 
   function change(next: CartLine[]) {
@@ -113,19 +122,29 @@ export function TakeOrderPage() {
 
   async function send() {
     if (!branch || !table || !pricing) return;
-    setSending(true);
     setError(null);
+    const body = takeOrderSchema.safeParse(
+      takeOrderBody(lines, note, pricing.totalMinor, customer),
+    );
+    if (!body.success) {
+      setCustomerErrors(zodErrors(body.error));
+      setError('Check the customer and the dishes.');
+      return;
+    }
+    setCustomerErrors({});
+    setSending(true);
     attemptKey.current ??= crypto.randomUUID();
     try {
       const { order, waiter } = await api.post<{
         order: OrderDto;
         waiter: { membershipId: string; displayName: string } | null;
-      }>(`/tenant/tables/${table.id}/orders`, takeOrderBody(lines, note, pricing.totalMinor), {
+      }>(`/tenant/tables/${table.id}/orders`, body.data, {
         'Idempotency-Key': attemptKey.current,
       });
       setSent({ order, waiter: waiter?.displayName ?? null });
       setLines([]);
       setNote('');
+      setCustomer(NO_CUSTOMER);
       attemptKey.current = null;
       data.refresh();
     } catch (e) {
@@ -134,6 +153,7 @@ export function TakeOrderPage() {
         attemptKey.current = null;
         data.refresh();
       }
+      setCustomerErrors(fieldErrors(e));
       setError(errorMessage(e));
     } finally {
       setSending(false);
@@ -295,6 +315,17 @@ export function TakeOrderPage() {
                   })}
                 </ul>
               )}
+              <OrderCustomer
+                tableId={table?.id ?? null}
+                version={sent?.order.number ?? 0}
+                form={customer}
+                errors={customerErrors}
+                onChange={(update) => {
+                  setCustomer(update);
+                  setCustomerErrors({});
+                  attemptKey.current = null;
+                }}
+              />
               <label className="field">
                 <span className="field__label">Note for the kitchen (optional)</span>
                 <input

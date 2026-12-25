@@ -184,6 +184,8 @@ export const updateBranchSettingsSchema = z
     /** Give tables to an on-duty waiter automatically when guests sit down or order (D-210). */
     autoAssignWaiters: z.boolean().optional(),
     staffAlerts: z.enum(STAFF_ALERT_MODES).optional(),
+    /** Print the UPI code on this outlet's bills (D-248); needs the restaurant's UPI ID. */
+    upiQrOnBills: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Change at least one setting');
 export type UpdateBranchSettingsInput = z.infer<typeof updateBranchSettingsSchema>;
@@ -194,6 +196,7 @@ export type BranchSettingsDto = {
   orderConfirmation: OrderConfirmationMode;
   autoAssignWaiters: boolean;
   staffAlerts: StaffAlertMode;
+  upiQrOnBills: boolean;
   updatedAt: number | null;
   updatedBy: { userId: string; displayName: string } | null;
 };
