@@ -38,4 +38,5 @@ export * from './loyalty';
 export * from './coupons';
 export * from './crm';
 export * from './upi';
+export * from './location';
 export * from './reports';

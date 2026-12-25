@@ -267,7 +267,9 @@ Each person's menu shows only the pages in their column. People limited to some 
 Seeing a page does not mean changing it:
 
 - **Menu, Outlets, Tables & QR:** every role can look. Menu and tables are changed by the owner, restaurant manager and branch manager; outlets only by the owner and restaurant manager.
-- **Outlet settings:** switches for one outlet, such as the UPI code on bills. A branch manager changes only their own outlets.
+- **Outlet settings:** switches for one outlet. A branch manager changes only their own outlets.
+  - *UPI QR code on bills:* prints the code on this outlet's unpaid bills.
+  - *Location-based ordering:* guests' phones can join a table and order only near the outlet. Stand in the outlet, press **Use my current location** (or paste the coordinates from a map), check it on the map, choose 100 to 500 metres or type another distance, tick the switch and press **Save ordering area**. Guests are then asked for their location; one who is too far away is told to visit the restaurant or order at the counter. Phones can be 20 to 50 metres off indoors, so start with 100 metres or more and try it from the furthest table. Orders your staff take always work.
 - **Profile & branding, Billing settings:** every role can look; the owner and restaurant manager change them.
 - **Bills:** discounts and refunds need the owner or a manager. A waiter prepares and issues a bill; the owner, managers and counter staff take the payment.
 - **Orders, Floor, Open tables** for kitchen staff and the accountant are read only.

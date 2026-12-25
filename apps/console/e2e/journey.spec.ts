@@ -2142,6 +2142,87 @@ test('a guest sees the offers, and the points saved under their number', async (
   await expect(owner.getByRole('link', { name: 'Meera' })).toBeVisible();
 });
 
+test('an outlet takes phone orders only nearby, once a manager says where it is', async ({
+  browser,
+}) => {
+  const outlet = { latitude: 12.971599, longitude: 77.594566 };
+  const nav = owner.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Outlet settings' }).click();
+  const area = owner.getByRole('region', { name: 'Ordering area' });
+  const save = area.getByRole('button', { name: 'Save ordering area' });
+  await area.getByRole('checkbox', { name: 'Location-based ordering' }).check();
+  await save.click();
+  await expect(area.getByText('Set where the outlet is before turning this on')).toBeVisible();
+
+  // Found by the browser, or pasted from a map; then a distance of its own.
+  await owner.context().grantPermissions(['geolocation']);
+  await owner.context().setGeolocation({ ...outlet, accuracy: 8 });
+  await area.getByRole('button', { name: 'Use my current location' }).click();
+  await expect(area.getByLabel('Latitude')).toHaveValue('12.971599');
+  await area.getByLabel('Latitude').fill('12.971599, 77.594566');
+  await expect(area.getByLabel('Longitude')).toHaveValue('77.594566');
+  await area.getByLabel('Allowed distance').selectOption('custom');
+  await area.getByLabel('Distance in metres').fill('5');
+  await save.click();
+  await expect(area.getByText('The distance is at least 10 metres')).toBeVisible();
+  await area.getByLabel('Distance in metres').fill('150');
+  await save.click();
+  await expect(area.getByText('only within 150 metres of this outlet')).toBeVisible();
+  await owner.reload();
+  await expect(area.getByLabel('Distance in metres')).toHaveValue('150');
+  await expect(area.getByRole('checkbox', { name: 'Location-based ordering' })).toBeChecked();
+
+  // A guest who does not share, one far away, then one at the table.
+  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const phone = await context.newPage();
+  await phone.goto(qrPath);
+  await expect(phone.getByText('This outlet takes orders only from guests who are')).toBeVisible();
+  const join = phone.getByRole('button', { name: 'Join table' });
+  await join.click();
+  await expect(phone.getByText(/Allow location for this page in your browser/)).toBeVisible();
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 12.98, longitude: 77.594566, accuracy: 10 });
+  await join.click();
+  const far = phone.getByText(
+    'You are too far away from this outlet. Please visit the restaurant or place your order at the counter.',
+  );
+  await expect(far).toBeVisible();
+  await context.setGeolocation({ latitude: 12.9718, longitude: 77.5946, accuracy: 10 });
+  await join.click();
+  await expectSeated(phone, 'T1');
+
+  // Away from the restaurant again, the order is refused and the basket kept.
+  await guestTab(phone, 'Menu');
+  await phone
+    .getByRole('region', { name: 'Starters' })
+    .getByRole('button', { name: /Paneer Tikka/ })
+    .click();
+  const dish = phone.getByRole('dialog', { name: /Paneer Tikka/ });
+  await dish.getByRole('radio', { name: /Half/ }).check();
+  await dish.getByRole('button', { name: /Add to order/ }).click();
+  await phone.getByRole('button', { name: /View order/ }).click();
+  await context.setGeolocation({ latitude: 13.05, longitude: 77.6, accuracy: 10 });
+  const place = phone.getByRole('button', { name: /^Place order/ });
+  await place.click();
+  await expect(far).toBeVisible();
+  await context.setGeolocation({ ...outlet, accuracy: 10 });
+  await place.click();
+  await expect(far).toHaveCount(0);
+  await expect(place).toHaveCount(0);
+  await context.close();
+
+  // Off again: a phone without a position joins as before.
+  await area.getByRole('checkbox', { name: 'Location-based ordering' }).uncheck();
+  await save.click();
+  await expect(area.getByText('Phones can order from anywhere')).toBeVisible();
+  const plain = await browser.newContext({ ...devices['Pixel 7'] });
+  const other = await plain.newPage();
+  await other.goto(qrPath);
+  await other.getByRole('button', { name: 'Join table' }).click();
+  await expectSeated(other, 'T1');
+  await plain.close();
+});
+
 test('the owner reads the reports, enters running costs and adds a missed shift', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -2294,6 +2375,8 @@ test('on a phone, lists read as labelled cards and no page scrolls sideways', as
     '/menu',
     '/assignments',
     '/take-order',
+    '/bills',
+    '/outlet-settings',
     '/customers',
     '/loyalty',
     '/reviews',

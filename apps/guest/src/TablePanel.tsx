@@ -1,6 +1,7 @@
 import { GUEST_NAME_MAX_LENGTH, type GuestStateDto, type PublicTableDto } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
 import { GuestApiError, sendJson } from './api';
+import { sendFromHere } from './location';
 import { endedMessage, peopleAtTable, peopleCount } from './table';
 
 type Table = PublicTableDto['table'];
@@ -14,6 +15,7 @@ type Table = PublicTableDto['table'];
 export function TablePanel({
   table,
   qrToken,
+  needsLocation,
   state,
   loadError,
   onState,
@@ -21,6 +23,8 @@ export function TablePanel({
 }: {
   table: Table;
   qrToken: string;
+  /** This outlet checks that the phone is there before it joins. */
+  needsLocation: boolean;
   /** The guest's place as the server last answered (null while it loads). */
   state: GuestStateDto | null;
   loadError: string | null;
@@ -52,10 +56,13 @@ export function TablePanel({
   const join = (e: FormEvent) => {
     e.preventDefault();
     void act(() =>
-      sendJson<GuestStateDto>('POST', '/guest/session', {
-        qrToken,
-        displayName: name.trim() === '' ? null : name,
-      }),
+      sendFromHere(needsLocation, (location) =>
+        sendJson<GuestStateDto>('POST', '/guest/session', {
+          qrToken,
+          displayName: name.trim() === '' ? null : name,
+          ...(location ? { location } : {}),
+        }),
+      ),
     );
   };
 
@@ -97,6 +104,12 @@ export function TablePanel({
           Let the restaurant know you are at this table. Everyone at the table can join from their
           own phone.
         </p>
+        {needsLocation ? (
+          <p className="seat__hint">
+            This outlet takes orders only from guests who are here, so your phone will ask for your
+            location. It is used for this check and not stored.
+          </p>
+        ) : null}
         <form className="seat__form" onSubmit={join}>
           <label>
             Your first name <span className="seat__optional">(optional)</span>

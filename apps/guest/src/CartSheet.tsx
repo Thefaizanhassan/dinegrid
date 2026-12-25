@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GuestApiError, sendJson } from './api';
 import { priceCart, setQuantity, type CartLine } from './cart';
 import { FoodMark } from './FoodMark';
+import { sendFromHere } from './location';
 import { formatInr } from './menu';
 
 /**
@@ -24,10 +25,13 @@ export function CartSheet({
   onMenuStale,
   onClose,
   preview = false,
+  needsLocation = false,
 }: {
   menu: OutletMenuDto;
   /** The console's design preview: nothing can be placed. */
   preview?: boolean;
+  /** This outlet checks that the phone is there before it takes the order. */
+  needsLocation?: boolean;
   lines: CartLine[];
   onChange: (lines: CartLine[]) => void;
   onPlaced: (order: GuestOrderDto) => void;
@@ -70,9 +74,14 @@ export function CartSheet({
     setBusy(true);
     setError(null);
     try {
-      const { order } = await sendJson<{ order: GuestOrderDto }>('POST', '/guest/orders', body, {
-        'Idempotency-Key': key,
-      });
+      const { order } = await sendFromHere(needsLocation, (location) =>
+        sendJson<{ order: GuestOrderDto }>(
+          'POST',
+          '/guest/orders',
+          location ? { ...body, location } : body,
+          { 'Idempotency-Key': key },
+        ),
+      );
       setAttempt(null);
       onPlaced(order);
       ref.current?.close();

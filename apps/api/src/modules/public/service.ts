@@ -42,7 +42,7 @@ export async function resolveTable(db: Database, token: string): Promise<PublicT
       promoMessage: p?.promoMessage ?? null,
       design: row.publishedDesign ? normaliseDesign(JSON.parse(row.publishedDesign)) : null,
     },
-    branch: { id: row.branchId, name: row.branchName },
+    branch: { id: row.branchId, name: row.branchName, needsLocation: row.needsLocation === true },
     table: { id: row.tableId, code: row.tableCode, floorName: row.floorName },
   };
 }

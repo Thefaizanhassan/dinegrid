@@ -204,6 +204,7 @@ export function App() {
     <TablePanel
       table={table}
       qrToken={token}
+      needsLocation={branch.needsLocation}
       state={guest.state}
       loadError={guest.error}
       onState={guest.setState}
@@ -381,6 +382,7 @@ export function App() {
         <CartSheet
           menu={state.menu}
           preview={preview}
+          needsLocation={branch.needsLocation}
           lines={cart}
           onChange={setCart}
           onPlaced={(order) => {

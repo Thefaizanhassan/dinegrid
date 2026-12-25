@@ -27,6 +27,7 @@ import type { TenantContext } from '../../env';
 import { sha256Hex } from '../../lib/crypto';
 import { AppError, errors } from '../../lib/errors';
 import { isUuid, newId } from '../../lib/id';
+import { requireInOrderArea } from '../branches/settings';
 import * as rateLimit from '../../lib/rate-limit';
 import { HOUR_MS } from '../../lib/time';
 import { can } from '../../middleware/permissions';
@@ -283,7 +284,7 @@ export async function placeOrder(
   deps: PlaceDeps,
   token: string | undefined,
   idempotencyKey: string | undefined,
-  input: PlaceOrderInput,
+  { location, ...input }: PlaceOrderInput,
 ): Promise<{ order: GuestOrderDto; replayed: boolean }> {
   const { db, now } = deps;
   if (idempotencyKey === undefined || !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
@@ -292,6 +293,7 @@ export async function placeOrder(
   const row = await requireActive(db, token, now);
   const tdb = new TenantDb(db, row.guest.tenantId);
   const scope = `guest:${row.guest.id}`;
+  // Without the position: it differs a little each time the same order is sent again.
   const requestHash = await sha256Hex(JSON.stringify(input));
 
   const replay = async () => {
@@ -307,6 +309,7 @@ export async function placeOrder(
 
   await rateLimit.enforce(deps.d1, `order:ip:${deps.ip}`, ORDER_IP_RULE, now);
   await rateLimit.enforce(deps.d1, `order:guest:${row.guest.id}`, ORDER_GUEST_RULE, now);
+  await requireInOrderArea(tdb, row.dining.branchId, location);
 
   const ent = await subscriptions.entitlements(tdb, now);
   const plan = ent.plan;

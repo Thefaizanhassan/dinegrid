@@ -25,6 +25,7 @@ import { HOUR_MS } from '../../lib/time';
 import { can } from '../../middleware/permissions';
 import { activeTableSql } from '../assignments/repo';
 import { auditEntry, type AuditActor } from '../audit/service';
+import { requireInOrderArea } from '../branches/settings';
 import * as customersRepo from '../customers/repo';
 import * as guestRepo from '../guest/repo';
 import * as publicRepo from '../public/repo';
@@ -188,6 +189,7 @@ export async function joinTable(
     }
     return guestState(db, token, now);
   }
+  await requireInOrderArea(tdb, table.branchId, input.location);
 
   const newToken = randomToken();
   const tokenHash = await sha256Hex(newToken);

@@ -20,6 +20,8 @@ export const ERROR_CODES = [
   'FEATURE_NOT_IN_PLAN', // the restaurant's plan does not include this feature; `details.feature`
   'BILL_REQUIRED', // a table cannot close with orders not billed; `details.waitingOrders`, `unbilledOrders`
   'EMAIL_NOT_VERIFIED', // the account's email address is not verified yet; only the Account section works
+  'LOCATION_REQUIRED', // this outlet checks where the guest is; send `location`
+  'OUTSIDE_ORDER_AREA', // the guest is outside the outlet's ordering area; `details.reason`: outside | unclear
   'PAYLOAD_TOO_LARGE',
   'RATE_LIMITED',
   'INTERNAL_ERROR',

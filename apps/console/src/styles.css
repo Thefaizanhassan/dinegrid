@@ -6376,3 +6376,7 @@ button.primary:disabled {
   flex-direction: column;
   text-align: center;
 }
+
+.order-area__find {
+  margin-block: 0 1rem;
+}

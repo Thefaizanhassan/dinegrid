@@ -24,7 +24,7 @@ Related: [roles-and-permissions.md](roles-and-permissions.md) (who may do what),
 | 1 | Guest | Scans the table's QR code. It holds a long random token, never a restaurant or outlet id | `/t/<token>` → guest app `/g/` | Tested |
 | 2 | Server | Resolves the token to its restaurant, outlet and table. An archived table, outlet or inactive restaurant is refused | `GET /api/v1/public/tables/:token` | Tested |
 | 3 | Guest | Sees the restaurant's menu in its chosen design: categories, photos, veg/egg/non-veg marks, prices, sold-out dishes | `GET /api/v1/public/tables/:token/menu` | Tested |
-| 4 | Guest | Joins the table with a name. The server sets an `HttpOnly` `__Host-dg_guest` cookie; the restaurant and table come from that, never from the browser | `POST /api/v1/guest/session` | Tested |
+| 4 | Guest | Joins the table with a name. The server sets an `HttpOnly` `__Host-dg_guest` cookie; the restaurant and table come from that, never from the browser. Where the outlet has an ordering area, the phone's location is checked here and at each order (D-249) | `POST /api/v1/guest/session` | Tested |
 | 5 | Guest | Adds dishes, picks add-ons, writes a note. The basket shows the total | Guest app, Menu tab | Tested |
 | 6 | Guest | Places the order. It carries an `Idempotency-Key` and the total the guest saw; the server prices it again and answers 409 with the new total if it differs | `POST /api/v1/guest/orders` | Tested |
 | 7 | Server | Stores the order as **placed** and tells the counter and the table live (Durable Objects) | Outbox → realtime | Tested |

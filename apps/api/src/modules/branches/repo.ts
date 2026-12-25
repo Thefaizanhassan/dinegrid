@@ -64,6 +64,10 @@ export function saveSettings(
     autoAssignWaiters: boolean;
     staffAlerts: StaffAlertMode;
     upiQrOnBills: boolean;
+    locationOrdering: boolean;
+    latitudeE6: number | null;
+    longitudeE6: number | null;
+    orderRadiusM: number;
     updatedAt: number;
     updatedByUserId: string;
   },

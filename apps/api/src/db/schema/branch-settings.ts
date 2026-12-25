@@ -1,4 +1,8 @@
-import { ORDER_CONFIRMATION_MODES, STAFF_ALERT_MODES } from '@dinegrid/shared';
+import {
+  DEFAULT_ORDER_RADIUS_M,
+  ORDER_CONFIRMATION_MODES,
+  STAFF_ALERT_MODES,
+} from '@dinegrid/shared';
 import { sql } from 'drizzle-orm';
 import { check, foreignKey, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { branches } from './branches';
@@ -25,6 +29,12 @@ export const branchSettings = sqliteTable(
     staffAlerts: text('staff_alerts', { enum: STAFF_ALERT_MODES }).notNull().default('assigned'),
     /** 1: bills carry the UPI code, once the restaurant has a UPI ID (D-248). */
     upiQrOnBills: integer('upi_qr_on_bills', { mode: 'boolean' }).notNull().default(true),
+    /** 1: guests' phones join and order only near the outlet (D-249). */
+    locationOrdering: integer('location_ordering', { mode: 'boolean' }).notNull().default(false),
+    /** Where the outlet is, in millionths of a degree; null until set. */
+    latitudeE6: integer('latitude_e6'),
+    longitudeE6: integer('longitude_e6'),
+    orderRadiusM: integer('order_radius_m').notNull().default(DEFAULT_ORDER_RADIUS_M),
     updatedAt: integer('updated_at', { mode: 'number' }).notNull(),
     updatedByUserId: text('updated_by_user_id')
       .notNull()

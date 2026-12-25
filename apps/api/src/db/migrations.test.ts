@@ -349,7 +349,11 @@ describe('migrations', () => {
       [
         'auto_assign_waiters',
         'branch_id',
+        'latitude_e6',
+        'location_ordering',
+        'longitude_e6',
         'order_confirmation',
+        'order_radius_m',
         'staff_alerts',
         'tenant_id',
         'updated_at',

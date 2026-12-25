@@ -249,11 +249,12 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0040_reports_attendance.sql` | creates `running_costs`, `staff_shifts`; adds the index `orders_branch_decided_idx` | Monthly running costs and attendance (D-240 to D-243). Starts one open shift for each person on duty at that moment; no table is rebuilt | Yes |
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | `0041_bill_customers_upi.sql` | adds columns only: `dining_sessions` and `bills` (`customer_name`, `customer_phone`), `billing_settings` (`upi_id`, `upi_payee_name`), `branch_settings.upi_qr_on_bills` | Customers on orders and bills, UPI code (D-247, D-248). No table is rebuilt | Yes |
+| `0042_order_area.sql` | adds columns only: `branch_settings` (`location_ordering`, `latitude_e6`, `longitude_e6`, `order_radius_m`) | Ordering area per outlet (D-249), off everywhere. No table is rebuilt | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0041_bill_customers_upi.sql` (customers on bills and the UPI code, D-247, D-248). Later tasks add new files (`0042_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0042_order_area.sql` (ordering area, D-249). Later tasks add new files (`0043_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 

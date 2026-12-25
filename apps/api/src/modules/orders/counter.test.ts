@@ -43,6 +43,9 @@ describe('outlet settings', () => {
       autoAssignWaiters: true,
       staffAlerts: 'assigned',
       upiQrOnBills: true,
+      locationOrdering: false,
+      location: null,
+      orderRadiusM: 200,
       updatedAt: null,
       updatedBy: null,
     });

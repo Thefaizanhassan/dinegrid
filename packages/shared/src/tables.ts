@@ -140,6 +140,7 @@ export type PublicTableDto = {
     /** The published guest-menu design (D-208); null shows Classic. */
     design: GuestDesign | null;
   };
-  branch: { id: string; name: string };
+  /** `needsLocation`: this outlet checks where the phone is before joining or ordering. */
+  branch: { id: string; name: string; needsLocation: boolean };
   table: { id: string; code: string; floorName: string };
 };

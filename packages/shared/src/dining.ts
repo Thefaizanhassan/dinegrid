@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { guestLocationSchema } from './location';
 import { GUEST_NAME_MAX_LENGTH } from './dining-display';
 import { QR_TOKEN_PATTERN } from './tables';
 import type { CustomerSummaryDto } from './customers';
@@ -70,6 +71,8 @@ const displayName = z
 export const joinTableSchema = z.strictObject({
   qrToken: z.string().regex(QR_TOKEN_PATTERN, 'This QR code is not valid'),
   displayName,
+  /** Needed where the outlet has an ordering area (D-249); used for that check only. */
+  location: guestLocationSchema.optional(),
 });
 export type JoinTableInput = z.infer<typeof joinTableSchema>;
 

@@ -163,7 +163,7 @@ Plan and full checklist: `plan-owner-requests-2027-01.md`. One phase at a time, 
 
 - [x] Phase 1 (D-244 to D-246): the failed deployment's cause fixed and tested; staff join by invitation without email verification, owners still verify; menu categories arranged by dragging
 - [x] Phase 2 (D-247, D-248, migration 0041): customer name and phone on orders for counter and waiters, on the bill and in print; previous bills by day, number, table and customer; UPI code for the exact amount due on every unpaid bill, switched per outlet
-- [ ] Phase 3: outlet feature controls, outlet location and ordering area, final regression
+- [x] Phase 3 (D-249, migration 0042): Outlet settings with the UPI code and location-based ordering for each outlet, the outlet's position, 100 to 500 m or any custom distance, checked by the server at joining and at every order; final regression
 
 ## Phase 8
 
@@ -176,6 +176,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 ### Database migrations
 | File | Creates | Task |
 |---|---|---|
+| `apps/api/migrations/0042_order_area.sql` | Columns: `branch_settings.location_ordering`, `latitude_e6`, `longitude_e6`, `order_radius_m` | D-249 |
 | `apps/api/migrations/0041_bill_customers_upi.sql` | Columns: `dining_sessions.customer_name`, `customer_phone`; `bills.customer_name`, `customer_phone`; `billing_settings.upi_id`, `upi_payee_name`; `branch_settings.upi_qr_on_bills` | D-247, D-248 |
 | `apps/api/migrations/0040_reports_attendance.sql` | New `running_costs` (per outlet and month range, versioned) and `staff_shifts` (one open shift per person); index `orders_branch_decided_idx` | D-240 to D-243 |
 | `apps/api/migrations/0024_designs.sql` | New `guest_menu_designs` (one row per restaurant: draft and published JSON, version, who and when) and `qr_designs` (one row per restaurant: QR and stand settings JSON, version) | D-208 |
@@ -257,7 +258,7 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/public/tables/:token` (restaurant name, branding, outlet and table; 404 if the code is revoked or anything is archived, pending or suspended; `no-store`; per-IP allowance, 3000/h since 2.6) | Public | 2.1 |
 | GET | `/api/v1/public/tables/:token/menu` (the outlet's menu as offered now, the same function as staff and order pricing use; 404 like the table look-up; `no-store`; shares the per-IP allowance) | Public | 2.6 |
 | GET | `/api/v1/guest/session` (this phone's place: table, guest number, name, everyone at the table; or `session: null` with `ended`: `left`, `session_closed`, `moved`, `expired`; renews the cookie and counts as table activity at most every 5 minutes; `no-store`) | Public (guest cookie) | 2.7 |
-| POST | `/api/v1/guest/session` `{ qrToken, displayName? }` (join the table behind the QR code; opens its sitting if none is open; 404 for unknown/archived codes; 409 when 20 phones are already there; per-IP allowance 300/h; sets `__Host-dg_guest`) | Public | 2.7 |
+| POST | `/api/v1/guest/session` `{ qrToken, displayName?, location?: { latitude, longitude, accuracyM } }` (with an ordering area: no position → 403 `LOCATION_REQUIRED`, outside → 403 `OUTSIDE_ORDER_AREA`, D-249; join the table behind the QR code; opens its sitting if none is open; 404 for unknown/archived codes; 409 when 20 phones are already there; per-IP allowance 300/h; sets `__Host-dg_guest`) | Public | 2.7 |
 | PATCH | `/api/v1/guest/session` `{ displayName }` (set or clear the first name; 401 without a place) | Public (guest cookie) | 2.7 |
 | DELETE | `/api/v1/guest/session` (leave the table; idempotent; clears the cookie) | Public (guest cookie) | 2.7 |
 | GET | `/api/v1/tenant/branches/:branchId/dining-sessions` (the outlet's open tables with guests, current waiter, times, `idle`; `no-store`) | `branch.view` | 2.7 |
@@ -267,7 +268,7 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/guest/session/phone/verify` `{ challengeId, code }` (wrong code → 422 with tries left; used, expired or out of tries → 409; another guest's challenge → 404; links the guest to the restaurant's customer) | Public (guest cookie) | 2.8 |
 | DELETE | `/api/v1/guest/session/phone` (unlink the number from this place; the customer record stays) | Public (guest cookie) | 2.8 |
 | GET | `/api/v1/guest/orders` (every order at this phone's table, newest first, each marked `isYours`; no staff names; `no-store`) | Public (guest cookie) | 2.9 |
-| POST | `/api/v1/guest/orders` `{ lines: [{ itemId, variantId, quantity, addonOptionIds, note? }] (1–30), note?, expectedTotalMinor }` + header `Idempotency-Key` (16–64 of `A–Z a–z 0–9 _ -`). Priced by the server; 201 `{ order }`; a replay returns the same order with `Idempotent-Replayed: true`; the same key with another body → 409; missing key → 400; dish, size or add-on not orderable → 422 per line; total differs → 409 with the new total; table closed or no place → 401/409; subscription expired → 402, monthly limit → 403 (both "not taking orders from phones"); 30 per guest and 600 per IP per hour | Public (guest cookie) | 2.9 |
+| POST | `/api/v1/guest/orders` `{ lines: [{ itemId, variantId, quantity, addonOptionIds, note? }] (1–30), note?, expectedTotalMinor, location? }` (the same ordering-area check as joining) + header `Idempotency-Key` (16–64 of `A–Z a–z 0–9 _ -`). Priced by the server; 201 `{ order }`; a replay returns the same order with `Idempotent-Replayed: true`; the same key with another body → 409; missing key → 400; dish, size or add-on not orderable → 422 per line; total differs → 409 with the new total; table closed or no place → 401/409; subscription expired → 402, monthly limit → 403 (both "not taking orders from phones"); 30 per guest and 600 per IP per hour | Public (guest cookie) | 2.9 |
 | POST | `/api/v1/tenant/tables/:tableId/orders` `{ lines, note?, expectedTotalMinor, customer?: { name, phone } }` + header `Idempotency-Key`. Staff take an order at the table: priced by the server like a guest order, confirmed by the sender and sent to the kitchen at once; opens the table if no sitting is open. 201 `{ order }` (`guest: null`, `takenBy`); replay → same order with `Idempotent-Replayed: true`; key reused for another order → 409; total differs → 409 with the new total; dish not orderable → 422; archived table or outlet → 409; sitting opened or closed meanwhile → 409; no `order.create` → 403; table outside the member's outlets → 404 | `order.create` | 4.1 |
 | GET | `/api/v1/tenant/billing-settings` → `{ settings }` (GST on/off and rate, service charge on/off and rate, `version` null until first saved) | Any member | 4.2 |
 | PUT | `/api/v1/tenant/billing-settings` `{ version, gstEnabled, gstRateBps, serviceChargeEnabled, serviceChargeBps }` (rates 0–40 % and 0–20 % in 0.25 % steps, a rate for what is on; stale version 409; audited `billing.settings_updated`) | `billing.settings.manage`, covering every outlet | 4.2 |
@@ -291,7 +292,7 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | GET | `/api/v1/tenant/orders/:id` (404 outside the caller's outlets) | `branch.view` in its outlet | 2.9 |
 | POST | `/api/v1/tenant/orders/:id/confirm`, `/reject` `{ reason }` (only a `placed` order; already decided → 409; audited `order.confirmed` / `order.rejected`) | `order.confirm` | 2.9 |
 | GET | `/api/v1/tenant/branches/:branchId/settings` (the outlet's settings; defaults when never changed; `no-store`) | `branch.view` in the outlet | 3.2 |
-| PUT | `/api/v1/tenant/branches/:branchId/settings` `{ orderConfirmation: 'staff' \| 'auto' }` (archived outlet → 409; the same value again changes nothing and writes no audit entry; audited `branch.settings_updated` with from/to) | `branch.settings.manage` in the outlet (others 403; out of scope 404) | 3.2 |
+| PUT | `/api/v1/tenant/branches/:branchId/settings` `{ orderConfirmation?, autoAssignWaiters?, staffAlerts?, upiQrOnBills?, locationOrdering?, location?: { latitude, longitude }, orderRadiusM? }`, at least one (location-based ordering without a position → 422 on `location`; archived outlet → 409; the same value again changes nothing and writes no audit entry; audited `branch.settings_updated` with from/to) | `branch.settings.manage` in the outlet (others 403; out of scope 404) | 3.2 |
 | GET | `/api/v1/tenant/branches/:branchId/counter` (orders waiting for confirmation oldest first (at most 100), the confirmation mode, today's counts since midnight India time: orders, confirmed, confirmed automatically, turned down; open tables; `no-store`) | `branch.view` in the outlet | 3.2 |
 | GET | `/api/v1/tenant/branches/:branchId/stations` (`{ stations, routes }`: active stations with dishes routed and items open; routes as `{ itemId, stationId }`; `no-store`) | `branch.view` in the outlet | 3.3 |
 | POST | `/api/v1/tenant/branches/:branchId/stations` `{ name, isDefault? }` (201 `{ station }`; the first station is the default; 20 at most → 409; a name in use → 422 on `name`; archived outlet → 409; audited `station.created`) | `branch.settings.manage` in the outlet | 3.3 |
@@ -772,7 +773,11 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/billing/billing.test.ts` | +6 (customer from order to bill, lookup, validation, erasing; earlier bills; UPI amount after part payments, outlet switch, roles, isolation, masked log) | Workers | D-247, D-248 |
 | `apps/console/src/lib/pos.test.ts` | +1 (customer sent as typed or not at all) | Node | D-247 |
 | `apps/console/e2e/journey.spec.ts` | +1 (a waiter types a known number; name and code on the bill and in print; switch off; found again and paid) | Playwright | D-247, D-248 |
-| **Total** | **1287** unit/integration (342 shared, 749 api, 140 console, 56 guest) + **43** end-to-end | | |
+| `packages/shared/src/location.test.ts` | new, 5 (distance, inside, outside and unclear, coordinates, distances) | Node | D-249 |
+| `apps/api/src/modules/branches/order-area.test.ts` | new, 5 (off by default, every distance, joining and ordering near and far, a repeated order, roles, outlets and restaurants apart, staff orders) | Workers | D-249 |
+| `apps/console/src/lib/order-area.test.ts`, `apps/guest/src/location.test.ts` | new, 3 and 4 (the form and pasted coordinates; asking the phone only when needed) | Node | D-249 |
+| `apps/console/e2e/journey.spec.ts` | +1 (position and custom distance saved; a phone that does not share, one far away, one at the table; an order from outside; off again) | Playwright | D-249 |
+| **Total** | **1304** unit/integration (347 shared, 754 api, 143 console, 60 guest) + **44** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

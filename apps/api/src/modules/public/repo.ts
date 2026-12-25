@@ -3,6 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import {
   branches,
+  branchSettings,
   diningTables,
   floors,
   guestMenuDesigns,
@@ -26,6 +27,7 @@ export function findTableByToken(db: Database, token: string) {
       tableId: diningTables.id,
       tableCode: diningTables.code,
       floorName: floors.name,
+      needsLocation: branchSettings.locationOrdering,
       profile: tenantProfiles,
       publishedDesign: guestMenuDesigns.publishedJson,
     })
@@ -44,6 +46,10 @@ export function findTableByToken(db: Database, token: string) {
     )
     .innerJoin(tenants, eq(tenants.id, qrCodes.tenantId))
     .leftJoin(tenantProfiles, eq(tenantProfiles.tenantId, tenants.id))
+    .leftJoin(
+      branchSettings,
+      and(eq(branchSettings.branchId, branches.id), eq(branchSettings.tenantId, branches.tenantId)),
+    )
     .leftJoin(guestMenuDesigns, eq(guestMenuDesigns.tenantId, tenants.id))
     .where(
       and(

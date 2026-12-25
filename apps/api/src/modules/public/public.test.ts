@@ -63,7 +63,7 @@ describe('public table look-up', () => {
         promoMessage: null,
         design: null,
       },
-      branch: { id: branchId, name: 'Indiranagar' },
+      branch: { id: branchId, name: 'Indiranagar', needsLocation: false },
       table: { id: tableId, code: 'T7', floorName: 'Terrace' },
     });
     // Nothing internal leaks: no tenant id, QR id, or plan.

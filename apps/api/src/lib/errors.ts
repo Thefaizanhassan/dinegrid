@@ -1,4 +1,9 @@
-import type { ApiErrorDetails, ErrorCode, FieldIssue } from '@dinegrid/shared';
+import {
+  TOO_FAR_MESSAGE,
+  type ApiErrorDetails,
+  type ErrorCode,
+  type FieldIssue,
+} from '@dinegrid/shared';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 /** HTTP status for each error code. One place, so codes and statuses never drift apart. */
@@ -14,6 +19,8 @@ export const STATUS_BY_CODE = {
   FEATURE_NOT_IN_PLAN: 403,
   BILL_REQUIRED: 409,
   EMAIL_NOT_VERIFIED: 403,
+  LOCATION_REQUIRED: 403,
+  OUTSIDE_ORDER_AREA: 403,
   PAYLOAD_TOO_LARGE: 413,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
@@ -56,6 +63,21 @@ export const errors = {
 
   validation: (fields: FieldIssue[], message = 'Request validation failed') =>
     new AppError('VALIDATION_FAILED', message, { details: { fields } }),
+
+  locationRequired: () =>
+    new AppError(
+      'LOCATION_REQUIRED',
+      'This outlet needs your location before you can order. Allow it, or order at the counter.',
+    ),
+
+  outsideOrderArea: (reason: 'outside' | 'unclear') =>
+    new AppError(
+      'OUTSIDE_ORDER_AREA',
+      reason === 'outside'
+        ? TOO_FAR_MESSAGE
+        : 'Your phone’s location is not exact enough. Turn on precise location and try again, or place your order at the counter.',
+      { details: { reason } },
+    ),
 
   unauthenticated: (message = 'Authentication required') =>
     new AppError('UNAUTHENTICATED', message),

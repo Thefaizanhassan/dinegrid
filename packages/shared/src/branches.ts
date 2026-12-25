@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { STAFF_ALERT_MODES, type StaffAlertMode } from './staff';
 import { phoneE164Schema } from './auth';
+import { orderRadiusSchema, outletLocationSchema, type GeoPoint } from './location';
 
 /**
  * Branches: the physical outlets of a restaurant. GST registration is per state, so the
@@ -186,6 +187,10 @@ export const updateBranchSettingsSchema = z
     staffAlerts: z.enum(STAFF_ALERT_MODES).optional(),
     /** Print the UPI code on this outlet's bills (D-248); needs the restaurant's UPI ID. */
     upiQrOnBills: z.boolean().optional(),
+    /** Guests' phones order only within `orderRadiusM` of `location` (D-249). */
+    locationOrdering: z.boolean().optional(),
+    location: outletLocationSchema.optional(),
+    orderRadiusM: orderRadiusSchema.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Change at least one setting');
 export type UpdateBranchSettingsInput = z.infer<typeof updateBranchSettingsSchema>;
@@ -197,6 +202,10 @@ export type BranchSettingsDto = {
   autoAssignWaiters: boolean;
   staffAlerts: StaffAlertMode;
   upiQrOnBills: boolean;
+  locationOrdering: boolean;
+  /** Where the outlet is; null until set. */
+  location: GeoPoint | null;
+  orderRadiusM: number;
   updatedAt: number | null;
   updatedBy: { userId: string; displayName: string } | null;
 };

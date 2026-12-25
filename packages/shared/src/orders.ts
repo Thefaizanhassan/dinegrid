@@ -5,6 +5,7 @@ import type { Fulfilment, OrderSource, PlatformOrderInfo } from './channels';
 import { FULFILMENT_TYPES, ORDER_SOURCES } from './channels';
 import { customerNameSchema } from './crm';
 import { optionalMobileSchema } from './customers';
+import { guestLocationSchema } from './location';
 import type { FoodType } from './menu';
 import { ORDER_LINE_QUANTITY_MAX, ORDER_LINES_MAX } from './order-pricing';
 
@@ -79,6 +80,8 @@ export const placeOrderSchema = z.strictObject({
   note: note(ORDER_NOTE_MAX_LENGTH),
   /** The total the guest saw; the order is refused (409) if the server's total differs. */
   expectedTotalMinor: z.number().int().min(0),
+  /** Needed where the outlet has an ordering area (D-249); used for that check only. */
+  location: guestLocationSchema.optional(),
 });
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
 
@@ -105,7 +108,7 @@ export type TableCustomerDto = { name: string | null; phoneMasked: string | null
  * optionally the customer. The total is the one the screen showed; the order is refused
  * (409) if the server's differs.
  */
-export const takeOrderSchema = placeOrderSchema.extend({
+export const takeOrderSchema = placeOrderSchema.omit({ location: true }).extend({
   /** Left out or null keeps the customer the table already has. */
   customer: orderCustomerSchema.nullable().optional(),
 });

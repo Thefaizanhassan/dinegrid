@@ -7,6 +7,8 @@ export class GuestApiError extends Error {
     message: string,
     /** Per-field problems of a 422 answer, as the server words them. */
     readonly fields: FieldIssue[] = [],
+    /** The API's stable error code, when it answered. */
+    readonly code: string | null = null,
   ) {
     super(message);
   }
@@ -57,6 +59,7 @@ async function request<T>(
       res.status,
       json?.error?.message ?? `Something went wrong (${res.status}). Please try again.`,
       json?.error?.details?.fields ?? [],
+      json?.error?.code ?? null,
     );
   }
   return json.data;

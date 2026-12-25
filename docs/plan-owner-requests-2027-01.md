@@ -31,10 +31,10 @@ Each phase is delivered as one patch file. Nothing is committed or pushed from t
 
 ## Phase 3
 
-- [ ] **5A. Outlet feature controls.** One place per outlet with the switches, for the roles that may change that outlet.
-- [ ] **5B. Outlet location.** The outlet's position, and an allowed distance of 100, 200, 300, 400 or 500 metres or any custom distance.
-- [ ] **5C. Ordering area.** With the switch on, a guest must share a location inside the area to join a table and to order. With it off, nothing changes.
-- [ ] **Final regression** over everything above.
+- [x] **5A. Outlet feature controls.** One place per outlet with the switches, for the roles that may change that outlet.
+- [x] **5B. Outlet location.** The outlet's position, and an allowed distance of 100, 200, 300, 400 or 500 metres or any custom distance.
+- [x] **5C. Ordering area.** With the switch on, a guest must share a location inside the area to join a table and to order. With it off, nothing changes.
+- [x] **Final regression** over everything above.
 
 ## Rules that apply throughout
 
