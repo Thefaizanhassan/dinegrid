@@ -193,6 +193,17 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open,
           },
           {
+            to: '/reports',
+            label: 'Reports',
+            icon: 'chart',
+            hint: 'Sales, profit, kitchen and staff',
+            show:
+              open &&
+              (can('report.financial.view') ||
+                can('report.operations.view') ||
+                can('report.staff.view')),
+          },
+          {
             to: '/customers',
             label: 'Customers',
             icon: 'users',

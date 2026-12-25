@@ -1,7 +1,7 @@
 # DineGrid — Product Overview & Capability Matrix
  
 *The authoritative description of what DineGrid is and what it does today.*
-*Status as of 24 December 2026 (Phase 6). Release status per capability: [release-status.md](release-status.md). Engineering detail: [architecture.md](architecture.md), [checklist.md](checklist.md), [decisions.md](decisions.md).*
+*Status as of 24 December 2026 (Phase 7, analytics part). Release status per capability: [release-status.md](release-status.md). Engineering detail: [architecture.md](architecture.md), [checklist.md](checklist.md), [decisions.md](decisions.md).*
  
 ---
  
@@ -159,7 +159,20 @@ The plan feature `inventory` is checked by the server on every inventory read an
 
 Guests verifying their own number needs an SMS provider in production; until then staff add customers by phone on **Bills**.
 
-### 2.8 Operator (Super Admin)
+### 2.8 Reports and staff performance
+
+| Capability | State | Notes |
+|---|---|---|
+| Sales by day, week, month, year, outlet, category, dish, payment method and source | ✅ | Professional and Enterprise |
+| All outlets in one report | ✅ | Enterprise; Professional sees one outlet at a time |
+| Profit: ingredient cost, wastage, food cost %, gross profit, margin by dish | ✅ | Recorded and estimated costs are labelled. As good as the recipes behind it |
+| Estimated operating profit from monthly running costs | ✅ | The restaurant enters rent, salaries and so on |
+| Busy hours, orders lost, kitchen times, table turnover and stay | ✅ | Kitchen times depend on staff tapping dishes as they cook |
+| Staff: tables, orders, dishes, calls, bills, discounts, time worked | ✅ | No score or ranking; not payroll |
+| Attendance: shifts from duty or **Start shift**, corrected by managers | ✅ | No location or biometric check |
+| CSV for Excel; print or save as PDF | ✅ | |
+
+### 2.9 Operator (Super Admin)
  
 | Capability | State | Notes |
 |---|---|---|
@@ -173,11 +186,11 @@ Guests verifying their own number needs an SMS provider in production; until the
 | Password reset link for a user | ✅ | Shown to the operator; not emailed |
 | Two-factor sign-in for the operator | ⏳ | Phase 8 |
  
-### 2.9 Later phases (not built)
+### 2.10 Later phases (not built)
  
 | Phase | Scope |
 |---|---|
-| 7 | Takeaway and delivery, reservations, analytics, staff performance |
+| 7 | Takeaway and delivery, reservations |
 | 8 | Production hardening: load tests, monitoring, scheduled backups, operator two-factor sign-in |
  
 ---

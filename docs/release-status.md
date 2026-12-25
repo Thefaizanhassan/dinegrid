@@ -32,7 +32,7 @@
 | 4 | Billing and payments: POS, bills with GST, invoices, payments, refunds, receipts | Done |
 | 5 | Inventory, recipes, procurement, food cost | Done (5.1–5.6) |
 | 6 | Customers / CRM, loyalty, coupons, reviews | Done (6.1–6.4); sending campaigns waits for a message provider |
-| 7 | Takeaway, delivery, reservations, analytics, staff performance | Planned |
+| 7 | Analytics, staff performance; takeaway, delivery, reservations | Analytics and staff performance done (7.1–7.3); the rest planned |
 | 8 | Production hardening, load tests, monitoring, backups | Planned |
  
 ### Deployment
@@ -42,7 +42,7 @@ Production runs at dinegrid.in and is deployed by the CI workflow from `main` on
 - unit and integration tests in the Workers runtime;
 - Playwright end-to-end tests against `wrangler dev`.
  
-Test count: 1225 unit/integration tests and 40 end-to-end journeys.
+Test count: 1266 unit/integration tests and 41 end-to-end journeys.
  
 ---
  
@@ -111,7 +111,7 @@ Each of these is built and tested with a stand-in. Each stays off and says so un
  
 ## 6. In progress
  
-Nothing. Phase 6 (customers, loyalty, coupons, reviews) is complete: decisions D-236 to D-239, migration 0039. Phase 7 starts when the owner says so.
+Phase 7: analytics and staff performance are complete (D-240 to D-243, migration 0040). Takeaway and delivery, and reservations, start when the owner says so.
 
 Left out of Phase 6 because it needs a provider: sending campaigns to customers who agreed, and a code to the customer's phone before their points are used. Quizzes and promotional games beyond the existing mini games are not built.
 
@@ -123,7 +123,7 @@ Left out of Phase 5 on purpose: low-stock alerts by email or WhatsApp, sending o
  
 | Phase | Scope |
 |---|---|
-| 7 | Takeaway tickets and delivery, reservations, analytics and reports, staff performance |
+| 7 | Takeaway tickets and delivery, reservations |
 | 8 | Hardening: load tests, monitoring and alerts, scheduled exports to R2 with tested restores, two-factor sign-in for the operator |
  
 Also planned, without a phase yet:
@@ -141,7 +141,7 @@ These are said plainly so that no one promises them by mistake:
 - **Plan features enforced on the server:** `inventory` and `online_payments` (Professional and Enterprise, D-224).
   - `qr_ordering`, `waiter_app` and `kitchen_display` are on every plan, so they need no check.
   - Plan **limits** (outlets, staff, tables, monthly orders, storage) are enforced.
-  - The features listed as *coming later* (reports, WhatsApp, API access, custom domain, priority support) are not built.
+  - The features listed as *coming later* (WhatsApp, API access, custom domain, priority support) are not built.
 - **Stock does not yet move when orders are confirmed** (5.3).
 - **Notifications reach staff only inside the console.** There is no push, SMS or email.
 - **Online payments have not been run against Razorpay's own test mode.** Only a stand-in that follows Razorpay's documented API has been used.

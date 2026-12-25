@@ -57,6 +57,7 @@ describe('the console navigation', () => {
       'Online payments',
       'Integrations',
       'Profile & branding',
+      'Reports',
       'Customers',
       'Loyalty & coupons',
       'Reviews & feedback',

@@ -281,6 +281,13 @@
       "when": 1798150485087,
       "tag": "0039_customers_loyalty",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798153793055,
+      "tag": "0040_reports_attendance",
+      "breakpoints": true
     }
   ]
 }

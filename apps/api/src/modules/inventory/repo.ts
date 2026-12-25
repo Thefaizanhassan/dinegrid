@@ -830,10 +830,16 @@ export function notInRecipes(tdb: TenantDb, ingredientId: string): SQL {
 type Period = { branchId: string; from: number; to: number };
 
 /** Confirmed orders decided in the period, by price option, with what their recipes cost. */
-export function dishFigures(tdb: TenantDb, { branchId, from, to }: Period) {
+export function dishFigures(
+  tdb: TenantDb,
+  { branchIds, from, to }: Omit<Period, 'branchId'> & { branchIds: readonly string[] },
+  limit = 500,
+) {
+  const inside = (column: SQL) =>
+    sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(branchIds)}))`;
   const taken = sql`(SELECT m.source_id, sum(-m.quantity * m.cost_per_1000_minor) AS cost
     FROM ${stockMovements} m
-    WHERE m.tenant_id = ${tdb.tenantId} AND m.branch_id = ${branchId}
+    WHERE m.tenant_id = ${tdb.tenantId} AND ${inside(sql`m.branch_id`)}
       AND m.created_at >= ${from} AND m.created_at < ${to} AND m.kind = 'sale'
     GROUP BY m.source_id)`;
   const sales = sql`CASE WHEN o.tax_inclusive THEN oi.subtotal_minor - oi.tax_minor
@@ -857,11 +863,11 @@ export function dishFigures(tdb: TenantDb, { branchId, from, to }: Period) {
     FROM ${orderItems} oi
     JOIN ${orders} o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id
     LEFT JOIN ${taken} t ON t.source_id = oi.id
-    WHERE o.tenant_id = ${tdb.tenantId} AND o.branch_id = ${branchId} AND o.status = 'confirmed'
+    WHERE o.tenant_id = ${tdb.tenantId} AND ${inside(sql`o.branch_id`)} AND o.status = 'confirmed'
       AND o.decided_at >= ${from} AND o.decided_at < ${to}
     GROUP BY 1
     ORDER BY salesMinor DESC, name
-    LIMIT 500`);
+    LIMIT ${limit}`);
 }
 
 /**

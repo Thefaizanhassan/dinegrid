@@ -32,6 +32,7 @@ const PATHS = {
   close: 'M6 6l12 12M18 6 6 18',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   swap: 'M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  chart: 'M4 4v16h16M8 16v-5M12 16V8M16 16v-3',
   arrow: 'M5 12h14M13 6l6 6-6 6',
   plus: 'M12 5v14M5 12h14',
   settings:

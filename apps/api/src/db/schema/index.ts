@@ -26,3 +26,4 @@ export * from './legal';
 export * from './inventory';
 export * from './reviews';
 export * from './loyalty';
+export * from './reports';

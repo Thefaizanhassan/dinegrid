@@ -59,6 +59,8 @@ const GROUP_OF: Record<string, ActivityGroup> = {
   loyalty: 'customers',
   coupon: 'customers',
   feedback: 'customers',
+  running_cost: 'money',
+  shift: 'team',
 };
 
 export const ACTIVITY_GROUPS: [ActivityGroup, string][] = [
@@ -375,6 +377,20 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'coupon.updated': { text: (c) => `Edited the coupon ${String(c.d.code)}`, uses: ['code'] },
   'coupon.archived': { text: (c) => `Archived the coupon ${String(c.d.code)}`, uses: ['code'] },
   'coupon.restored': { text: (c) => `Restored the coupon ${String(c.d.code)}`, uses: ['code'] },
+  'running_cost.created': {
+    text: (c) => `Added the running cost ${String(c.d.name)}`,
+    uses: ['name'],
+  },
+  'running_cost.updated': {
+    text: (c) => `Edited the running cost ${String(c.d.name)}`,
+    uses: ['name'],
+  },
+  'running_cost.deleted': {
+    text: (c) => `Removed the running cost ${String(c.d.name)}`,
+    uses: ['name'],
+  },
+  'shift.added': { text: (c) => `Added a shift for ${c.s}` },
+  'shift.corrected': { text: (c) => `Corrected a shift of ${c.s}` },
   'inventory.ingredient_created': {
     text: (c) => `Added the ingredient ${c.s}`,
     uses: ['name'],

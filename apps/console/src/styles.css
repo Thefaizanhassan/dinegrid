@@ -6235,3 +6235,82 @@ button.primary:disabled {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- Reports (Phase 7) */
+.report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+.report-head p {
+  margin: 0;
+}
+.report-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+.report-head__actions .field {
+  margin: 0;
+}
+.report-head__actions > button {
+  min-height: 2.5rem;
+}
+.report-stats,
+.report-bars {
+  margin: 0 0 1.25rem;
+}
+.report-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 0 0.75rem;
+}
+.report-table {
+  overflow-x: auto;
+}
+.report-table .table {
+  margin-bottom: 0;
+}
+@media (max-width: 640px) {
+  .report-tabs {
+    border-radius: 1.25rem;
+  }
+}
+.report-form {
+  margin-bottom: 1.25rem;
+}
+.report-form__end {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.report-form__end .alert {
+  flex-basis: 100%;
+}
+.my-shift {
+  margin-bottom: 1.25rem;
+}
+.my-shift h2,
+.my-shift p {
+  margin: 0;
+}
+.my-shift .alert {
+  flex-basis: 100%;
+}
+@media print {
+  .report-table {
+    overflow: visible;
+  }
+  .report-bars .trend__bar {
+    print-color-adjust: exact;
+  }
+  .table tr,
+  .report-stats {
+    break-inside: avoid;
+  }
+}

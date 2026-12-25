@@ -122,6 +122,8 @@ export const orders = sqliteTable(
     // New orders of an outlet; a table's orders; orders this month (plan limit).
     index('orders_branch_status_idx').on(t.tenantId, t.branchId, t.status, t.placedAt),
     index('orders_dining_idx').on(t.tenantId, t.diningSessionId, t.placedAt),
+    /** Reports: what was sold in a period (Phase 7). */
+    index('orders_branch_decided_idx').on(t.tenantId, t.branchId, t.decidedAt),
     index('orders_tenant_placed_idx').on(t.tenantId, t.placedAt),
     // A customer's order history (D-211).
     index('orders_guest_idx').on(t.tenantId, t.guestSessionId),

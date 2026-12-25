@@ -22,6 +22,7 @@ import { eligibleWaiterSql, releaseActive } from '../assignments/repo';
 import { auditEntry, type AuditActor } from '../audit/service';
 import { requireUsable } from '../subscriptions/service';
 import { activeBranch } from '../tables/service';
+import * as attendance from '../attendance/repo';
 import * as repo from './repo';
 
 // ---------------------------------------------------------------- duty
@@ -84,6 +85,7 @@ export async function setDuty(
     await runBatch(tdb.db, [
       batchAssertion(tdb.db, 'waiter_eligible', eligibleWaiterSql(tdb, membershipId, branchId)),
       repo.goOnDuty(tdb, membershipId, branchId, actor.userId, now),
+      attendance.startShift(tdb, { membershipId, branchId, viaDuty: true }, now),
       audit,
       ...assigns.flatMap((a) => a.statements),
     ]);
@@ -104,6 +106,7 @@ export async function setDuty(
   );
   await runBatch(tdb.db, [
     repo.goOffDuty(tdb, membershipId, branchId),
+    ...attendance.afterDuty(tdb, membershipId, branchId, now),
     audit,
     ...(current.length > 0
       ? [

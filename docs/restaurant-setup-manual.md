@@ -251,6 +251,7 @@ Each person's menu shows only the pages in their column. People limited to some 
 | Online payments | ✓ | — | — | — | — | — | — | — |
 | Integrations | ✓ | ✓ | — | — | — | — | — | — |
 | Profile & branding | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Reports | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
 | Customers | ✓ | ✓ | ✓ | — | — | — | — | — |
 | Loyalty & coupons | ✓ | ✓ | — | — | — | — | — | — |
 | Reviews & feedback | ✓ | ✓ | ✓ | — | — | — | — | — |
@@ -268,6 +269,7 @@ Seeing a page does not mean changing it:
 - **Bills:** discounts and refunds need the owner or a manager. A waiter prepares and issues a bill; the owner, managers and counter staff take the payment.
 - **Orders, Floor, Open tables** for kitchen staff and the accountant are read only.
 - **Inventory** for the accountant is read only.
+- **Reports** show only what the role may see: the kitchen manager sees Operations, the accountant sales, profit and running costs.
 - **Online payments** and changing the plan are for the owner only.
 
 The full list of permissions is in [Roles and permissions](./roles-and-permissions.md).
@@ -283,6 +285,15 @@ The full list of permissions is in [Roles and permissions](./roles-and-permissio
 | Kitchen staff | Cooks | Kitchen |
 | Accountant | Your accountant | Dashboard figures, Orders, Inventory (read only) |
 
+## Reports and attendance
+
+On Professional and Enterprise.
+
+1. Open **Reports**. Choose the period and, with several outlets, the outlet. Every report can be downloaded for Excel or printed.
+2. **Profit** needs recipes under **Inventory**; the page says how much of what you sold has one.
+3. Under **Running costs** add rent, salaries and other monthly costs to see an estimated operating profit.
+4. **Attendance** fills itself: waiters go on and off duty, everyone else taps **Start shift** and **End shift** on their Dashboard. Add or correct a shift there when someone forgot.
+
 ## Final checklist
 
 - [ ] Logo and colours saved
@@ -294,4 +305,5 @@ The full list of permissions is in [Roles and permissions](./roles-and-permissio
 - [ ] GST and service charge checked with your accountant
 - [ ] Counter confirmation chosen for each outlet
 - [ ] Stations and routes saved
+- [ ] Running costs entered, if you want operating profit
 - [ ] One test order taken through to a paid, printed bill

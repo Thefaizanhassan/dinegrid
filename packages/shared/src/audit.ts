@@ -140,6 +140,12 @@ export const AUDIT_ACTIONS = [
   'coupon.updated',
   'coupon.archived',
   'coupon.restored',
+  /** Running costs and corrected shifts (Phase 7, D-241, D-243). */
+  'running_cost.created',
+  'running_cost.updated',
+  'running_cost.deleted',
+  'shift.added',
+  'shift.corrected',
   /** A bill was issued with its invoice number (Task 4.3). */
   'bill.issued',
   /** Staff recorded a cash, card or UPI payment against a bill (Task 4.4). */
@@ -192,6 +198,7 @@ export const AUDIT_ENTITY_TYPES = [
   'customer',
   'coupon',
   'feedback',
+  'running_cost',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 

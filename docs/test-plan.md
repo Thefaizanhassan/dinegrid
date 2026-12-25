@@ -57,6 +57,7 @@ restaurant's ids → 404.
 | Approving integration requests | **Manual** by design (Super Admin) |
 | Printing | Browser print; no direct thermal-printer driver |
 | Inventory, recipes, stock use, counts, purchase orders, food cost (Phase 5) | Implemented and tested, including simultaneous confirmations and deliveries. Not yet used by a real kitchen: check the first week's counts against the shelves |
+| Sales, profit, operations and staff reports, running costs, attendance (Phase 7) | Implemented and tested against worked figures. Not yet used with a real month of trading: compare the first month with your own books |
 | Customers, loyalty points, coupons, feedback follow-up (Phase 6) | Implemented and tested, including the same points or last coupon use at two tables at once, and refunds. **Sending offers is not built** (no message provider) |
 
 ## What a person should check before going live

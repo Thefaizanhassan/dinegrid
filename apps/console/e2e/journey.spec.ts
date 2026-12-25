@@ -1,5 +1,6 @@
 import { devices, expect, test, type Browser, type Page } from '@playwright/test';
 import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -1972,6 +1973,75 @@ test('a guest sees the offers, and the points saved under their number', async (
   await expect(owner.getByRole('link', { name: 'Meera' })).toBeVisible();
 });
 
+test('the owner reads the reports, enters running costs and adds a missed shift', async () => {
+  await owner
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Reports' })
+    .click();
+  await expect(owner.getByRole('heading', { level: 1, name: 'Reports' })).toBeVisible();
+  const stat = (label: string) => owner.locator('.stat').filter({ hasText: label });
+  await expect(stat('Sales with tax')).toContainText(/₹[1-9]/);
+  await expect(owner.getByRole('heading', { name: 'Payments by method' })).toBeVisible();
+
+  // The file holds the same report, as plain numbers.
+  const waiting = owner.waitForEvent('download');
+  await owner.getByRole('button', { name: 'Download for Excel (CSV)' }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toMatch(/^sales-\d{4}-\d\d-\d\d-to-.*\.csv$/);
+  const csv = await readFile(await file.path(), 'utf8');
+  expect(csv).toContain('Sales report');
+  expect(csv).toMatch(/Sales with tax,\d/);
+
+  // Without running costs there is no operating profit; with them there is an estimate.
+  const report = owner.getByRole('group', { name: 'Report' });
+  await report.getByRole('button', { name: 'Profit' }).click();
+  await expect(stat('Operating profit')).toContainText('Needs your running costs');
+  await owner.getByRole('button', { name: 'Enter running costs' }).click();
+  await owner.getByRole('button', { name: 'Add a cost' }).click();
+  const outlet = owner.getByLabel('Outlet');
+  await outlet.selectOption({ index: 1 });
+  await owner.getByLabel('Name').fill('Shop rent');
+  await owner.getByLabel('Amount per month (₹)').fill('30000');
+  await owner.getByLabel('First month').fill('2026-01');
+  await owner.getByRole('button', { name: 'Add cost' }).click();
+  await expect(owner.getByText('The cost was added.')).toBeVisible();
+  await expect(owner.getByRole('row').filter({ hasText: 'Shop rent' })).toContainText('₹30,000');
+  await report.getByRole('button', { name: 'Profit' }).click();
+  await expect(stat('Operating profit')).toContainText('after running costs');
+  await expect(owner.getByRole('row').filter({ hasText: 'Shop rent' })).toContainText('Estimated');
+
+  await report.getByRole('button', { name: 'Operations' }).click();
+  await expect(stat('Busiest hour')).toContainText(/order/);
+  await report.getByRole('button', { name: 'Staff' }).click();
+  await expect(owner.getByRole('heading', { name: 'Tables and orders' })).toBeVisible();
+
+  // A shift nobody recorded, entered for the waiter afterwards.
+  await report.getByRole('button', { name: 'Attendance' }).click();
+  await owner.getByRole('button', { name: 'Add a shift' }).click();
+  const day = new Date(Date.now() + 19_800_000 - 3 * 86_400_000).toISOString().slice(0, 10);
+  const person = owner.getByLabel('Person');
+  const name = await person.locator('option').filter({ hasNotText: 'Choose' }).last().innerText();
+  await person.selectOption({ label: name });
+  const place = owner.locator('.report-form').getByLabel('Outlet');
+  if ((await place.inputValue()) === '') await place.selectOption({ index: 1 });
+  await owner.getByLabel('Started').fill(`${day}T10:00`);
+  await owner.getByLabel('Ended').fill(`${day}T09:00`);
+  await owner.getByRole('button', { name: 'Add shift' }).click();
+  await expect(owner.locator('.field__error').first()).toBeVisible();
+  await owner.getByLabel('Ended').fill(`${day}T18:30`);
+  await owner.getByRole('button', { name: 'Add shift' }).click();
+  await expect(owner.getByText('The shift was added.')).toBeVisible();
+  await expect(owner.getByRole('row').filter({ hasText: '8 h 30 min' })).toContainText(name);
+
+  // Whoever has no duty switch on starts and ends their own shift on the Dashboard.
+  await waiter.goto('/dashboard');
+  await waiter.getByRole('button', { name: 'Start shift' }).click();
+  await expect(waiter.getByRole('heading', { name: 'You are at work' })).toBeVisible();
+  await waiter.reload();
+  await waiter.getByRole('button', { name: 'End shift' }).click();
+  await expect(waiter.getByRole('heading', { name: 'Your shift' })).toBeVisible();
+});
+
 test('the activity log records what happened', async () => {
   await owner
     .getByRole('navigation', { name: 'Main' })
@@ -1989,6 +2059,8 @@ test('the activity log records what happened', async () => {
   // Each entry reads as a sentence, with names and rupees instead of ids and paise.
   for (const sentence of [
     /^Added the outlet /,
+    /^Added the running cost Shop rent$/,
+    /^Added a shift for /,
     /^Invited .+ as /,
     /^Joined the team as /,
     /^Uploaded a new /,
@@ -2056,6 +2128,12 @@ test('on a phone, lists read as labelled cards and no page scrolls sideways', as
     '/customers',
     '/loyalty',
     '/reviews',
+    '/reports',
+    '/reports?report=profit',
+    '/reports?report=operations',
+    '/reports?report=staff',
+    '/reports?report=attendance',
+    '/reports?report=costs',
   ]) {
     await owner.goto(path);
     await expect(owner.getByRole('heading', { level: 1 })).toBeVisible();

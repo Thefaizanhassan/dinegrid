@@ -519,7 +519,7 @@ A `packages/ui` design-system package is created only when both frontends actual
 | M21–M26 | POS, billing & tax, payments, split/partial, refunds, receipts | 4 | |
 | M27–M30 | Inventory, recipes, procurement, food cost | 5 | ✅ Built (D-222, D-223, D-232 to D-235) |
 | M31–M34 | Customers/CRM, loyalty, coupons, reviews | 6 | ✅ Built (D-236 to D-239) |
-| M35–M38 | Takeaway/delivery, reservations, analytics, staff performance | 7 | |
+| M35–M38 | Takeaway/delivery, reservations, analytics, staff performance | 7 | Analytics and staff performance ✅ built (D-240 to D-243); takeaway/delivery and reservations not started |
 | M39 | Production readiness | 8 | all |
 
 ## 12. Development roadmap
@@ -648,3 +648,15 @@ Behind the plan feature `loyalty` (Professional and Enterprise), except 6.4. Per
 | 6.2 ✅ | Loyalty (D-237): `modules/loyalty` (`GET, PUT /tenant/loyalty-settings`; tables `loyalty_settings`, `bill_customers`, `loyalty_entries`); `settleBill` in the batches of `billing/payments.ts`, `gateway/online.ts` and `refunds/service.ts` | Balance always equals the ledger; earned once on every payment path; reversed by refunds; never spent twice |
 | 6.3 ✅ | Coupons (D-238): `/tenant/coupons*`, `POST /tenant/dining-sessions/:id/offer` (quote), `customerId`, `couponCode`, `redeemPoints` when issuing a bill, `GET /guest/offers`; tables `coupons`, `coupon_redemptions` | Limits hold for two bills issued at the same moment |
 | 6.4 ✅ | Feedback (D-239): ratings of food, service, ambience, kind; `PATCH /tenant/feedback/:id`, `GET /tenant/feedback/summary` | Version checked, audited, outlet scope |
+
+### Phase 7 — Analytics, staff performance; takeaway, delivery, reservations (task sequence)
+
+Reports are behind the plan feature `advanced_reports`, several outlets at once behind `multi_branch_reports`. Permissions `report.financial.view`, `report.operations.view`, `report.staff.view`, `expense.manage`. Migration 0040.
+
+| Task | Scope | Acceptance |
+|---|---|---|
+| 7.1 ✅ | Sales and profit (D-240, D-241): `modules/reports` (`GET /tenant/reports`, `/reports/sales`, `/reports/profit`; `/tenant/running-costs*`); periods, groups, CSV in `packages/shared/src/reports.ts`; tables of the page, print and file in `apps/console/src/lib/reports.ts`; console `/reports` | Every breakdown agrees with the totals; recorded and estimated costs told apart; outlet scope; plan |
+| 7.2 ✅ | Operations (D-242): `GET /tenant/reports/operations` | Forgotten taps and timed-out tables do not distort averages |
+| 7.3 ✅ | Staff and attendance (D-243): `modules/attendance` (`/tenant/shifts*`), `GET /tenant/reports/staff`; `startShift`/`afterDuty` in the batches of `modules/staff/service.ts`; table `staff_shifts` | One open shift per person under simultaneous taps; corrections audited; outlet scope |
+| 7.4 | Takeaway and delivery | Not started |
+| 7.5 | Reservations and waiting list | Not started |

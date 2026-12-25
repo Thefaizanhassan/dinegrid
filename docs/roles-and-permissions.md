@@ -53,6 +53,9 @@ What each person may do in DineGrid, and how the server enforces it. The matrix 
 | `customer.view` | ✓ | ✓ | ✓ | — | — | — | — | — |
 | `customer.manage` | ✓ | ✓ | ✓ | — | — | — | — | — |
 | `promotion.manage` | ✓ | ✓ | — | — | — | — | — | — |
+| `report.operations.view` | ✓ | ✓ | ✓ | — | — | ✓ | — | — |
+| `report.staff.view` | ✓ | ✓ | ✓ | — | — | — | — | — |
+| `expense.manage` | ✓ | ✓ | ✓ | — | — | — | — | ✓ |
 <!-- matrix:end -->
 <!-- prettier-ignore-end -->
 

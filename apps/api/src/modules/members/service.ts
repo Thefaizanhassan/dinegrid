@@ -18,6 +18,7 @@ import { runBatch } from '../../db/client';
 import { releaseActive } from '../assignments/repo';
 import { auditEntry, changes, type AuditActor } from '../audit/service';
 import { requireUsable, staffSeatCapacity } from '../subscriptions/service';
+import * as attendance from '../attendance/repo';
 import * as repo from './repo';
 
 /** Invitations one restaurant may create per hour. */
@@ -304,6 +305,8 @@ export async function setMemberStatus(
               actor.userId,
               now,
             ),
+            // They stop working here: off duty everywhere, and any shift ends (D-243).
+            ...attendance.leaveWork(tdb, target.membershipId, now),
           ]
         : []),
       memberAudit(

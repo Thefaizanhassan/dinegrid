@@ -7,6 +7,7 @@ import {
 } from '@dinegrid/shared';
 import { Link } from 'react-router';
 import { Icon, type IconName } from '../components/Icon';
+import { MyShift } from '../components/MyShift';
 import { UsageMeter } from '../components/UsageMeter';
 import { Alert, Loading, StatusBadge } from '../components/ui';
 import { api } from '../lib/api';
@@ -122,6 +123,8 @@ export function DashboardPage() {
           Your subscription has ended. Changes stop on {formatDate(view.subscription?.graceEndsAt)}.
         </Alert>
       ) : null}
+
+      {live && active.role !== 'owner' ? <MyShift /> : null}
 
       {today ? (
         <section className="today" aria-labelledby="today-title">

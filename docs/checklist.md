@@ -134,6 +134,17 @@ Complete (tasks in `architecture.md` §12; D-236 to D-239, migration 0039).
 - [ ] Sending campaigns: not built, needs a message provider (SMS, WhatsApp or email) and its approval
 - [ ] A code to the customer's phone before points are used: needs the SMS provider
 
+## Phase 7 — Analytics, staff performance, takeaway and delivery, reservations
+
+Analytics and staff performance are complete (tasks in `architecture.md` §12; D-240 to D-243, migration 0040). The rest is not started.
+
+- [x] 7.1 Sales (D-240): by day, week, month, year, outlet, category, dish, payment method and source; compared with the days before. Profit (D-240, D-241): ingredient cost, wastage, count differences, food cost %, gross and estimated operating profit, discounts, margin by dish; running costs per outlet
+- [x] 7.2 Operations (D-242): busy hours and weekdays, orders lost and why, kitchen times by station, slowest dishes, table turnover, stay and occupancy
+- [x] 7.3 Staff and attendance (D-243): tables, orders, dishes, calls, bills and time per person; shifts from duty or **Start shift**; managers add and correct
+- [x] CSV (Excel) download and print or save as PDF for every report
+- [ ] 7.4 Takeaway and delivery
+- [ ] 7.5 Reservations and waiting list
+
 ## Owner requests, December 2026 (in progress)
 
 Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, a patch file per phase.
@@ -146,7 +157,7 @@ Plan and full checklist: `plan-owner-requests-2026-12.md`. One phase at a time, 
 - [x] Phase 6 (D-230): the Super Admin clears all data of a suspended restaurant (invoices, staff accounts and files included). Migration 0037
 - [x] Phase 7 (D-231): `restaurant-setup-manual.md` for owners; every request above reviewed, full check and browser journeys run
 
-## Phases 6–8
+## Phase 8
 
 Not started. Broken into tasks when each phase begins (see `architecture.md` §12).
 
@@ -157,6 +168,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 ### Database migrations
 | File | Creates | Task |
 |---|---|---|
+| `apps/api/migrations/0040_reports_attendance.sql` | New `running_costs` (per outlet and month range, versioned) and `staff_shifts` (one open shift per person); index `orders_branch_decided_idx` | D-240 to D-243 |
 | `apps/api/migrations/0024_designs.sql` | New `guest_menu_designs` (one row per restaurant: draft and published JSON, version, who and when) and `qr_designs` (one row per restaurant: QR and stand settings JSON, version) | D-208 |
 | `apps/api/migrations/0025_staff.sql` | New `staff_duty` (PK membership + outlet), `staff_notifications` (PK recipient + id; unique recipient + dedupe key), `staff_notification_prefs`; `branch_settings.auto_assign_waiters`, `staff_alerts` | D-210 |
 | `apps/api/migrations/0026_customers.sql` | `customers.name`; indexes `guest_sessions_customer_idx`, `orders_guest_idx` | D-211 |
@@ -733,7 +745,13 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/db/migrations.test.ts` | +1 (0039 columns, defaults and plans) | Workers | D-236 |
 | `apps/console/src/lib/{bills,activity}.test.ts` | +2 (a bill with an offer; sentences for the new entries) | Node | D-236 to D-239 |
 | `apps/console/e2e/journey.spec.ts` | +2 (programme, coupon and a bill for a known customer; the guest's offers, points and consent); feedback with parts and follow-up | Chromium | D-236 to D-239 |
-| **Total** | **1225** unit/integration (323 shared, 720 api, 129 console, 53 guest) + **40** end-to-end | | |
+| `packages/shared/src/reports.test.ts`, `permissions.test.ts` | new, 11, and +3 (periods, groups, running cost share, shift length, CSV with formulas defused; matrix rows `report.operations.view`, `report.staff.view`, `expense.manage`) | Node | 7.1–7.3 |
+| `apps/api/src/modules/reports/reports.test.ts` | new, 13 (sales with credit notes and platform orders, breakdowns agree, profit, running costs, operations, staff figures, roles, outlet scope, plan, isolation) | Workers | D-240 to D-242 |
+| `apps/api/src/modules/attendance/attendance.test.ts` | new, 6 (shifts from duty and by hand, one open shift, corrections, overlaps, roles, plan, isolation) | Workers | D-243 |
+| `apps/api/src/db/migrations.test.ts` | +1 (0040 open-shift index and month check) | Workers | D-243 |
+| `apps/console/src/lib/reports.test.ts`, `nav.test.ts` | new, 7 (labels, India time inputs, tables add up, CSV); **Reports** in the menu | Node | 7.1–7.3 |
+| `apps/console/e2e/journey.spec.ts` | +1 (reports, CSV file, running costs, a missed shift); report pages on a phone | Playwright | 7.1–7.3 |
+| **Total** | **1266** unit/integration (337 shared, 740 api, 136 console, 53 guest) + **41** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

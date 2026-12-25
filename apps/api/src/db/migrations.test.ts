@@ -539,6 +539,17 @@ describe('migrations', () => {
     expect(plans.results.map((p) => p.code)).toEqual(['enterprise', 'professional']);
   });
 
+  it('allow one open shift per person, and keep attendance and costs in order (0040)', async () => {
+    const index = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'staff_shifts_open_unique'",
+    ).first<{ sql: string }>();
+    expect(index?.sql).toMatch(/UNIQUE INDEX.*WHERE ended_at IS NULL/s);
+    const table = await env.DB.prepare(
+      "SELECT sql FROM sqlite_master WHERE name = 'running_costs'",
+    ).first<{ sql: string }>();
+    expect(table?.sql).toMatch(/"to_month" >= "from_month"/);
+  });
+
   it('run with foreign key enforcement on', async () => {
     const row = await env.DB.prepare('PRAGMA foreign_keys').first<{ foreign_keys: number }>();
     expect(row?.foreign_keys).toBe(1);

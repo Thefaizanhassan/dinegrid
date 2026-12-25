@@ -66,6 +66,11 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - Coupons with dates, outlets, minimum and limits, checked by the server
 - Guest feedback on food, service and ambience, followed up with a status and an internal note; averages and trends. Offers are **not** sent out: no message provider is connected
 
+**Reports and staff performance** (Phase 7, Professional and Enterprise)
+- Sales by period, outlet, category, dish, payment method and source; profit with recorded and estimated costs told apart; running costs
+- Busy hours, lost orders, kitchen times, table turnover; what each person did and the hours they worked
+- CSV for Excel, print or save as PDF
+
 ## Roadmap
 
 | Phase | Scope | State |
@@ -76,7 +81,7 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 | 4 | POS, bills with GST, invoices, payments (cash, UPI, gateway), refunds, receipts | Done (4.0–4.8) |
 | 5 | Inventory, recipes, suppliers, purchase orders, food cost | Done (5.1–5.6) |
 | 6 | Customers, loyalty, coupons, reviews | Done (6.1–6.4) |
-| 7 | Takeaway, delivery, reservations, analytics | Planned |
+| 7 | Analytics, staff performance; takeaway, delivery, reservations | Analytics and staff performance done (7.1–7.3); the rest planned |
 | 8 | Hardening, load tests, monitoring | Planned |
 
 ---

@@ -48,6 +48,9 @@ export const RELEASED_PLAN_FEATURES: readonly PlanFeature[] = [
   'inventory',
   // Phase 6: customers, loyalty points and coupons.
   'loyalty',
+  // Phase 7: sales, profit, operations and staff reports; all outlets at once.
+  'advanced_reports',
+  'multi_branch_reports',
 ];
 
 /** Limits; `null` means unlimited. Enforced so far: branches, staff, storage, tables, monthly orders. */

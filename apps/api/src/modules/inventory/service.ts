@@ -603,7 +603,7 @@ export async function foodCost(
   await stockBranch(tdb, ctx, branchId, 'inventory.view', now);
   const period = { branchId, from: istStart(from), to: istStart(to) + DAY_MS };
   const [dishes, ledger] = await Promise.all([
-    repo.dishFigures(tdb, period),
+    repo.dishFigures(tdb, { ...period, branchIds: [branchId] }),
     repo.ingredientFigures(tdb, period),
   ]);
   const ingredients = ledger.map(({ id, name, unit, ...figures }) => ({

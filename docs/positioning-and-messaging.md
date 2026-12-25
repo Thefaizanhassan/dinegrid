@@ -82,7 +82,7 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
 |---|---|---|
 | Starter | "Everything one outlet needs to run dine-in from QR to bill." | Cash, card and UPI recorded by staff; guests paying from their phone is Professional and up. Prices are placeholders until the owner confirms them |
 | Professional | "Up to three outlets, guests paying from their phone, plus recipes, stock and food cost." | Inventory is live: stock goes down as orders are confirmed, with counts, purchase orders and a food cost report |
-| Enterprise | "Unlimited outlets and staff for chains." | Multi-branch reports, API access and custom domain are listed as *coming later* |
+| Enterprise | "Unlimited outlets and staff for chains." | Reports across all outlets are live. API access and custom domain are listed as *coming later* |
  
 ---
  
@@ -108,7 +108,7 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
 - Offline mode (DineGrid is online-only).
 - Native mobile apps.
 - Automatic Zomato or Swiggy intake while no authorised partner is connected.
-- Reservations, analytics or delivery management (later phases).
+- Reservations or delivery management (later phases).
 - Marketing messages: DineGrid keeps customers, points and coupons but does not send offers by SMS, WhatsApp or email.
  
 ---
@@ -177,6 +177,6 @@ Every claim here is checked against [product-overview.md](product-overview.md) a
  
 - No customer counts, logos, testimonials or performance statistics until they are real and approved.
 - No "AI" claims. DineGrid does not use AI features.
-- No "offline", "native app", "marketing messages", "reservations", "analytics" or "delivery management" until built.
+- No "offline", "native app", "marketing messages", "reservations" or "delivery management" until built.
 - Configured features are always described with their condition ("with your Razorpay keys", "once an SMS provider is connected").
 - Use the brand voice in [brand-guidelines.md](brand-guidelines.md): plain, concrete, honest, short, kind.

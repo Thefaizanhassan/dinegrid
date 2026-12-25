@@ -59,6 +59,12 @@ export const PERMISSIONS = [
   'customer.manage',
   /** Set the loyalty programme and coupons, for the whole restaurant (Phase 6). */
   'promotion.manage',
+  /** Orders, kitchen and table times in Reports (Phase 7); plan feature `advanced_reports`. */
+  'report.operations.view',
+  /** What each member of staff did, and everyone's shifts (Phase 7). */
+  'report.staff.view',
+  /** Enter rent, salaries and other running costs, for the estimated profit (Phase 7). */
+  'expense.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -95,6 +101,9 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'feedback.manage',
     'customer.view',
     'customer.manage',
+    'report.operations.view',
+    'report.staff.view',
+    'expense.manage',
   ],
   counter: [
     'branch.view',
@@ -124,9 +133,10 @@ export const ROLE_PERMISSIONS: Record<MembershipRole, readonly Permission[]> = {
     'kitchen.update',
     'inventory.view',
     'inventory.manage',
+    'report.operations.view',
   ],
   kitchen_staff: ['branch.view', 'kitchen.update'],
-  accountant: ['branch.view', 'report.financial.view', 'inventory.view'],
+  accountant: ['branch.view', 'report.financial.view', 'inventory.view', 'expense.manage'],
 };
 
 export function roleHasPermission(role: MembershipRole, permission: Permission): boolean {
