@@ -13,7 +13,7 @@ describe('audit vocabulary', () => {
     expect(auditLogQuerySchema.parse({})).toEqual({ limit: 50 });
     expect(auditLogQuerySchema.parse({ limit: '10' }).limit).toBe(10);
     expect(auditLogQuerySchema.safeParse({ limit: '201' }).success).toBe(false);
-    expect(auditLogQuerySchema.safeParse({ action: 'branch.deleted' }).success).toBe(false);
+    expect(auditLogQuerySchema.safeParse({ action: 'branch.no_such_action' }).success).toBe(false);
     expect(auditLogQuerySchema.safeParse({ cursor: 'x' }).success).toBe(false);
     // The tenant route's schema strips tenantId; only the platform schema reads it.
     const id = '01920000-0000-7000-8000-000000000000';

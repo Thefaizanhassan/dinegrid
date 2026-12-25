@@ -1,6 +1,6 @@
 import { TENANT_STATUSES, type PlatformTenantDto } from '@dinegrid/shared';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import {
   Alert,
   Loading,
@@ -13,6 +13,12 @@ import { errorMessage, request } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 
 export function AdminTenantsPage() {
+  // Left by the page of a restaurant that was just deleted (D-250).
+  const state: unknown = useLocation().state;
+  const notice =
+    typeof state === 'object' && state && 'message' in state && typeof state.message === 'string'
+      ? state.message
+      : null;
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -54,6 +60,7 @@ export function AdminTenantsPage() {
   return (
     <>
       <PageHeader title="Restaurants" />
+      {notice ? <Alert kind="success">{notice}</Alert> : null}
       <form className="toolbar" onSubmit={onSearch}>
         <TextField
           label="Search"

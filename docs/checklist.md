@@ -164,6 +164,7 @@ Plan and full checklist: `plan-owner-requests-2027-01.md`. One phase at a time, 
 - [x] Phase 1 (D-244 to D-246): the failed deployment's cause fixed and tested; staff join by invitation without email verification, owners still verify; menu categories arranged by dragging
 - [x] Phase 2 (D-247, D-248, migration 0041): customer name and phone on orders for counter and waiters, on the bill and in print; previous bills by day, number, table and customer; UPI code for the exact amount due on every unpaid bill, switched per outlet
 - [x] Phase 3 (D-249, migration 0042): Outlet settings with the UPI code and location-based ordering for each outlet, the outlet's position, 100 to 500 m or any custom distance, checked by the server at joining and at every order; final regression
+- [x] Deleting (D-250, D-251, migration 0043): the Super Admin deletes a restaurant account with all its data, or one outlet with all its data while the restaurant and its other outlets stay; typed confirmation and a reason for both
 
 ## Phase 8
 
@@ -177,6 +178,7 @@ Not started. Broken into tasks when each phase begins (see `architecture.md` §1
 | File | Creates | Task |
 |---|---|---|
 | `apps/api/migrations/0042_order_area.sql` | Columns: `branch_settings.location_ordering`, `latitude_e6`, `longitude_e6`, `order_radius_m` | D-249 |
+| `apps/api/migrations/0043_delete_outlet.sql` | Column: `branches.deletion_started_at` | D-251 |
 | `apps/api/migrations/0041_bill_customers_upi.sql` | Columns: `dining_sessions.customer_name`, `customer_phone`; `bills.customer_name`, `customer_phone`; `billing_settings.upi_id`, `upi_payee_name`; `branch_settings.upi_qr_on_bills` | D-247, D-248 |
 | `apps/api/migrations/0040_reports_attendance.sql` | New `running_costs` (per outlet and month range, versioned) and `staff_shifts` (one open shift per person); index `orders_branch_decided_idx` | D-240 to D-243 |
 | `apps/api/migrations/0024_designs.sql` | New `guest_menu_designs` (one row per restaurant: draft and published JSON, version, who and when) and `qr_designs` (one row per restaurant: QR and stand settings JSON, version) | D-208 |
@@ -237,8 +239,10 @@ Workflow, rules and rollback strategy: [`database.md`](./database.md).
 | POST | `/api/v1/invitations/accept` `{ token, displayName?, password? }` | Public (existing accounts must be signed in as the invited email) | 1.8 |
 | GET | `/api/v1/tenant/audit-logs?action=&entityId=&cursor=&limit=` (own restaurant only; `meta.nextCursor`) | `audit.view` + all outlets | 1.9 |
 | GET | `/api/v1/platform/tenants?status=&q=&cursor=&limit=` (`q`: name, slug or owner email; ≤40 chars) | Super Admin | 1.9 |
-| GET | `/api/v1/platform/tenants/:tenantId` (with member and outlet counts) | Super Admin | 1.9 |
+| GET | `/api/v1/platform/tenants/:tenantId` (with members, outlets and their counts) | Super Admin | 1.9 |
 | POST | `/api/v1/platform/tenants/:tenantId/approve` `{ note? }`, `/suspend` `{ reason }`, `/reactivate` `{ note? }` (wrong state or lost race → 409) | Super Admin | 1.9 |
+| POST | `/api/v1/platform/tenants/:tenantId/delete` `{ slug, reason }` → `{ deleted }` (any status; wrong address name → 422; `deleted: false`: call again) | Super Admin | D-250 |
+| POST | `/api/v1/platform/tenants/:tenantId/branches/:branchId/delete` `{ code, reason }` → `{ deleted }` (another restaurant's outlet → 404; wrong code → 422) | Super Admin | D-251 |
 | GET | `/api/v1/plans` (public price list; cached 5 min) | Public | 1.10 |
 | GET | `/api/v1/tenant/subscription` (plan, effective status, grace end, usage; also while pending/suspended) | `subscription.view` | 1.10 |
 | GET | `/api/v1/tenant/profile` (profile + branding + image URLs + `version`) | Any member | 1.11 |
@@ -777,7 +781,10 @@ Console screens are in `apps/console/src` (Task 1.12); the guest app is in `apps
 | `apps/api/src/modules/branches/order-area.test.ts` | new, 5 (off by default, every distance, joining and ordering near and far, a repeated order, roles, outlets and restaurants apart, staff orders) | Workers | D-249 |
 | `apps/console/src/lib/order-area.test.ts`, `apps/guest/src/location.test.ts` | new, 3 and 4 (the form and pasted coordinates; asking the phone only when needed) | Node | D-249 |
 | `apps/console/e2e/journey.spec.ts` | +1 (position and custom distance saved; a phone that does not share, one far away, one at the table; an order from outside; off again) | Playwright | D-249 |
-| **Total** | **1304** unit/integration (347 shared, 754 api, 143 console, 60 guest) + **44** end-to-end | | |
+| `apps/api/src/modules/platform/delete.test.ts` | new, 10. Two outlets trade first (orders, bills, payments, refunds, points, coupons, stock, purchase orders, attendance, feedback), then every row of the whole database is compared before and after. Restaurant: no row, file, account or address name left, no orphan, another restaurant unchanged; Super Admin only, wrong name, missing reason; cleared earlier; stopped half-way; two admins at once. Outlet: the table list against the live database; nothing of it left, no orphan, the other outlet and the menu unchanged and still taking orders, points kept; Super Admin only, wrong code, another restaurant's outlet; stopped half-way and not restorable; 2,500 rows; the only outlet | Workers | D-250, D-251 |
+| `apps/api/src/db/migrations.test.ts` | +1 (the new column) | Workers | D-251 |
+| `apps/console/e2e/journey.spec.ts` | +2 (an outlet deleted from the panel, the other stays and opens; the restaurant account deleted and gone from the list) | Playwright | D-250, D-251 |
+| **Total** | **1315** unit/integration (347 shared, 765 api, 143 console, 60 guest) + **46** end-to-end | | |
 
 ### External integrations
 | Integration | Status |

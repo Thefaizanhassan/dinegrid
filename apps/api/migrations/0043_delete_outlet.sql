@@ -1,0 +1,1 @@
+ALTER TABLE `branches` ADD `deletion_started_at` integer;

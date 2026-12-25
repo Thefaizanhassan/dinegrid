@@ -77,12 +77,21 @@ export async function listTenants(
 export async function getTenant(db: Database, id: string): Promise<PlatformTenantDetailDto> {
   const tenant = isUuid(id) ? await repo.findTenant(db, id) : undefined;
   if (!tenant) throw errors.notFound('Restaurant');
-  const [owners, counts, members] = await Promise.all([
+  const [owners, counts, members, outlets] = await Promise.all([
     repo.ownersOf(db, [tenant.id]),
     repo.tenantCounts(db, tenant.id),
     repo.membersOf(db, tenant.id),
+    repo.outletsOf(db, tenant.id),
   ]);
-  return { ...toDto(tenant, owners.get(tenant.id)), ...counts, members };
+  return {
+    ...toDto(tenant, owners.get(tenant.id)),
+    ...counts,
+    members,
+    outlets: outlets.map(({ deletionStartedAt, ...o }) => ({
+      ...o,
+      deleting: deletionStartedAt !== null,
+    })),
+  };
 }
 
 const AUDIT_ACTION = {

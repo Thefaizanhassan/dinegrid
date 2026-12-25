@@ -38,6 +38,14 @@ describe('migrations', () => {
     });
   });
 
+  it('mark an outlet whose deletion has begun (D-251)', async () => {
+    expect((await columns('branches')).deletion_started_at).toEqual({
+      type: 'INTEGER',
+      notNull: false,
+      pk: false,
+    });
+  });
+
   it('create the users table', async () => {
     expect(await columns('users')).toEqual({
       id: { type: 'TEXT', notNull: true, pk: true },

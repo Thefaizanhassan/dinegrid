@@ -2661,7 +2661,50 @@ test('the Super Admin fills in the company details and edits a policy; visitors 
   await expect(admin.getByRole('row', { name: /About DineGrid/ })).toContainText('Starting text');
 });
 
-// Last: nothing of the restaurant is left after it.
+test('the Super Admin deletes one outlet for good; the restaurant and its other outlet stay', async () => {
+  await owner.goto('/branches');
+  await owner.getByRole('button', { name: 'Add outlet' }).click();
+  await owner.getByLabel('Outlet name').fill('Airport kiosk');
+  await owner.getByLabel('Outlet code').fill('AIR-09');
+  await owner.getByLabel('Address', { exact: true }).fill('Terminal 1');
+  await owner.getByLabel('City').fill('Bengaluru');
+  await owner.getByLabel('State').selectOption({ label: 'Karnataka' });
+  await owner.getByLabel('PIN code').fill('560300');
+  await owner.getByRole('button', { name: 'Create outlet' }).click();
+  await expect(owner.getByRole('cell', { name: 'AIR-09' })).toBeVisible();
+
+  await admin.goto('/admin/tenants');
+  await admin.getByRole('link', { name: RESTAURANT }).click();
+  const outlets = admin.getByRole('region', { name: 'Outlets' });
+  await expect(outlets.getByRole('listitem')).toHaveCount(2);
+  await outlets.getByRole('button', { name: 'Delete outlet Airport kiosk' }).click();
+  const form = admin.getByRole('form', { name: 'Delete the outlet Airport kiosk' });
+  await expect(form).toContainText('This cannot be undone.');
+  const go = form.getByRole('button', { name: 'Delete outlet for good' });
+  // Cancelling deletes nothing.
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(form).toHaveCount(0);
+  await outlets.getByRole('button', { name: 'Delete outlet Airport kiosk' }).click();
+  await form.getByLabel('Reason for deleting the outlet').fill('The kiosk closed');
+  await form.getByLabel(/^Type the outlet’s code/).fill('BLR-01');
+  await expect(go).toBeDisabled();
+  await form.getByLabel(/^Type the outlet’s code/).fill('AIR-09');
+  await go.click();
+  await expect(
+    admin.getByText('The outlet Airport kiosk and all its data are deleted.'),
+  ).toBeVisible();
+  await expect(outlets.getByRole('listitem')).toHaveCount(1);
+  await expect(admin.getByText('Deleted the outlet Airport kiosk and all its data')).toBeVisible();
+
+  // The owner still has the first outlet, and its floor opens.
+  await owner.reload();
+  await expect(owner.getByRole('cell', { name: 'BLR-01' })).toBeVisible();
+  await expect(owner.getByRole('cell', { name: 'AIR-09' })).toHaveCount(0);
+  await owner.goto('/floor');
+  await expect(owner.getByText('T1', { exact: true }).first()).toBeVisible();
+});
+
+// Last two: nothing of the restaurant is left after them.
 test('the Super Admin clears a suspended restaurant’s data for good', async () => {
   await admin.goto('/admin/tenants');
   await admin.getByRole('link', { name: RESTAURANT }).click();
@@ -2690,4 +2733,27 @@ test('the Super Admin clears a suspended restaurant’s data for good', async ()
   await expect(owner).toHaveURL(/\/login/);
   await signIn(owner, OWNER.email, OWNER.password);
   await expect(owner.getByRole('alert')).toBeVisible();
+});
+
+test('the Super Admin deletes the restaurant account itself', async () => {
+  await admin.goto('/admin/tenants');
+  await admin.getByRole('link', { name: RESTAURANT }).click();
+  await admin.getByRole('button', { name: 'Delete restaurant', exact: true }).click();
+  const form = admin.getByRole('form', { name: `Delete ${RESTAURANT}` });
+  await expect(form).toContainText('This cannot be undone.');
+  const go = form.getByRole('button', { name: 'Delete restaurant for good' });
+  await expect(go).toBeDisabled();
+  await form.getByLabel(/^Type the restaurant’s address name/).fill(SLUG);
+  // A reason is asked for, and nothing is deleted without one.
+  await go.click();
+  await expect(form.getByText('Give a reason')).toBeVisible();
+  await form.getByLabel('Reason for deleting').fill('Closed for good');
+  await go.click();
+  await expect(admin).toHaveURL(/\/admin\/tenants$/);
+  await expect(admin.getByText(`${RESTAURANT} and all its data are deleted.`)).toBeVisible();
+  await expect(admin.getByRole('link', { name: RESTAURANT })).toHaveCount(0);
+  await admin.goto('/admin/audit');
+  await expect(
+    admin.getByText(`Deleted the restaurant ${RESTAURANT} and all its data`),
+  ).toBeVisible();
 });

@@ -90,6 +90,7 @@ export async function createBranch(
     gstin: input.gstin ?? null,
     status: 'active' as const,
     archivedAt: null,
+    deletionStartedAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -148,6 +149,8 @@ export async function setArchived(
 ) {
   const current = await getBranch(tdb, id);
   if ((current.status === 'archived') === archived) return current;
+  // Some of its rows are gone already (D-251).
+  if (current.deletionStartedAt !== null) throw errors.conflict('This outlet is being deleted');
   // Archiving is always allowed (it frees capacity); restoring needs room on the plan.
   const cap = archived ? undefined : await branchCapacity(tdb, now);
   // A table with orders not billed is billed before it is archived (D-226).

@@ -85,6 +85,23 @@ export async function tenantCounts(db: Database, tenantId: string) {
   return { memberCount: members?.n ?? 0, branchCount: outlets?.n ?? 0 };
 }
 
+/** Every outlet of a tenant, for the Super Admin's page. */
+export function outletsOf(db: Database, tenantId: string) {
+  return db
+    .select({
+      id: branches.id,
+      name: branches.name,
+      code: branches.code,
+      city: branches.city,
+      status: branches.status,
+      deletionStartedAt: branches.deletionStartedAt,
+    })
+    .from(branches)
+    .where(eq(branches.tenantId, tenantId))
+    .orderBy(asc(branches.name), asc(branches.id))
+    .all();
+}
+
 /** Moves a tenant to `to` only if it is still in `from` (guards concurrent changes). */
 export function setTenantStatus(
   db: Database,

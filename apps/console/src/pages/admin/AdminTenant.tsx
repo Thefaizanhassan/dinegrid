@@ -9,8 +9,9 @@ import {
   type PlatformTenantDetailDto,
 } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { AuditTable } from '../../components/AuditTable';
+import { OutletsPanel } from './OutletsPanel';
 import { TeamAccess, TenantInsights } from './TenantPanels';
 import { TenantPlanPanel } from './TenantPlanPanel';
 import { Alert, Loading, SelectField, StatusBadge, TextField } from '../../components/ui';
@@ -43,7 +44,8 @@ export function AdminTenantPage() {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>();
   const [suspending, setSuspending] = useState(false);
-  const [clearing, setClearing] = useState(false);
+  const [removing, setRemoving] = useState<RemovalKind | null>(null);
+  const navigate = useNavigate();
   const [changingPlan, setChangingPlan] = useState(false);
 
   if (load.loading && !load.data) return <Loading />;
@@ -52,6 +54,8 @@ export function AdminTenantPage() {
 
   // Closed but not marked cleared: the clearing stopped half-way and can be continued.
   const unfinished = tenant.status === 'closed' && tenant.clearedAt === null;
+  // An unfinished one offers to finish until something else is chosen.
+  const removal = removing ?? (unfinished ? 'clear' : null);
 
   async function transition(action: 'approve' | 'suspend' | 'reactivate') {
     let body: unknown = {};
@@ -116,14 +120,19 @@ export function AdminTenantPage() {
               Reactivate
             </button>
           ) : null}
-          {tenant.status === 'suspended' && !clearing ? (
-            <button type="button" className="quiet-danger" onClick={() => setClearing(true)}>
+          {tenant.status === 'suspended' && removing !== 'clear' ? (
+            <button type="button" className="quiet-danger" onClick={() => setRemoving('clear')}>
               Clear all data
             </button>
           ) : null}
           {(tenant.status === 'active' || tenant.status === 'pending') && !suspending ? (
             <button type="button" className="quiet-danger" onClick={() => setSuspending(true)}>
               Suspend
+            </button>
+          ) : null}
+          {removing !== 'delete' ? (
+            <button type="button" className="quiet-danger" onClick={() => setRemoving('delete')}>
+              Delete restaurant
             </button>
           ) : null}
         </div>
@@ -172,20 +181,27 @@ export function AdminTenantPage() {
           This restaurant is closed. All its data was cleared on {formatDateTime(tenant.clearedAt)}.
         </Alert>
       ) : null}
-      {(clearing && tenant.status === 'suspended') || unfinished ? (
-        <ClearForm
+      {removal ? (
+        <RemovalForm
+          key={removal}
+          kind={removal}
           tenant={tenant}
           unfinished={unfinished}
-          onCancel={() => setClearing(false)}
-          onCleared={(next) => {
-            setClearing(false);
+          onCancel={removing ? () => setRemoving(null) : null}
+          onDone={(complete) => {
+            if (complete && removal === 'delete') {
+              const text = `${tenant.name} and all its data are deleted.`;
+              void navigate('/admin/tenants', { replace: true, state: { message: text } });
+              return;
+            }
+            if (complete) setRemoving(null);
             setMessage(
-              next.clearedAt === null
-                ? {
+              complete
+                ? { kind: 'success', text: `All data of ${tenant.name} is cleared.` }
+                : {
                     kind: 'error',
-                    text: `${next.name} has more data than one step can clear. Finish clearing it below.`,
-                  }
-                : { kind: 'success', text: `All data of ${next.name} is cleared.` },
+                    text: `${tenant.name} has more data than one step can delete. Confirm once more below to carry on.`,
+                  },
             );
             load.reload();
           }}
@@ -256,43 +272,58 @@ export function AdminTenantPage() {
         onChange={(next) => load.setData({ tenant, sub: next })}
       />
       <TenantInsights key={tenant.clearedAt ?? 'insights'} tenantId={tenant.id} />
+      <OutletsPanel
+        tenant={tenant}
+        onChanged={(next) => {
+          setMessage(next);
+          load.reload();
+        }}
+      />
       <TeamAccess key={tenant.clearedAt ?? 'team'} tenant={tenant} />
       <h2>Activity</h2>
       <AuditTable
         path={`/platform/audit-logs`}
-        key={`${tenant.id}:${tenant.status}:${tenant.clearedAt ?? ''}`}
+        key={`${tenant.id}:${tenant.status}:${tenant.clearedAt ?? ''}:${tenant.outlets.length}`}
         tenantId={tenant.id}
       />
     </>
   );
 }
 
+type RemovalKind = 'clear' | 'delete';
+
 /**
- * Clearing a restaurant for good (D-230): the address name is typed, never offered, so the
- * wrong restaurant is not cleared by a slip.
+ * Clearing a restaurant (D-230) or deleting it (D-250), for good: the address name is typed,
+ * never offered, so the wrong restaurant is not lost by a slip.
  */
-function ClearForm({
+function RemovalForm({
+  kind,
   tenant,
   unfinished,
   onCancel,
-  onCleared,
+  onDone,
 }: {
+  kind: RemovalKind;
   tenant: PlatformTenantDetailDto;
   unfinished: boolean;
-  onCancel: () => void;
-  onCleared: (tenant: PlatformTenantDetailDto) => void;
+  onCancel: (() => void) | null;
+  /** `complete` is false when there is more data than one step can delete. */
+  onDone: (complete: boolean) => void;
 }) {
   const [values, setValues] = useState({ slug: '', reason: '' });
   const { busy, errors, message, submit } = useSubmit();
+  const deleting = kind === 'delete';
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     await submit(clearTenantSchema, values, async (input) => {
-      const res = await api.post<{ tenant: PlatformTenantDetailDto }>(
-        `/platform/tenants/${tenant.id}/clear`,
-        input,
-      );
-      onCleared(res.tenant);
+      const path = `/platform/tenants/${tenant.id}`;
+      if (deleting) {
+        onDone((await api.post<{ deleted: boolean }>(`${path}/delete`, input)).deleted);
+      } else {
+        const res = await api.post<{ tenant: PlatformTenantDetailDto }>(`${path}/clear`, input);
+        onDone(res.tenant.clearedAt !== null);
+      }
     });
   }
 
@@ -301,20 +332,27 @@ function ClearForm({
       className="panel suspend-box"
       onSubmit={onSubmit}
       noValidate
-      aria-labelledby="clear-heading"
+      aria-labelledby={`${kind}-heading`}
     >
-      <h2 id="clear-heading">
-        {unfinished ? `Finish clearing ${tenant.name}` : `Clear all data of ${tenant.name}`}
+      <h2 id={`${kind}-heading`}>
+        {deleting
+          ? `Delete ${tenant.name}`
+          : unfinished
+            ? `Finish clearing ${tenant.name}`
+            : `Clear all data of ${tenant.name}`}
       </h2>
       <p>
-        <strong>This cannot be undone.</strong> Outlets, tables, QR codes, menu, photos, orders,
-        bills, tax invoices, payments, customers, stock and the activity log are deleted, and so are
-        the accounts of staff who work nowhere else. Give the owner their bill records first if the
-        law asks them to keep them.
+        <strong>This cannot be undone.</strong>{' '}
+        {deleting ? 'The restaurant account and everything in it go: outlets' : 'Outlets'}, tables,
+        QR codes, menu, photos, orders, bills, tax invoices, payments, customers, stock
+        {deleting ? ', settings' : ''} and the activity log are deleted, and so are the accounts of
+        staff who work nowhere else. Give the owner their bill records first if the law asks them to
+        keep them.
       </p>
       <p className="small muted">
-        Kept: the restaurant’s name and address name, marked closed, and a record of who cleared it,
-        when and why.
+        {deleting
+          ? 'Its team and guests are locked out at once. Only a record of who deleted it, when and why stays in the platform activity, and its address name can be used again.'
+          : 'Kept: the restaurant’s name and address name, marked closed, and a record of who cleared it, when and why.'}
       </p>
       <Alert>{message}</Alert>
       <div className="form-grid">
@@ -329,7 +367,7 @@ function ClearForm({
           onChange={(e) => setValues({ ...values, slug: e.target.value })}
         />
         <TextField
-          label="Reason for clearing"
+          label={deleting ? 'Reason for deleting' : 'Reason for clearing'}
           maxLength={500}
           value={values.reason}
           error={errors.reason}
@@ -342,13 +380,19 @@ function ClearForm({
           className="danger"
           disabled={busy || values.slug.trim() !== tenant.slug}
         >
-          {busy ? 'Clearing…' : 'Clear all data for good'}
+          {deleting
+            ? busy
+              ? 'Deleting…'
+              : 'Delete restaurant for good'
+            : busy
+              ? 'Clearing…'
+              : 'Clear all data for good'}
         </button>
-        {unfinished ? null : (
+        {onCancel ? (
           <button type="button" onClick={onCancel} disabled={busy}>
             Cancel
           </button>
-        )}
+        ) : null}
       </div>
     </form>
   );

@@ -11,7 +11,8 @@ import { tenants } from './platform';
 
 /**
  * A restaurant's outlet. Tenant-owned: every query goes through TenantDb.
- * Branches are archived, never deleted: orders, invoices and stock refer to them.
+ * A restaurant archives a branch and never deletes it: orders, invoices and stock refer to
+ * it. Only a Super Admin deletes one, with everything that belongs to it (D-251).
  */
 export const branches = sqliteTable(
   'branches',
@@ -34,6 +35,12 @@ export const branches = sqliteTable(
     gstin: text('gstin'),
     status: text('status', { enum: BRANCH_STATUSES }).notNull(),
     archivedAt: integer('archived_at', { mode: 'number' }),
+    /**
+     * When a Super Admin began deleting it (D-251). The rows go in chunks, so it can stop
+     * half-way: until it is finished the outlet stays archived and cannot be restored. No
+     * CHECK, so adding it needed no table rebuild.
+     */
+    deletionStartedAt: integer('deletion_started_at', { mode: 'number' }),
     ...timestamps(),
   },
   (t) => [

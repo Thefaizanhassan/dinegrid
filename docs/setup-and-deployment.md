@@ -250,11 +250,12 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | | `outbox_events` | **Rebuilt, data kept**: the type CHECK gains `assistance.requested`, `assistance.updated` and `table.updated`, and the entity type `assistance_request` | (as above) |
 | `0041_bill_customers_upi.sql` | adds columns only: `dining_sessions` and `bills` (`customer_name`, `customer_phone`), `billing_settings` (`upi_id`, `upi_payee_name`), `branch_settings.upi_qr_on_bills` | Customers on orders and bills, UPI code (D-247, D-248). No table is rebuilt | Yes |
 | `0042_order_area.sql` | adds columns only: `branch_settings` (`location_ordering`, `latitude_e6`, `longitude_e6`, `order_radius_m`) | Ordering area per outlet (D-249), off everywhere. No table is rebuilt | Yes |
+| `0043_delete_outlet.sql` | adds `branches.deletion_started_at` | An outlet whose deletion has begun (D-251). Deletes nothing by itself; no table is rebuilt | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0042_order_area.sql` (ordering area, D-249). Later tasks add new files (`0043_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0043_delete_outlet.sql` (deleting an outlet, D-251). Later tasks add new files (`0044_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 
@@ -284,7 +285,7 @@ Rules:
 
 ### C.4 Backup and restore
 
-**Point-in-time restore (D1 Time Travel).** Every deployed D1 database keeps 30 days of history; nothing has to be scheduled. Data of a cleared restaurant (D-230) therefore stays recoverable by the operator for up to 30 days; restoring an older point also brings that data back, so clear the restaurant again afterwards. Before a release, note a bookmark:
+**Point-in-time restore (D1 Time Travel).** Every deployed D1 database keeps 30 days of history; nothing has to be scheduled. Data of a cleared or deleted restaurant or outlet (D-230, D-250, D-251) therefore stays recoverable by the operator for up to 30 days; restoring an older point also brings that data back, so clear or delete it again afterwards. Before a release, note a bookmark:
 
 ```bash
 pnpm --filter @dinegrid/api exec wrangler d1 time-travel info dinegrid-production

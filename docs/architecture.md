@@ -373,7 +373,7 @@ Later phases add, without changing the keys above: kitchen stations and tickets,
 | Percentages / tax rates | `INTEGER` basis points (5% = 500) |
 | Enums | `TEXT` + `CHECK` constraint, mirrored by a Zod enum in `packages/shared` |
 | JSON | `TEXT` holding JSON only for non-queried, schema-validated payloads |
-| Soft delete | `archived_at` on catalogue entities (menu items, tables); financial rows are never deleted |
+| Soft delete | `archived_at` on catalogue entities (menu items, tables); financial rows are never deleted, except by a Super Admin who clears or deletes a restaurant or an outlet (D-230, D-250, D-251) |
 | Concurrency | `version INTEGER` on mutable aggregates (orders, bills, sessions) for optimistic checks and client resync |
 | Foreign keys | Declared, with `PRAGMA foreign_keys` behaviour verified in tests |
 
@@ -584,6 +584,8 @@ Tasks 2.0–2.9 as listed in `checklist.md`.
 **As built in Task 4.1** (D-190; D-017 online-only): migration 0018 rebuilds `orders` (nullable `guest_session_id`/`guest_number`, new `taken_by_user_id`, `orders_source_check`) together with `order_items`, `order_item_addons` and `kitchen_items`, data unchanged. `POST /tenant/tables/:tableId/orders` (`order.create`) runs `takeOrder` in `modules/orders/service.ts`: the same `priceAgainstMenu` and line rows as guest orders, one batch that opens the sitting unless open, guards the table, sitting, menu versions and plan limit, stores the order confirmed by its taker, queues it in the kitchen and writes the audit entry (`order.taken`) and an `order.confirmed` event. Order DTOs carry `guest | null` and `takenBy`; guests get `takenByStaff`. The console's **Take order** page (`pages/TakeOrder.tsx`, `lib/pos.ts`) uses the shared basket (`packages/shared/src/cart.ts`, moved from the guest app).
 
 **Customers and UPI code** (D-247, D-248): migration 0041 adds columns only. `takeOrder` stores the typed customer on the sitting and in `customers`; `issueBill` copies it to the bill (`customerFor`). `toBillDtos` adds `upi` to unpaid bills from `billing_settings` and `branch_settings`; the address is built by `upiPaymentUri` in `packages/shared/src/upi.ts`. Guests' own bill view carries neither.
+
+**Deleting for good** (D-250, D-251): `modules/platform/clear.ts` holds `clearTenant` and `deleteTenant`, `delete-outlet.ts` holds `deleteOutlet`. Both read the tables and their order from the Drizzle schema, delete in chunks of 1,000 rows and end with one batch that also removes the parent row, so a row written meanwhile either goes with it or is refused by its foreign key. A table that belongs to an outlet needs a `branch_id` or a foreign key to a table that has one; anything else (a JSON list of outlet ids, say) must be handled in `unlist`.
 
 **Ordering area** (D-249): `requireInOrderArea` in `modules/branches/settings.ts` is called by `joinTable` and `placeOrder`; the geometry is `checkOrderArea` in `packages/shared/src/location.ts`. `GET /public/tables/:token` says only that the outlet needs a location (`branch.needsLocation`), never where it is. The guest app asks the browser in `apps/guest/src/location.ts`.
 

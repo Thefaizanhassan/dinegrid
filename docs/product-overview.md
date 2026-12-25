@@ -178,6 +178,8 @@ Guests verifying their own number needs an SMS provider in production; until the
 |---|---|---|
 | Approve, suspend, reactivate restaurants | ✅ | |
 | Clear all data of a suspended restaurant, invoices and staff accounts included | ✅ | Needs its address name typed and a reason; cannot be undone |
+| Delete a restaurant account with all its data | ✅ | Any status; address name typed and a reason; only a platform record stays (D-250) |
+| Delete one outlet with all its data | ✅ | The restaurant, menu, customers and other outlets stay; outlet code typed and a reason (D-251) |
 | Plans: prices (monthly, quarterly, yearly), limits, features | ✅ | Seeded prices and limits are **placeholders** |
 | A restaurant's own price, discount and limits, with history | ✅ | |
 | Record a subscription after an offline payment | ✅ | |

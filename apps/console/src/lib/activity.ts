@@ -84,6 +84,8 @@ const WARNINGS = new Set<AuditAction>([
   'refund.failed',
   'tenant.suspended',
   'tenant.cleared',
+  'tenant.deleted',
+  'branch.deleted',
   'member.disabled',
   'order.rejected',
   'payment.online_unapplied',
@@ -241,6 +243,10 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'tenant.approved': { text: (c) => `Approved the restaurant ${c.s}` },
   'tenant.suspended': { text: (c) => `Suspended the restaurant ${c.s}` },
   'tenant.reactivated': { text: (c) => `Reactivated the restaurant ${c.s}` },
+  'tenant.deleted': {
+    text: (c) => `Deleted the restaurant ${String(c.d.name ?? c.s)} and all its data`,
+    uses: ['name'],
+  },
   'tenant.cleared': { text: (c) => `Cleared all data of the restaurant ${c.s}` },
   'tenant.profile_updated': { text: () => 'Updated the restaurant profile' },
   'tenant.branding_image_set': {
@@ -263,6 +269,10 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'branch.updated': { text: (c) => `Edited the outlet ${c.s}` },
   'branch.archived': { text: (c) => `Archived the outlet ${c.s}` },
   'branch.restored': { text: (c) => `Restored the outlet ${c.s}` },
+  'branch.deleted': {
+    text: (c) => `Deleted the outlet ${String(c.d.name ?? c.s)} and all its data`,
+    uses: ['name'],
+  },
   'branch.settings_updated': { text: (c) => `Changed the settings of ${c.s}` },
   'member.invited': {
     text: (c) =>

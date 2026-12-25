@@ -1,5 +1,6 @@
 import {
   clearTenantSchema,
+  deleteOutletSchema,
   createResetLinkSchema,
   limitOverrideSchema,
   planRequestDecisionSchema,
@@ -20,7 +21,8 @@ import { parseWith, readJson } from '../../lib/validation';
 import { superAdminRequired } from '../../middleware/auth';
 import { auditActor, listAuditLogs } from '../audit/service';
 import * as plans from '../plans/service';
-import { clearTenant, refuseClosed } from './clear';
+import { clearTenant, deleteTenant, refuseClosed } from './clear';
+import { deleteOutlet } from './delete-outlet';
 import * as service from './service';
 import { pendingPlanRequests } from '../subscriptions/admin';
 import * as overrides from '../subscriptions/overrides';
@@ -37,9 +39,10 @@ export const platformRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'no-store');
   })
 
-  // A closed restaurant keeps no data: nothing may be written to it again, only cleared.
+  // A closed restaurant keeps no data: nothing may be written to it again, only cleared or
+  // deleted.
   .use('/tenants/:tenantId/*', async (c, next) => {
-    if (c.req.method !== 'GET' && !c.req.path.endsWith('/clear')) {
+    if (c.req.method !== 'GET' && !/\/tenants\/[^/]+\/(clear|delete)$/.test(c.req.path)) {
       await refuseClosed(createDb(c.env.DB), c.req.param('tenantId'));
     }
     await next();
@@ -143,6 +146,26 @@ export const platformRoutes = new Hono<AppEnv>()
     const id = c.req.param('tenantId');
     await clearTenant(db, c.env.MEDIA, id, input, auditActor(c), c.var.clock.now());
     return ok(c, { tenant: await service.getTenant(db, id) });
+  })
+
+  /** Deletes the restaurant itself (D-250). `deleted: false`: call again to carry on. */
+  .post('/tenants/:tenantId/delete', async (c) => {
+    const input = await readJson(c, clearTenantSchema);
+    const id = c.req.param('tenantId');
+    const now = c.var.clock.now();
+    const db = createDb(c.env.DB);
+    return ok(c, { deleted: await deleteTenant(db, c.env.MEDIA, id, input, auditActor(c), now) });
+  })
+
+  /** Deletes one outlet and what belongs to it (D-251); the same `deleted: false`. */
+  .post('/tenants/:tenantId/branches/:branchId/delete', async (c) => {
+    const input = await readJson(c, deleteOutletSchema);
+    const { tenantId, branchId } = c.req.param();
+    const now = c.var.clock.now();
+    const db = createDb(c.env.DB);
+    return ok(c, {
+      deleted: await deleteOutlet(db, tenantId, branchId, input, auditActor(c), now),
+    });
   })
 
   .get('/tenants/:tenantId/subscription', async (c) => {

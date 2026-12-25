@@ -3,6 +3,7 @@ import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { runBatch, type Database } from '../../db/client';
 import { constraintViolation } from '../../db/errors';
 import * as schema from '../../db/schema';
+import type { Tenant } from '../../db/schema';
 import { errors } from '../../lib/errors';
 import { isUuid } from '../../lib/id';
 import { auditEntryIf, type AuditActor } from '../audit/service';
@@ -16,14 +17,16 @@ import * as repo from './repo';
  * restaurant has more than one D1 batch can delete. The restaurant is therefore closed
  * first, with the audit entry; if the work stops half-way it stays closed, and clearing it
  * again carries on from there. `cleared_at` is set only when nothing is left.
+ *
+ * Deleting a restaurant (D-250) does the same work and then removes the restaurant itself.
  */
 
 const { auditLogs, authSessions, memberships, tenants, users } = schema;
 
 /** Rows deleted by one statement. */
-const CHUNK = 1_000;
+export const CHUNK = 1_000;
 /** Statements in one request; a very large restaurant needs the action more than once. */
-const MAX_STATEMENTS = 600;
+export const MAX_STATEMENTS = 600;
 /** R2 lists and deletes at most this many objects at a time. */
 const MEDIA_PAGE = 1_000;
 
@@ -77,29 +80,97 @@ export async function refuseClosed(db: Database, id: string) {
   if (tenant?.status === 'closed') throw errors.conflict('This restaurant is closed');
 }
 
+type Confirmation = { slug: string; reason: string };
+
+/** The restaurant, or 404; and the address name typed must be its own. */
+async function confirmed(db: Database, id: string, input: Confirmation) {
+  const tenant = isUuid(id) ? await repo.findTenant(db, id) : undefined;
+  if (!tenant) throw errors.notFound('Restaurant');
+  return {
+    tenant,
+    checkName: () => {
+      if (input.slug === tenant.slug) return;
+      throw errors.validation([
+        { path: 'slug', message: `Type ${tenant.slug} to confirm this is the right restaurant` },
+      ]);
+    },
+  };
+}
+
 export async function clearTenant(
   db: Database,
   media: R2Bucket,
   id: string,
-  input: { slug: string; reason: string },
+  input: Confirmation,
   actor: AuditActor,
   now: number,
 ): Promise<void> {
-  const tenant = isUuid(id) ? await repo.findTenant(db, id) : undefined;
-  if (!tenant) throw errors.notFound('Restaurant');
+  const { tenant, checkName } = await confirmed(db, id, input);
   if (tenant.clearedAt !== null) throw errors.conflict('This restaurant is already cleared');
   if (tenant.status !== 'suspended' && tenant.status !== 'closed') {
     throw errors.conflict('Suspend the restaurant before clearing its data');
   }
-  if (input.slug !== tenant.slug) {
-    throw errors.validation([
-      { path: 'slug', message: `Type ${tenant.slug} to confirm this is the right restaurant` },
-    ]);
-  }
+  checkName();
+  await close(db, tenant, input.reason, actor, now);
+  if (!(await removeData(db, media, id))) return;
+  // One batch: whatever came in meanwhile goes too, and only then is it marked cleared.
+  await runBatch(db, [
+    ...sweep(db, id),
+    db
+      .update(tenants)
+      .set({ clearedAt: now, updatedAt: now })
+      .where(and(eq(tenants.id, id), eq(tenants.status, 'closed'))),
+  ]);
+}
 
-  if (tenant.status === 'suspended') {
+/**
+ * Deletes the restaurant itself with everything it has (D-250), whatever its status: it is
+ * closed first, so its team and guests are locked out while the rows go. The only thing
+ * left is one platform record of who deleted it, when and why. False when there was more
+ * than one request can delete: it stays closed, and the same call carries on.
+ */
+export async function deleteTenant(
+  db: Database,
+  media: R2Bucket,
+  id: string,
+  input: Confirmation,
+  actor: AuditActor,
+  now: number,
+  /** Statements this request may use; the tests stop it half-way with fewer. */
+  budget = MAX_STATEMENTS,
+): Promise<boolean> {
+  const { tenant, checkName } = await confirmed(db, id, input);
+  checkName();
+  await close(db, tenant, input.reason, actor, now);
+  if (!(await removeData(db, media, id, budget))) return false;
+  await runBatch(db, [
+    ...sweep(db, id),
+    db.delete(auditLogs).where(eq(auditLogs.tenantId, id)),
+    db.delete(tenants).where(and(eq(tenants.id, id), eq(tenants.status, 'closed'))),
+    // Two admins at once: only the one whose statement removed it leaves the record.
+    auditEntryIf(
+      db,
+      actor,
+      {
+        tenantId: null,
+        action: 'tenant.deleted',
+        entityType: 'tenant',
+        entityId: id,
+        data: { name: tenant.name, slug: tenant.slug, reason: input.reason },
+      },
+      now,
+      sql`changes() = 1`,
+    ),
+  ]);
+  return true;
+}
+
+/** Closes the restaurant, with the record of why, unless it is closed already. */
+async function close(db: Database, tenant: Tenant, reason: string, actor: AuditActor, now: number) {
+  const { id } = tenant;
+  if (tenant.status !== 'closed') {
     const [closed] = await db.batch([
-      repo.setTenantStatus(db, id, 'suspended', 'closed', now),
+      repo.setTenantStatus(db, id, tenant.status, 'closed', now),
       auditEntryIf(
         db,
         actor,
@@ -108,7 +179,7 @@ export async function clearTenant(
           action: 'tenant.cleared',
           entityType: 'tenant',
           entityId: id,
-          data: { name: tenant.name, slug: tenant.slug, reason: input.reason },
+          data: { name: tenant.name, slug: tenant.slug, reason },
         },
         now,
         repo.tenantChangedTo(id, 'closed', now),
@@ -118,16 +189,22 @@ export async function clearTenant(
       throw errors.conflict('The restaurant was changed by someone else; reload and try again');
     }
   }
+}
 
+/** Files, rows and accounts, in chunks. False when there is more than one request can do. */
+async function removeData(
+  db: Database,
+  media: R2Bucket,
+  id: string,
+  left = MAX_STATEMENTS,
+): Promise<boolean> {
   await clearMedia(media, id);
 
-  let left = MAX_STATEMENTS;
-  const order = tenantTables();
-  for (const t of order) {
+  for (const t of tenantTables()) {
     // Memberships last, one person at a time: they say whose accounts to remove.
     if (t === memberships) continue;
     for (let more = true; more;) {
-      if (left-- <= 0) return;
+      if (left-- <= 0) return false;
       const { meta } = await deleteChunk(db, t, id);
       more = meta.changes >= CHUNK;
     }
@@ -140,24 +217,17 @@ export async function clearTenant(
     .limit(CHUNK)
     .all();
   for (const m of members) {
-    if (left-- <= 0) return;
+    if (left-- <= 0) return false;
     await removeMember(db, id, m);
   }
-  if (members.length >= CHUNK) return;
-
-  // One batch: whatever came in meanwhile goes too, and only then is it marked cleared.
-  await runBatch(db, [
-    db
-      .update(authSessions)
-      .set({ activeTenantId: null })
-      .where(eq(authSessions.activeTenantId, id)),
-    ...order.map((t) => db.delete(t).where(rowsOf(t, id))),
-    db
-      .update(tenants)
-      .set({ clearedAt: now, updatedAt: now })
-      .where(and(eq(tenants.id, id), eq(tenants.status, 'closed'))),
-  ]);
+  return members.length < CHUNK;
 }
+
+/** For the closing batch: signed-in sessions let go of it, and late rows of every table go. */
+const sweep = (db: Database, id: string) => [
+  db.update(authSessions).set({ activeTenantId: null }).where(eq(authSessions.activeTenantId, id)),
+  ...tenantTables().map((t) => db.delete(t).where(rowsOf(t, id))),
+];
 
 /** Every object of the restaurant, by its folder, including any the database lost track of. */
 async function clearMedia(media: R2Bucket, tenantId: string) {

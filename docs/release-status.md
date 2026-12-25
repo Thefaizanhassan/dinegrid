@@ -42,7 +42,7 @@ Production runs at dinegrid.in and is deployed by the CI workflow from `main` on
 - unit and integration tests in the Workers runtime;
 - Playwright end-to-end tests against `wrangler dev`.
  
-Test count: 1304 unit/integration tests and 44 end-to-end journeys.
+Test count: 1315 unit/integration tests and 46 end-to-end journeys.
  
 ---
  
@@ -78,6 +78,7 @@ Test count: 1304 unit/integration tests and 44 end-to-end journeys.
 | Owner requests of 25 December, Phase 1 (D-244 to D-246) | The failed deployment's fault fixed (an older read no longer undoes newer state); staff set a password from the invitation link and start working without verifying an email, owners still verify; menu categories arranged by dragging |
 | Owner requests of 25 December, Phase 2 (D-247, D-248) | Customer name and mobile number while taking an order, the same for counter and waiters, with known numbers recognised; the customer on the bill and in print; previous bills by day, number, table and customer; a UPI code for the exact amount due on every unpaid bill, switched per outlet |
 | Owner requests of 25 December, Phase 3 (D-249) | Outlet settings: UPI code and location-based ordering on or off for each outlet; the outlet's position and an allowed distance; phones too far away can neither join a table nor order. Not yet tried on a real phone at a real outlet |
+| Deleting (D-250, D-251) | The Super Admin deletes a restaurant account, or one outlet, with all its data, after typing its address name or code. Tested on a full restaurant locally; not yet used on production data |
 | Owner requests, Phases 5–7 (D-229 to D-231) | Floor in 3D with chairs by seat count and tables to arrange; the Super Admin clears all data of a suspended restaurant; the restaurant setup manual |
  
 ---
