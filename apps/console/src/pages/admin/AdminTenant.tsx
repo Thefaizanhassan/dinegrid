@@ -14,7 +14,7 @@ import { AuditTable } from '../../components/AuditTable';
 import { OutletsPanel } from './OutletsPanel';
 import { TeamAccess, TenantInsights } from './TenantPanels';
 import { TenantPlanPanel } from './TenantPlanPanel';
-import { Alert, Loading, SelectField, StatusBadge, TextField } from '../../components/ui';
+import { Alert, SelectField, StatusBadge, TextField, LoadState } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import {
   dateInputToEndOfDayIst,
@@ -26,6 +26,14 @@ import {
 import { useSubmit } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
 import { SUBSCRIPTION_STATUS_TEXT, type SubscriptionView } from '../../lib/subscription';
+import { useNotice } from '../../components/Toast';
+import { useTitle } from '../../lib/title';
+
+const DONE_TEXT = {
+  approve: 'is approved',
+  suspend: 'is suspended',
+  reactivate: 'is active again',
+};
 
 export function AdminTenantPage() {
   const { tenantId = '' } = useParams();
@@ -38,8 +46,9 @@ export function AdminTenantPage() {
       return { tenant: t.tenant, sub: s };
     },
     [tenantId],
+    { of: tenantId },
   );
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const setMessage = useNotice();
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>();
@@ -48,8 +57,9 @@ export function AdminTenantPage() {
   const navigate = useNavigate();
   const [changingPlan, setChangingPlan] = useState(false);
 
-  if (load.loading && !load.data) return <Loading />;
-  if (load.error || !load.data) return <Alert>{load.error ?? 'Not found.'}</Alert>;
+  useTitle(load.data?.tenant.name ?? 'Restaurant');
+
+  if (!load.data) return <LoadState of={load} />;
   const { tenant, sub } = load.data;
 
   // Closed but not marked cleared: the clearing stopped half-way and can be continued.
@@ -74,7 +84,7 @@ export function AdminTenantPage() {
       await api.post(`/platform/tenants/${tenant.id}/${action}`, body);
       setReason('');
       setSuspending(false);
-      setMessage({ kind: 'success', text: `${tenant.name}: ${action} done.` });
+      setMessage({ kind: 'success', text: `${tenant.name} ${DONE_TEXT[action]}.` });
       load.reload();
     } catch (e) {
       setMessage({ kind: 'error', text: errorMessage(e) });
@@ -85,6 +95,7 @@ export function AdminTenantPage() {
 
   return (
     <>
+      <LoadState of={load} />
       <nav className="breadcrumb" aria-label="Breadcrumb">
         <Link to="/admin/tenants">Restaurants</Link>
         <span aria-hidden="true">/</span>
@@ -137,7 +148,6 @@ export function AdminTenantPage() {
           ) : null}
         </div>
       </header>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {suspending && (tenant.status === 'active' || tenant.status === 'pending') ? (
         <form
           className="panel suspend-box"

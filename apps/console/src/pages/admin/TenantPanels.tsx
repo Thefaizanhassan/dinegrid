@@ -9,7 +9,7 @@ import {
 } from '@dinegrid/shared';
 import { useState } from 'react';
 import { DailyBars, MonthTable, Tile } from '../../components/Growth';
-import { Alert, Loading, StatusBadge } from '../../components/ui';
+import { Alert, StatusBadge, LoadState } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime, formatInr } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -22,8 +22,7 @@ export function TenantInsights({ tenantId }: { tenantId: string }) {
     [tenantId],
   );
   const t = load.data?.insights;
-  if (load.loading && !t) return <Loading />;
-  if (load.error || !t) return <Alert>{load.error ?? 'Could not load the figures.'}</Alert>;
+  if (!t) return <LoadState of={load} />;
   const vs = (now: number, before: number) => {
     const text = changeText(now, before);
     return text ? `${text} vs the 30 days before` : 'Nothing to compare with yet';

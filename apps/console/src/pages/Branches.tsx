@@ -1,10 +1,12 @@
 import { INDIAN_STATES, type BranchDto } from '@dinegrid/shared';
 import { useState } from 'react';
 import { BranchForm } from '../components/BranchForm';
-import { Alert, Loading, PageHeader, FilterSelect, StatusBadge } from '../components/ui';
+import { PageHeader, FilterSelect, StatusBadge, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { useNotice } from '../components/Toast';
+import { confirmAction } from '../components/Dialog';
 
 const STATE_NAMES = new Map<string, string>(INDIAN_STATES);
 type Filter = 'active' | 'archived' | 'all';
@@ -18,13 +20,18 @@ export function BranchesPage() {
     [filter],
   );
   const [editing, setEditing] = useState<BranchDto | 'new' | null>(null);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const setMessage = useNotice();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function act(branch: BranchDto, action: 'archive' | 'restore') {
     if (
       action === 'archive' &&
-      !window.confirm(`Archive ${branch.name}? Staff limited to it lose access to it.`)
+      !(await confirmAction({
+        title: `Archive ${branch.name}?`,
+        body: 'Staff limited to it lose access to it.',
+        confirmLabel: 'Archive outlet',
+        danger: true,
+      }))
     )
       return;
     setBusyId(branch.id);
@@ -57,13 +64,12 @@ export function BranchesPage() {
           onChange={(e) => setFilter(e.target.value as Filter)}
         />
 
-        {canManage && editing === null ? (
+        {canManage ? (
           <button type="button" className="primary" onClick={() => setEditing('new')}>
             Add outlet
           </button>
         ) : null}
       </PageHeader>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {editing !== null ? (
         <BranchForm
           key={editing === 'new' ? 'new' : editing.id}
@@ -76,8 +82,7 @@ export function BranchesPage() {
           }}
         />
       ) : null}
-      {list.loading ? <Loading /> : null}
-      {list.error ? <Alert>{list.error}</Alert> : null}
+      <LoadState of={list} />
       {list.data && list.data.branches.length === 0 ? (
         <p className="empty">No outlets here yet.</p>
       ) : null}

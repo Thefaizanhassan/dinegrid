@@ -10,15 +10,25 @@ import {
   type MenuCatalogueDto,
   type MenuItemDto,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Alert, Loading, PageHeader, SelectField, TextArea, TextField } from '../components/ui';
+import {
+  Alert,
+  Loading,
+  PageHeader,
+  SelectField,
+  TextArea,
+  TextField,
+  LoadState,
+} from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatBytes, inputToMinor, minorToInput } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { bpsToPercent, FOOD_TYPE_LABELS, move, percentToBps, selectionRule } from '../lib/menu';
 import { loadCatalogue, useMenuEditor } from './Menu';
+import { useUnsavedWork } from '../lib/unsaved';
+import { useNotice } from '../components/Toast';
 
 type VariantRow = { key: number; id?: string; name: string; price: string };
 type FormValues = {
@@ -89,10 +99,8 @@ export function MenuItemPage() {
   const catalogue = useLoad(loadCatalogue, [itemId]);
   const item = itemId ? catalogue.data?.items.find((i) => i.id === itemId) : undefined;
   // After "Add item" the address changes before the new catalogue arrives: keep waiting.
-  if (catalogue.loading && (!catalogue.data || (itemId && !item))) return <Loading />;
-  if (catalogue.error || !catalogue.data) {
-    return <Alert>{catalogue.error ?? 'Could not load the menu.'}</Alert>;
-  }
+  if (catalogue.loading && catalogue.data && itemId && !item) return <Loading />;
+  if (!catalogue.data) return <LoadState of={catalogue} />;
   if (itemId && !item) {
     return (
       <>
@@ -134,9 +142,14 @@ function ItemEditor({
     const active = catalogue.categories.filter((c) => c.status === 'active');
     return blankForm(active.find((c) => c.id === wanted)?.id ?? active[0]?.id ?? '');
   });
-  const [notice, setNotice] = useState<string | null>(
-    typeof location.state?.message === 'string' ? (location.state.message as string) : null,
-  );
+  const setNotice = useNotice();
+  // What saving a new item said on the page before this one.
+  const arrived: unknown = location.state?.message;
+  useEffect(() => {
+    if (typeof arrived === 'string') setNotice({ kind: 'success', text: arrived });
+  }, [arrived, setNotice]);
+  const start = useRef(values);
+  const saved = useUnsavedWork(canEdit && values !== start.current);
   const [conflict, setConflict] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const { busy, errors, message, setMessage, submit } = useSubmit();
@@ -174,23 +187,27 @@ function ItemEditor({
     setConflict(false);
     const input = toInput(values);
     if (!item) {
-      const saved = await submit(createItemSchema, input, (body) =>
+      const created = await submit(createItemSchema, input, (body) =>
         api.post<{ item: MenuItemDto }>('/tenant/menu/items', body),
       );
-      if (saved) {
-        navigate(`/menu/items/${saved.item.id}`, {
-          state: { message: `${saved.item.name} added. You can add a photo now.` },
+      if (created) {
+        saved();
+        navigate(`/menu/items/${created.item.id}`, {
+          state: { message: `${created.item.name} added. You can add a photo now.` },
         });
       }
       return;
     }
-    const saved = await submit(updateItemSchema, { version: item.version, ...input }, (body) =>
+    const updated = await submit(updateItemSchema, { version: item.version, ...input }, (body) =>
       api.put<{ item: MenuItemDto }>(`/tenant/menu/items/${item.id}`, body).catch((e: unknown) => {
         if (e instanceof ApiError && e.code === 'CONFLICT') setConflict(true);
         throw e;
       }),
     );
-    if (saved) navigate('/menu', { state: { message: `${saved.item.name} saved.` } });
+    if (updated) {
+      saved();
+      navigate('/menu', { state: { message: `${updated.item.name} saved.` } });
+    }
   }
 
   async function restore() {
@@ -200,7 +217,7 @@ function ItemEditor({
     try {
       const res = await api.post<{ item: MenuItemDto }>(`/tenant/menu/items/${item.id}/restore`);
       setItem(res.item);
-      setNotice(`${res.item.name} restored.`);
+      setNotice({ kind: 'success', text: `${res.item.name} restored.` });
     } catch (e) {
       setMessage(errorMessage(e));
     } finally {
@@ -228,7 +245,6 @@ function ItemEditor({
           Back to the menu
         </Link>
       </PageHeader>
-      {notice ? <Alert kind="success">{notice}</Alert> : null}
       {!canEdit ? (
         <Alert kind="info">
           Only members with menu rights who work in every outlet can change the menu.

@@ -244,7 +244,7 @@ test('the Super Admin approves the restaurant and records a paid plan', async ()
   await admin.getByRole('link', { name: RESTAURANT }).click();
   await expect(admin.getByRole('heading', { name: RESTAURANT })).toBeVisible();
   await admin.getByRole('button', { name: 'Approve' }).click();
-  await expect(admin.getByText(`${RESTAURANT}: approve done.`)).toBeVisible();
+  await expect(admin.getByText(`${RESTAURANT} is approved.`)).toBeVisible();
 
   await admin.getByRole('button', { name: 'Change subscription' }).click();
   const form = admin.locator('form', {
@@ -389,8 +389,8 @@ test('the owner sets up floors and tables with QR codes', async () => {
   expect(href).toMatch(/\/t\/[\w-]{32}$/);
   qrPath = new URL(href ?? '').pathname;
 
-  owner.once('dialog', (dialog) => void dialog.accept());
   await owner.getByRole('button', { name: 'New QR code for table T2' }).click();
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Make new code' }).click();
   await expect(owner.getByText('New QR code made for table T2.', { exact: false })).toBeVisible();
 
   await owner.getByRole('link', { name: 'Print QR codes' }).click();
@@ -2414,7 +2414,7 @@ test('a suspended restaurant is locked until reactivated', async () => {
   await admin.getByRole('button', { name: 'Suspend', exact: true }).click();
   await admin.getByLabel('Reason for suspension').fill('Unpaid invoice');
   await admin.getByRole('button', { name: 'Suspend restaurant' }).click();
-  await expect(admin.getByText(`${RESTAURANT}: suspend done.`)).toBeVisible();
+  await expect(admin.getByText(`${RESTAURANT} is suspended.`)).toBeVisible();
 
   await owner.reload();
   await expect(owner.getByText(/restaurant is suspended/)).toBeVisible();
@@ -2422,7 +2422,7 @@ test('a suspended restaurant is locked until reactivated', async () => {
   await expect(owner.getByRole('alert')).toContainText(/suspended/);
 
   await admin.getByRole('button', { name: 'Reactivate' }).click();
-  await expect(admin.getByText(`${RESTAURANT}: reactivate done.`)).toBeVisible();
+  await expect(admin.getByText(`${RESTAURANT} is active again.`)).toBeVisible();
   await owner.goto('/branches');
   await expect(owner.getByRole('cell', { name: 'BLR-01' })).toBeVisible();
 });
@@ -2491,6 +2491,8 @@ test('staff type in a Swiggy order; a Zomato connection is approved and its part
 
   // The owner asks for a connection for the outlet.
   await nav.getByRole('link', { name: 'Integrations' }).click();
+  // The refused order is still typed in, so the page asks before it is lost.
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
   const card = owner.getByRole('region', { name: 'Zomato' });
   await card.getByLabel('Store id').fill('ZM-E2E-STORE');
   await card.getByLabel('Integration partner').fill('Test Partner');
@@ -2573,7 +2575,7 @@ test('the Super Admin gives the restaurant its own price and limit; the owner as
   await price.getByLabel('Percent').fill('20');
   await price.getByLabel('Reason').fill('Launch partner');
   await price.getByRole('button', { name: 'Save price' }).click();
-  await expect(panel.getByText('Price saved.')).toBeVisible();
+  await expect(admin.getByText('Price saved.')).toBeVisible();
   await expect(panel.getByRole('row', { name: /monthly/ })).toContainText('20% off');
 
   const outlets = panel.getByRole('row', { name: /Outlets/ });
@@ -2583,7 +2585,7 @@ test('the Super Admin gives the restaurant its own price and limit; the owner as
   await limitForm.getByLabel('Number').fill('7');
   await limitForm.getByLabel('Reason').fill('Chain of seven');
   await limitForm.getByRole('button', { name: 'Save' }).click();
-  await expect(panel.getByText('Outlets saved.')).toBeVisible();
+  await expect(admin.getByText('Outlets saved.')).toBeVisible();
   await expect(outlets).toContainText('own (Chain of seven)');
 
   // The owner sees the standard price beside their own, and their own outlet limit.
@@ -2600,7 +2602,7 @@ test('the Super Admin gives the restaurant its own price and limit; the owner as
   await admin.reload();
   await panel.getByLabel('Note').fill('Paid by bank transfer');
   await panel.getByRole('button', { name: 'Complete' }).click();
-  await expect(panel.getByText('Moved to Enterprise.')).toBeVisible();
+  await expect(admin.getByText('Moved to Enterprise.')).toBeVisible();
   await owner.reload();
   await expect(owner.getByRole('region', { name: 'Your plan', exact: true })).toContainText(
     'Enterprise',
@@ -2656,8 +2658,8 @@ test('the Super Admin fills in the company details and edits a policy; visitors 
 
   // Back to the starting text.
   await admin.getByRole('button', { name: 'Edit About DineGrid' }).click();
-  admin.once('dialog', (d) => void d.accept());
   await admin.getByRole('button', { name: 'Back to starting text' }).click();
+  await admin.getByRole('alertdialog').getByRole('button', { name: 'Use starting text' }).click();
   await expect(admin.getByRole('row', { name: /About DineGrid/ })).toContainText('Starting text');
 });
 

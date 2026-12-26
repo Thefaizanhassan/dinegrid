@@ -22,8 +22,8 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: var(--appbar-h);
-  padding: 0.35rem 0.75rem 0.35rem 1.25rem;
+  min-height: calc(var(--appbar-h) + env(safe-area-inset-top, 0px));
+  padding: calc(0.35rem + env(safe-area-inset-top, 0px)) 0.75rem 0.35rem 1.25rem;
   background: var(--guest-bg);
   border-bottom: 1px solid var(--guest-line);
 }
@@ -122,7 +122,6 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 .tabbar__item[aria-current='page'] {
   color: var(--guest-ink);
@@ -215,10 +214,10 @@
   color: var(--guest-on-primary, #fff);
   box-shadow: var(--shell-shadow);
   cursor: pointer;
-  transition: bottom 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.1, 1);
 }
 .help-fab--raised {
-  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 5.5rem);
+  transform: translateY(-4.5rem);
 }
 /* Tablets and desktops: the button sits beside the tab bar pill, clear of the basket. */
 @media (min-width: 42rem) {
@@ -227,6 +226,7 @@
     right: auto;
     left: calc(50% + 13rem + 0.75rem);
     bottom: calc(0.9rem + (var(--tabbar-h) - 3.5rem) / 2);
+    transform: none;
   }
 }
 
@@ -239,6 +239,7 @@
 .tabs__panel > .seat,
 .tabs__panel > .orders,
 .tabs__panel > .tracker,
+.tabs__panel > .game-corner,
 .tabs__panel > .empty {
   margin: 0 1.25rem;
 }
@@ -611,7 +612,6 @@
   grid-template-columns: auto 1fr;
   gap: 0.4rem 0.9rem;
   align-items: center;
-  margin-top: 0.9rem;
   padding: 0.9rem 1rem;
   border: 1px dashed var(--guest-line);
   border-radius: var(--shell-radius);

@@ -46,7 +46,11 @@ export function MyShift() {
         <h2 id="my-shift-title">{open ? 'You are at work' : 'Your shift'}</h2>
         <p className="small muted">
           {open ? `At ${open.branchName} since ${formatIst(open.startedAt)}. ` : ''}
-          {durationText(shift.weekMs)} worked in the last 7 days.
+          {shift.weekMs >= 60_000
+            ? `${durationText(shift.weekMs)} worked in the last 7 days.`
+            : open
+              ? ''
+              : 'Nothing worked in the last 7 days yet.'}
         </p>
       </div>
       {open?.viaDuty ? (

@@ -5,12 +5,14 @@ import { KitchenDoodles } from '../components/KitchenDoodles';
 import { Alert, TextField } from '../components/ui';
 import { api } from '../lib/api';
 import { useSubmit } from '../lib/forms';
+import { useTitle } from '../lib/title';
 
 /**
  * "Forgot password?" (D-227). The answer is the same whether or not the address has an
  * account; the email itself carries a one-time link that works for 30 minutes.
  */
 export function ForgotPasswordPage() {
+  useTitle('Forgot your password?');
   const [email, setEmail] = useState('');
   const [done, setDone] = useState<{ devUrl?: string } | null>(null);
   const { busy, errors, message, submit } = useSubmit();

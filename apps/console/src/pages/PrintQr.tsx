@@ -2,16 +2,18 @@ import type { FloorDto, TableDto } from '@dinegrid/shared';
 import { Link, useSearchParams } from 'react-router';
 import { QrCode } from '../components/QrCode';
 import { QrDownloadButton } from '../components/QrDownloadButton';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { Alert, PageHeader, LoadState } from '../components/ui';
 import { api } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { useClearView } from '../components/Toast';
 
 /**
  * Printable QR stickers for an outlet's active tables (`?outlet=`), or one table
  * (`&table=`). The browser's print dialog prints only the cards (see print styles).
  */
 export function PrintQrPage() {
+  useClearView();
   const { active } = useSession();
   const [params] = useSearchParams();
   const branchId = params.get('outlet') ?? '';
@@ -57,8 +59,7 @@ export function PrintQrPage() {
         </p>
       </div>
       {!branchId ? <Alert>Choose an outlet on the Tables page first.</Alert> : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {data.data && cards.length === 0 ? <p className="empty">No active tables to print.</p> : null}
       <div className="qr-sheet">
         {cards.map((t) => (

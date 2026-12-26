@@ -10,18 +10,18 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { Alert, PageHeader, LoadState, RefreshButton, Segmented } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { itemsAt, KITCHEN_STATUS_TEXT, kitchenActions, stationParam } from '../lib/kitchen';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
+import { useNotice } from '../components/Toast';
 
 /** Ages on the screen are worked out again this often. */
 const TICK_MS = 15_000;
 
-type Message = { kind: 'error' | 'success'; text: string } | null;
 type Move = (itemIds: string[], from: KitchenItemStatus, to: KitchenItemStatus) => Promise<void>;
 
 /**
@@ -36,7 +36,7 @@ export function KitchenPage() {
   const rights = { kitchen: can('kitchen.update'), serve: can('order.serve') };
   const [params, setParams] = useSearchParams();
   const requested = params.get('station');
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
 
   const data = useLoad(
     async (signal) => {
@@ -54,6 +54,7 @@ export function KitchenPage() {
       }
     },
     [branch?.id, requested],
+    { of: branch?.id },
   );
   const live = useBranchEvents(branch?.id, ORDER_EVENTS, () => data.refresh());
   const kitchen = data.data ?? null;
@@ -104,37 +105,25 @@ export function KitchenPage() {
   return (
     <>
       <PageHeader title="Kitchen">
-        {branch ? <LiveStatus status={live} /> : null}
-        {branch ? (
-          <button type="button" onClick={() => data.reload()} disabled={data.loading}>
-            Refresh
-          </button>
-        ) : null}
+        <LiveStatus status={live} off={!branch} />
+        <RefreshButton of={data} disabled={!branch} />
       </PageHeader>
       {picker}
       {branch && kitchen ? (
-        <div className="segmented" role="group" aria-label="Station">
-          {[
+        <Segmented
+          label="Station"
+          options={[
             ['all', 'All stations'] as const,
             ...kitchen.stations.map(
               (s) => [s.id, s.status === 'archived' ? `${s.name} (archived)` : s.name] as const,
             ),
             ...(kitchen.stations.length > 0 ? [['none', 'No station'] as const] : []),
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={station === value}
-              onClick={() => choose(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          ]}
+          value={station}
+          onChange={choose}
+        />
       ) : null}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {data.loading && !kitchen ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && kitchen ? (
         <>
           {kitchen.stations.length === 0 && can('branch.settings.manage') ? (

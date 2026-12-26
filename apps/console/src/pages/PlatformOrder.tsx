@@ -15,16 +15,17 @@ import {
   type PlatformPaymentStatus,
   type PlatformSource,
 } from '@dinegrid/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField, TextArea, TextField } from '../components/ui';
+import { Alert, PageHeader, SelectField, TextArea, TextField, LoadState } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { paiseFrom } from '../lib/channels';
 import { formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { FOOD_TYPE_LABELS } from '../lib/menu';
 import { useSession } from '../lib/session';
+import { useUnsavedWork } from '../lib/unsaved';
 
 /** One dish as staff type it: the menu dish it is (or none), and what the platform charged. */
 type Line = {
@@ -67,6 +68,7 @@ export function PlatformOrderPage() {
             .menu
         : null,
     [branch?.id],
+    { of: branch?.id },
   );
   const [source, setSource] = useState<PlatformSource>('zomato');
   const [otherName, setOtherName] = useState('');
@@ -88,6 +90,17 @@ export function PlatformOrderPage() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<OrderDto | null>(null);
   const attemptKey = useRef<string | null>(null);
+  // The form is long and sent from its end: go to where it says the order was sent.
+  const sentNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!saved) return;
+    window.scrollTo({ top: 0 });
+    sentNote.current?.focus({ preventScroll: true });
+  }, [saved]);
+  useUnsavedWork(
+    [externalId, customerName, customerPhone, total, note, staffNote].some((v) => v !== '') ||
+      lines.some((l) => l.dish !== '' || l.name !== '' || l.price !== ''),
+  );
 
   const dishes = useMemo(
     () =>
@@ -249,13 +262,14 @@ export function PlatformOrderPage() {
       </p>
       {picker}
       {saved ? (
-        <Alert kind="success">
-          Order #{saved.number} ({saved.platform?.name} {saved.platform?.externalOrderId}) is sent
-          to the kitchen. <Link to={`/orders?outlet=${saved.branchId}`}>See orders</Link>
-        </Alert>
+        <div ref={sentNote} tabIndex={-1}>
+          <Alert kind="success">
+            Order #{saved.number} ({saved.platform?.name} {saved.platform?.externalOrderId}) is sent
+            to the kitchen. <Link to={`/orders?outlet=${saved.branchId}`}>See orders</Link>
+          </Alert>
+        </div>
       ) : null}
-      {menu.loading ? <Loading /> : null}
-      {menu.error ? <Alert>{menu.error}</Alert> : null}
+      <LoadState of={menu} />
       {branch ? (
         <form
           className="card form platform-order"

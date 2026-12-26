@@ -10,7 +10,7 @@ import {
   type RealtimeEventType,
   type SessionBillingDto,
 } from '@dinegrid/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { BillOffers, EMPTY_OFFER, offerPending, type OfferForm } from '../components/BillOffers';
 import { BillHistory } from '../components/BillHistory';
@@ -18,7 +18,7 @@ import { BillPayments } from '../components/BillPayments';
 import { BillRefunds } from '../components/BillRefunds';
 import { useOutlet } from '../components/OutletPicker';
 import { UpiCode } from '../components/UpiCode';
-import { Alert, Loading, PageHeader, TextField } from '../components/ui';
+import { Alert, PageHeader, TextField, LoadState } from '../components/ui';
 import { api } from '../lib/api';
 import {
   billTitle,
@@ -64,6 +64,7 @@ export function BillsPage() {
         ? await api.get<BranchBillingDto>(`/tenant/branches/${branch.id}/billing`, signal)
         : null,
     [branch?.id],
+    { of: branch?.id },
   );
   const [version, setVersion] = useState(0);
   // Bills issued or paid here: the history below shows them at once.
@@ -93,10 +94,11 @@ export function BillsPage() {
   const tables = data.data?.tables ?? [];
   return (
     <>
-      <PageHeader title="Bills">{branch ? <LiveStatus status={live} /> : null}</PageHeader>
+      <PageHeader title="Bills">
+        <LiveStatus status={live} off={!branch} />
+      </PageHeader>
       {picker}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && data.data ? (
         <>
           <div className="bills">
@@ -177,7 +179,10 @@ export function BillsPage() {
                         <button
                           type="button"
                           className="link"
-                          onClick={() => choose(b.diningSessionId)}
+                          onClick={() => {
+                            choose(b.diningSessionId);
+                            window.scrollTo({ top: 0 });
+                          }}
                         >
                           {b.invoice?.number}
                         </button>
@@ -200,7 +205,7 @@ export function BillsPage() {
             version={version + changes}
             onOpen={(id) => {
               choose(id);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              window.scrollTo({ top: 0 });
             }}
           />
         </>
@@ -223,6 +228,7 @@ function SessionBill({
   const data = useLoad(
     (signal) => api.get<SessionBillingDto>(`/tenant/dining-sessions/${sessionId}/billing`, signal),
     [sessionId, version],
+    { of: sessionId },
   );
   const [discount, setDiscount] = useState<DiscountForm>(NO_DISCOUNT);
   const [scRemoved, setScRemoved] = useState(false);
@@ -294,14 +300,20 @@ function SessionBill({
     }
   }
 
-  if (data.loading && !view) return <Loading />;
-  if (data.error) return <Alert>{data.error}</Alert>;
-  if (!view) return null;
+  // On a phone the bill is below the list of tables: choosing a table goes to its bill.
+  const show = useCallback((bill: HTMLDivElement | null) => {
+    if (!bill || bill.getBoundingClientRect().top < window.innerHeight / 2) return;
+    bill.scrollIntoView({ block: 'start' });
+    bill.querySelector('h2')?.focus({ preventScroll: true });
+  }, []);
+
+  if (!view) return <LoadState of={data} />;
 
   const draft = view.draft;
   return (
-    <div className="bill-view">
-      <h2>
+    <div className="bill-view" ref={show}>
+      <LoadState of={data} />
+      <h2 tabIndex={-1}>
         Table {view.table.code}
         {view.sessionStatus === 'closed' ? <span className="small muted"> · closed</span> : null}
       </h2>

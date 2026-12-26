@@ -1,62 +1,16 @@
-import { AdminLegalPage } from './pages/admin/AdminLegal';
-import { LegalIndexPage, LegalPage } from './pages/Legal';
-import { createBrowserRouter, Link, Navigate } from 'react-router';
+import type { ComponentType } from 'react';
+import { createBrowserRouter, Link, Navigate, type RouteObject } from 'react-router';
 import { Layout } from './components/Layout';
 import { RequireAuth, RequireSuperAdmin, RequireTenant } from './components/guards';
 import { CONSOLE_HOME } from './lib/navigation';
-import { AccountPage } from './pages/Account';
-import { AcceptInvitePage } from './pages/AcceptInvite';
-import { ResetPasswordPage } from './pages/ResetPassword';
-import { ForgotPasswordPage } from './pages/ForgotPassword';
-import { VerifyEmailPage } from './pages/VerifyEmail';
-import { AddonGroupsPage } from './pages/AddonGroups';
-import { AssignmentsPage } from './pages/Assignments';
-import { AuditPage } from './pages/Audit';
-import { BranchesPage } from './pages/Branches';
-import { GuestMenuGalleryPage } from './pages/GuestMenuGallery';
-import { GuestMenuStudioPage } from './pages/GuestMenuStudio';
-import { QrStudioPage } from './pages/QrStudio';
-import { BrandingPage } from './pages/Branding';
-import { ReviewsPage } from './pages/Reviews';
-import { ChooseRestaurantPage } from './pages/ChooseRestaurant';
-import { DashboardPage } from './pages/Dashboard';
-import { HomePage } from './pages/Home';
-import { LoginPage } from './pages/Login';
-import { MenuPage } from './pages/Menu';
-import { MenuAvailabilityPage } from './pages/MenuAvailability';
-import { MenuItemPage } from './pages/MenuItem';
-import { MyTablesPage } from './pages/MyTables';
-import { CustomerPage, CustomersPage } from './pages/Customers';
-import { ReportsPage } from './pages/Reports';
-import { LoyaltyPage } from './pages/Loyalty';
-import { CounterPage } from './pages/Counter';
-import { KitchenPage } from './pages/Kitchen';
-import { StationsPage } from './pages/Stations';
-import { InventoryPage } from './pages/Inventory';
-import { OrdersPage } from './pages/Orders';
-import { PlatformOrderPage } from './pages/PlatformOrder';
-import { FloorPage } from './pages/Floor';
-import { OpenTablesPage } from './pages/OpenTables';
-import { PrintBillPage } from './pages/PrintBill';
-import { PrintQrPage } from './pages/PrintQr';
-import { RegisterPage } from './pages/Register';
-import { StaffPage } from './pages/Staff';
-import { SubscriptionPage } from './pages/Subscription';
-import { TablesPage } from './pages/Tables';
-import { BillingSettingsPage } from './pages/BillingSettings';
-import { OutletSettingsPage } from './pages/OutletSettings';
-import { IntegrationsPage } from './pages/Integrations';
-import { OnlinePaymentsPage } from './pages/OnlinePayments';
-import { AdminIntegrationsPage } from './pages/admin/AdminIntegrations';
-import { BillsPage } from './pages/Bills';
-import { TakeOrderPage } from './pages/TakeOrder';
-import { AdminAuditPage } from './pages/admin/AdminAudit';
-import { AdminPlansPage } from './pages/admin/AdminPlans';
-import { AdminTenantPage } from './pages/admin/AdminTenant';
-import { AdminGrowthPage } from './pages/admin/AdminGrowth';
-import { AdminTenantsPage } from './pages/admin/AdminTenants';
+import { useTitle } from './lib/title';
+import { Loading } from './components/ui';
+
+/** A page fetched the first time it is opened, so a phone at the pass loads only its own. */
+const page = (load: () => Promise<ComponentType>) => async () => ({ Component: await load() });
 
 function NotFound() {
+  useTitle('Page not found');
   return (
     <div className="center-page">
       <h1>Page not found</h1>
@@ -67,80 +21,275 @@ function NotFound() {
   );
 }
 
-export const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
-  { path: '/login', element: <LoginPage /> },
-  { path: '/register', element: <RegisterPage /> },
-  { path: '/accept-invite', element: <AcceptInvitePage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/verify-email', element: <VerifyEmailPage /> },
-  { path: '/legal', element: <LegalIndexPage /> },
-  { path: '/legal/:slug', element: <LegalPage /> },
+/**
+ * A page that broke, or whose files could not be fetched: the connection dropped, or a new
+ * version replaced them while this tab was open. Loading the page again fixes both.
+ */
+function PageError() {
+  useTitle('Something went wrong');
+  return (
+    <div className="center-page" role="alert">
+      <h1>This page did not open</h1>
+      <p>Check the connection, then load it again. If it keeps happening, tell DineGrid support.</p>
+      <div className="actions">
+        <button type="button" className="primary" onClick={() => window.location.reload()}>
+          Load again
+        </button>
+        <a className="button" href={CONSOLE_HOME}>
+          Go to the dashboard
+        </a>
+      </div>
+    </div>
+  );
+}
+
+const routes: RouteObject[] = [
+  { path: '/', lazy: page(() => import('./pages/Home').then((m) => m.HomePage)) },
+  { path: '/login', lazy: page(() => import('./pages/Login').then((m) => m.LoginPage)) },
+  { path: '/register', lazy: page(() => import('./pages/Register').then((m) => m.RegisterPage)) },
+  {
+    path: '/accept-invite',
+    lazy: page(() => import('./pages/AcceptInvite').then((m) => m.AcceptInvitePage)),
+  },
+  {
+    path: '/reset-password',
+    lazy: page(() => import('./pages/ResetPassword').then((m) => m.ResetPasswordPage)),
+  },
+  {
+    path: '/forgot-password',
+    lazy: page(() => import('./pages/ForgotPassword').then((m) => m.ForgotPasswordPage)),
+  },
+  {
+    path: '/verify-email',
+    lazy: page(() => import('./pages/VerifyEmail').then((m) => m.VerifyEmailPage)),
+  },
+  { path: '/legal', lazy: page(() => import('./pages/Legal').then((m) => m.LegalIndexPage)) },
+  { path: '/legal/:slug', lazy: page(() => import('./pages/Legal').then((m) => m.LegalPage)) },
   {
     element: <RequireAuth />,
     children: [
-      { path: '/choose-restaurant', element: <ChooseRestaurantPage /> },
+      {
+        path: '/choose-restaurant',
+        lazy: page(() => import('./pages/ChooseRestaurant').then((m) => m.ChooseRestaurantPage)),
+      },
       {
         element: <Layout />,
         children: [
-          { path: '/account', element: <AccountPage /> },
           {
+            path: '/account',
+            lazy: page(() => import('./pages/Account').then((m) => m.AccountPage)),
+          },
+          {
+            // The menu around a page that broke keeps working.
+            errorElement: <PageError />,
             element: <RequireTenant />,
             children: [
-              { path: CONSOLE_HOME, element: <DashboardPage /> },
-              { path: '/branches', element: <BranchesPage /> },
-              { path: '/tables', element: <TablesPage /> },
-              { path: '/tables/print', element: <PrintQrPage /> },
-              { path: '/assignments', element: <AssignmentsPage /> },
-              { path: '/my-tables', element: <MyTablesPage /> },
-              { path: '/counter', element: <CounterPage /> },
-              { path: '/take-order', element: <TakeOrderPage /> },
-              { path: '/bills', element: <BillsPage /> },
-              { path: '/bills/:id/print', element: <PrintBillPage /> },
-              { path: '/orders', element: <OrdersPage /> },
-              { path: '/orders/platform/new', element: <PlatformOrderPage /> },
-              { path: '/kitchen', element: <KitchenPage /> },
-              { path: '/stations', element: <StationsPage /> },
-              { path: '/inventory', element: <InventoryPage /> },
-              { path: '/floor', element: <FloorPage /> },
-              { path: '/open-tables', element: <OpenTablesPage /> },
-              { path: '/menu', element: <MenuPage /> },
-              { path: '/menu/items/new', element: <MenuItemPage /> },
-              { path: '/menu/items/:itemId', element: <MenuItemPage /> },
-              { path: '/menu/addon-groups', element: <AddonGroupsPage /> },
-              { path: '/menu-availability', element: <MenuAvailabilityPage /> },
-              { path: '/staff', element: <StaffPage /> },
-              { path: '/branding', element: <BrandingPage /> },
-              { path: '/reviews', element: <ReviewsPage /> },
-              { path: '/customers', element: <CustomersPage /> },
-              { path: '/customers/:id', element: <CustomerPage /> },
-              { path: '/loyalty', element: <LoyaltyPage /> },
-              { path: '/reports', element: <ReportsPage /> },
-              { path: '/guest-menu', element: <GuestMenuGalleryPage /> },
-              { path: '/guest-menu/studio', element: <GuestMenuStudioPage /> },
-              { path: '/qr-studio', element: <QrStudioPage /> },
-              { path: '/billing-settings', element: <BillingSettingsPage /> },
-              { path: '/outlet-settings', element: <OutletSettingsPage /> },
-              { path: '/online-payments', element: <OnlinePaymentsPage /> },
-              { path: '/integrations', element: <IntegrationsPage /> },
-              { path: '/subscription', element: <SubscriptionPage /> },
-              { path: '/audit', element: <AuditPage /> },
+              {
+                path: CONSOLE_HOME,
+                lazy: page(() => import('./pages/Dashboard').then((m) => m.DashboardPage)),
+              },
+              {
+                path: '/branches',
+                lazy: page(() => import('./pages/Branches').then((m) => m.BranchesPage)),
+              },
+              {
+                path: '/tables',
+                lazy: page(() => import('./pages/Tables').then((m) => m.TablesPage)),
+              },
+              {
+                path: '/tables/print',
+                lazy: page(() => import('./pages/PrintQr').then((m) => m.PrintQrPage)),
+              },
+              {
+                path: '/assignments',
+                lazy: page(() => import('./pages/Assignments').then((m) => m.AssignmentsPage)),
+              },
+              {
+                path: '/my-tables',
+                lazy: page(() => import('./pages/MyTables').then((m) => m.MyTablesPage)),
+              },
+              {
+                path: '/counter',
+                lazy: page(() => import('./pages/Counter').then((m) => m.CounterPage)),
+              },
+              {
+                path: '/take-order',
+                lazy: page(() => import('./pages/TakeOrder').then((m) => m.TakeOrderPage)),
+              },
+              {
+                path: '/bills',
+                lazy: page(() => import('./pages/Bills').then((m) => m.BillsPage)),
+              },
+              {
+                path: '/bills/:id/print',
+                lazy: page(() => import('./pages/PrintBill').then((m) => m.PrintBillPage)),
+              },
+              {
+                path: '/orders',
+                lazy: page(() => import('./pages/Orders').then((m) => m.OrdersPage)),
+              },
+              {
+                path: '/orders/platform/new',
+                lazy: page(() => import('./pages/PlatformOrder').then((m) => m.PlatformOrderPage)),
+              },
+              {
+                path: '/kitchen',
+                lazy: page(() => import('./pages/Kitchen').then((m) => m.KitchenPage)),
+              },
+              {
+                path: '/stations',
+                lazy: page(() => import('./pages/Stations').then((m) => m.StationsPage)),
+              },
+              {
+                path: '/inventory',
+                lazy: page(() => import('./pages/Inventory').then((m) => m.InventoryPage)),
+              },
+              {
+                path: '/floor',
+                lazy: page(() => import('./pages/Floor').then((m) => m.FloorPage)),
+              },
+              {
+                path: '/open-tables',
+                lazy: page(() => import('./pages/OpenTables').then((m) => m.OpenTablesPage)),
+              },
+              { path: '/menu', lazy: page(() => import('./pages/Menu').then((m) => m.MenuPage)) },
+              {
+                path: '/menu/items/new',
+                lazy: page(() => import('./pages/MenuItem').then((m) => m.MenuItemPage)),
+              },
+              {
+                path: '/menu/items/:itemId',
+                lazy: page(() => import('./pages/MenuItem').then((m) => m.MenuItemPage)),
+              },
+              {
+                path: '/menu/addon-groups',
+                lazy: page(() => import('./pages/AddonGroups').then((m) => m.AddonGroupsPage)),
+              },
+              {
+                path: '/menu-availability',
+                lazy: page(() =>
+                  import('./pages/MenuAvailability').then((m) => m.MenuAvailabilityPage),
+                ),
+              },
+              {
+                path: '/staff',
+                lazy: page(() => import('./pages/Staff').then((m) => m.StaffPage)),
+              },
+              {
+                path: '/branding',
+                lazy: page(() => import('./pages/Branding').then((m) => m.BrandingPage)),
+              },
+              {
+                path: '/reviews',
+                lazy: page(() => import('./pages/Reviews').then((m) => m.ReviewsPage)),
+              },
+              {
+                path: '/customers',
+                lazy: page(() => import('./pages/Customers').then((m) => m.CustomersPage)),
+              },
+              {
+                path: '/customers/:id',
+                lazy: page(() => import('./pages/Customers').then((m) => m.CustomerPage)),
+              },
+              {
+                path: '/loyalty',
+                lazy: page(() => import('./pages/Loyalty').then((m) => m.LoyaltyPage)),
+              },
+              {
+                path: '/reports',
+                lazy: page(() => import('./pages/Reports').then((m) => m.ReportsPage)),
+              },
+              {
+                path: '/guest-menu',
+                lazy: page(() =>
+                  import('./pages/GuestMenuGallery').then((m) => m.GuestMenuGalleryPage),
+                ),
+              },
+              {
+                path: '/guest-menu/studio',
+                lazy: page(() =>
+                  import('./pages/GuestMenuStudio').then((m) => m.GuestMenuStudioPage),
+                ),
+              },
+              {
+                path: '/qr-studio',
+                lazy: page(() => import('./pages/QrStudio').then((m) => m.QrStudioPage)),
+              },
+              {
+                path: '/billing-settings',
+                lazy: page(() =>
+                  import('./pages/BillingSettings').then((m) => m.BillingSettingsPage),
+                ),
+              },
+              {
+                path: '/outlet-settings',
+                lazy: page(() =>
+                  import('./pages/OutletSettings').then((m) => m.OutletSettingsPage),
+                ),
+              },
+              {
+                path: '/online-payments',
+                lazy: page(() =>
+                  import('./pages/OnlinePayments').then((m) => m.OnlinePaymentsPage),
+                ),
+              },
+              {
+                path: '/integrations',
+                lazy: page(() => import('./pages/Integrations').then((m) => m.IntegrationsPage)),
+              },
+              {
+                path: '/subscription',
+                lazy: page(() => import('./pages/Subscription').then((m) => m.SubscriptionPage)),
+              },
+              {
+                path: '/audit',
+                lazy: page(() => import('./pages/Audit').then((m) => m.AuditPage)),
+              },
             ],
           },
           {
             path: '/admin',
+            errorElement: <PageError />,
             element: <RequireSuperAdmin />,
             children: [
               // /admin on its own (typed or bookmarked) opens the first platform page.
               { index: true, element: <Navigate to="growth" replace /> },
-              { path: 'growth', element: <AdminGrowthPage /> },
-              { path: 'tenants', element: <AdminTenantsPage /> },
-              { path: 'tenants/:tenantId', element: <AdminTenantPage /> },
-              { path: 'plans', element: <AdminPlansPage /> },
-              { path: 'integrations', element: <AdminIntegrationsPage /> },
-              { path: 'legal', element: <AdminLegalPage /> },
-              { path: 'audit', element: <AdminAuditPage /> },
+              {
+                path: 'growth',
+                lazy: page(() =>
+                  import('./pages/admin/AdminGrowth').then((m) => m.AdminGrowthPage),
+                ),
+              },
+              {
+                path: 'tenants',
+                lazy: page(() =>
+                  import('./pages/admin/AdminTenants').then((m) => m.AdminTenantsPage),
+                ),
+              },
+              {
+                path: 'tenants/:tenantId',
+                lazy: page(() =>
+                  import('./pages/admin/AdminTenant').then((m) => m.AdminTenantPage),
+                ),
+              },
+              {
+                path: 'plans',
+                lazy: page(() => import('./pages/admin/AdminPlans').then((m) => m.AdminPlansPage)),
+              },
+              {
+                path: 'integrations',
+                lazy: page(() =>
+                  import('./pages/admin/AdminIntegrations').then((m) => m.AdminIntegrationsPage),
+                ),
+              },
+              {
+                path: 'legal',
+                lazy: page(() => import('./pages/admin/AdminLegal').then((m) => m.AdminLegalPage)),
+              },
+              {
+                path: 'audit',
+                lazy: page(() => import('./pages/admin/AdminAudit').then((m) => m.AdminAuditPage)),
+              },
             ],
           },
         ],
@@ -148,4 +297,12 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '*', element: <NotFound /> },
+];
+
+export const router = createBrowserRouter([
+  {
+    errorElement: <PageError />,
+    hydrateFallbackElement: <Loading />,
+    children: routes,
+  },
 ]);

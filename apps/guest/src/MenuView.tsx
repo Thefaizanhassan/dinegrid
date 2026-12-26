@@ -51,7 +51,7 @@ export function MenuView({
   }
 
   return (
-    <main className={`menu menu--${design.layout}`}>
+    <div className={`menu menu--${design.layout}`}>
       <div className="menu__tools">
         <input
           type="search"
@@ -112,7 +112,7 @@ export function MenuView({
       {open ? (
         <ItemDialog item={open} menu={menu} onAdd={onAdd} onClose={() => setOpenId(null)} />
       ) : null}
-    </main>
+    </div>
   );
 }
 

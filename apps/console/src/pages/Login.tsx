@@ -7,8 +7,10 @@ import { api } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 import { homeFor, safeNext } from '../lib/navigation';
 import { useSession } from '../lib/session';
+import { useTitle } from '../lib/title';
 
 export function LoginPage() {
+  useTitle('Sign in');
   const { me, refresh } = useSession();
   const navigate = useNavigate();
   const [params] = useSearchParams();

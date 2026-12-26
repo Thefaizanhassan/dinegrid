@@ -14,8 +14,15 @@ import { Icon } from './Icon';
 /** How often the bell asks for news (live hubs are per outlet; the bell is for all of them). */
 const POLL_MS = 15_000;
 
-/** Where a notification leads. */
-function notificationHref(n: StaffNotificationDto, kind: StaffNotificationKind = n.kind) {
+/**
+ * Where a notification leads: a page this person may open. My tables is for people who serve
+ * tables; a manager or the counter sees the same call on the floor.
+ */
+function notificationHref(
+  n: StaffNotificationDto,
+  servesTables: boolean,
+  kind: StaffNotificationKind = n.kind,
+) {
   const outlet = `?outlet=${n.branchId}`;
   switch (kind) {
     case 'order.new':
@@ -23,7 +30,7 @@ function notificationHref(n: StaffNotificationDto, kind: StaffNotificationKind =
     case 'assistance.requested':
     case 'order.ready':
     case 'table.assigned':
-      return `/my-tables${outlet}`;
+      return `${servesTables ? '/my-tables' : '/floor'}${outlet}`;
     case 'table.unstaffed':
       return `/assignments${outlet}`;
   }
@@ -104,21 +111,33 @@ export function NotificationBell({
   const { unread, items, load, markRead } = state;
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const { can } = useSession();
   const panel = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    box.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    // Tabbing past the last notification leaves the panel, so it closes.
+    const onFocus = (e: FocusEvent) => {
+      if (panel.current && !panel.current.contains(e.target as Node)) setOpen(false);
     };
     const onClick = (e: MouseEvent) => {
       if (panel.current && !panel.current.contains(e.target as Node)) setOpen(false);
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('mousedown', onClick);
+    window.addEventListener('focusin', onFocus);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onClick);
+      window.removeEventListener('focusin', onFocus);
     };
   }, [open]);
 
@@ -127,6 +146,7 @@ export function NotificationBell({
   return (
     <div className={`bell bell--${where}`} ref={panel}>
       <button
+        ref={button}
         type="button"
         className="bell__button"
         aria-expanded={open}
@@ -147,7 +167,14 @@ export function NotificationBell({
         </span>
       </button>
       {open ? (
-        <div className="bell__panel" id={panelId} role="dialog" aria-label="Notifications">
+        <div
+          ref={box}
+          tabIndex={-1}
+          className="bell__panel"
+          id={panelId}
+          role="dialog"
+          aria-label="Notifications"
+        >
           <div className="bell__head">
             <strong>Notifications</strong>
             <button
@@ -177,7 +204,7 @@ export function NotificationBell({
                       onClick={() => {
                         if (!n.readAt) void markRead({ ids: [n.id] });
                         setOpen(false);
-                        void navigate(notificationHref(n));
+                        void navigate(notificationHref(n, can('table.handover.own')));
                       }}
                     >
                       <span className="bell__title">{text.title}</span>

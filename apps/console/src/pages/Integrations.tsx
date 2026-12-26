@@ -12,14 +12,13 @@ import {
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField, TextArea, TextField } from '../components/ui';
+import { Alert, PageHeader, SelectField, TextArea, TextField, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useLoad } from '../lib/hooks';
+import { useNotice } from '../components/Toast';
 
 type View = { providers: ProviderDto[]; integrations: IntegrationDto[]; canStoreSecrets: boolean };
-type Notice = { kind: 'success' | 'info' | 'error'; text: string } | null;
-
 /**
  * Restaurant Settings → Integrations (D-216). Orders from Zomato and Swiggy reach DineGrid
  * only through an authorised integration partner; this page asks DineGrid support to turn
@@ -49,8 +48,7 @@ export function IntegrationsPage() {
           Zomato or Swiggy account.
         </p>
       </section>
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {view && !view.canStoreSecrets ? (
         <Alert kind="warning">
           This server cannot store connection secrets yet (its PAYMENT_CREDENTIALS_KEY secret is not
@@ -270,7 +268,7 @@ function Connection({
     [integration.id, integration.version],
   );
   const [secret, setSecret] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice>(null);
+  const setNotice = useNotice();
   const [busy, setBusy] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
   const [callback, setCallback] = useState(integration.callbackUrl ?? '');
@@ -298,7 +296,6 @@ function Connection({
   const live = integration.webhookUrl !== null;
   return (
     <div className="integration__connection">
-      {notice ? <Alert kind={notice.kind}>{notice.text}</Alert> : null}
       {secret ? (
         <Alert kind="info">
           <strong>Signing secret (shown once):</strong>{' '}

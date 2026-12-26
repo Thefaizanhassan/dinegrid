@@ -1,6 +1,7 @@
 import type { GuestStateDto, TableActionPlacement } from '@dinegrid/shared';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { sendJson } from './api';
+import { Sheet } from './Sheet';
 import { HelpPanel } from './HelpPanel';
 import { BellIcon, LeaveIcon, MenuIcon, OrdersIcon, TableIcon, UserIcon } from './icons';
 import { errorText } from './useGuest';
@@ -145,22 +146,16 @@ export function TableActionsSheet({
   onState: (state: GuestStateDto) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
-
-  async function leave() {
+  async function leave(close: () => void) {
     setBusy(true);
     setError(null);
     try {
       onState(await sendJson<GuestStateDto>('DELETE', '/guest/session'));
-      ref.current?.close();
+      close();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -169,62 +164,61 @@ export function TableActionsSheet({
   }
 
   return (
-    <dialog
-      ref={ref}
-      className={`sheet sheet--actions sheet--from-${placement}`}
-      aria-labelledby="actions-title"
+    <Sheet
+      labelledBy="actions-title"
+      className={`sheet--actions sheet--from-${placement}`}
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) ref.current?.close();
-      }}
     >
-      <div className="sheet__body">
-        <h2 id="actions-title">Table {tableCode}</h2>
-        {preview ? (
-          <p className="seat__hint">
-            This is a preview. Guests call a waiter, ask for the bill or leave the table from here.
-          </p>
-        ) : !joined ? (
-          <p className="seat__hint">Join the table first to call a waiter.</p>
-        ) : (
-          <>
-            <HelpPanel version={helpVersion} live={live} />
-            <div className="actions__leave">
-              {confirm ? (
-                <div
-                  className="seat__actions seat__actions--pair"
-                  role="group"
-                  aria-label="Leave the table?"
-                >
+      {(close) => (
+        <>
+          <h2 id="actions-title">Table {tableCode}</h2>
+          {preview ? (
+            <p className="seat__hint">
+              This is a preview. Guests call a waiter, ask for the bill or leave the table from
+              here.
+            </p>
+          ) : !joined ? (
+            <p className="seat__hint">Join the table first to call a waiter.</p>
+          ) : (
+            <>
+              <HelpPanel version={helpVersion} live={live} />
+              <div className="actions__leave">
+                {confirm ? (
+                  <div
+                    className="seat__actions seat__actions--pair"
+                    role="group"
+                    aria-label="Leave the table?"
+                  >
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy}
+                      onClick={() => void leave(close)}
+                    >
+                      {busy ? 'Leaving…' : 'Yes, leave'}
+                    </button>
+                    <button type="button" className="button" onClick={() => setConfirm(false)}>
+                      Stay
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    className="button"
-                    disabled={busy}
-                    onClick={() => void leave()}
+                    className="button button--quiet"
+                    onClick={() => setConfirm(true)}
                   >
-                    {busy ? 'Leaving…' : 'Yes, leave'}
+                    <LeaveIcon /> Leave table {tableCode}
                   </button>
-                  <button type="button" className="button" onClick={() => setConfirm(false)}>
-                    Stay
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  onClick={() => setConfirm(true)}
-                >
-                  <LeaveIcon /> Leave table {tableCode}
-                </button>
-              )}
-              {error ? <p role="alert">{error}</p> : null}
-            </div>
-          </>
-        )}
-        <button type="button" className="button sheet__close" onClick={() => ref.current?.close()}>
-          Close
-        </button>
-      </div>
-    </dialog>
+                )}
+                {error ? <p role="alert">{error}</p> : null}
+              </div>
+            </>
+          )}
+          <button type="button" className="button sheet__close" onClick={close}>
+            Close
+          </button>
+        </>
+      )}
+    </Sheet>
   );
 }

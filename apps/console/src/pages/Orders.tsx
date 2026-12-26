@@ -19,7 +19,14 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
-import { Alert, Loading, PageHeader, SelectField, TextField } from '../components/ui';
+import {
+  PageHeader,
+  SelectField,
+  TextField,
+  LoadState,
+  RefreshButton,
+  Segmented,
+} from '../components/ui';
 import { fulfilmentBadge, orderPlace, sourceBadge } from '../lib/channels';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatInr, formatSince } from '../lib/format';
@@ -27,10 +34,9 @@ import { useLoad } from '../lib/hooks';
 import { KITCHEN_STATUS_TEXT, ORDER_PROGRESS_TEXT } from '../lib/kitchen';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
+import { useNotice } from '../components/Toast';
 
 type Filter = (typeof ORDER_LIST_FILTERS)[number];
-type Message = { kind: 'error' | 'success'; text: string } | null;
-
 const FILTER_LABELS: Record<Filter, string> = {
   placed: 'New',
   confirmed: 'Confirmed',
@@ -62,7 +68,7 @@ export function OrdersPage() {
   const [filter, setFilter] = useState<Filter>('placed');
   const [source, setSource] = useState<OrderSource | ''>('');
   const [fulfilment, setFulfilment] = useState<Fulfilment | ''>('');
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const data = useLoad(
     async (signal) => {
       if (!branch) return null;
@@ -76,6 +82,7 @@ export function OrdersPage() {
       return { orders: res.orders, loadedAt: Date.now() };
     },
     [branch?.id, filter, source, fulfilment],
+    { of: branch?.id },
   );
   const [notice, setNotice] = useState<string | null>(null);
   const live = useBranchEvents(branch?.id, ORDER_EVENTS, (events) => {
@@ -106,35 +113,25 @@ export function OrdersPage() {
   return (
     <>
       <PageHeader title="Orders">
-        {branch ? <LiveStatus status={live} /> : null}
-        {branch && canCapture ? (
-          <Link className="button" to="/orders/platform/new">
+        <LiveStatus status={live} off={!branch} />
+        {canCapture ? (
+          <Link
+            className="button"
+            to={`/orders/platform/new${branch ? `?outlet=${branch.id}` : ''}`}
+          >
             Record platform order
           </Link>
         ) : null}
-        {branch ? (
-          <button type="button" onClick={() => data.reload()} disabled={data.loading}>
-            Refresh
-          </button>
-        ) : null}
+        <RefreshButton of={data} disabled={!branch} />
       </PageHeader>
       {picker}
       {branch ? (
-        <div className="segmented" role="group" aria-label="Show orders">
-          {ORDER_LIST_FILTERS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              onClick={() => {
-                setFilter(f);
-                setMessage(null);
-              }}
-            >
-              {FILTER_LABELS[f]}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Show orders"
+          options={ORDER_LIST_FILTERS.map((f) => [f, FILTER_LABELS[f]] as const)}
+          value={filter}
+          onChange={setFilter}
+        />
       ) : null}
       {branch ? (
         <div className="filters">
@@ -158,7 +155,6 @@ export function OrdersPage() {
           />
         </div>
       ) : null}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {notice ? (
         <p className="notice" role="status">
           {notice}{' '}
@@ -167,8 +163,7 @@ export function OrdersPage() {
           </button>
         </p>
       ) : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && data.data ? (
         data.data.orders.length === 0 ? (
           <p className="empty">
@@ -361,6 +356,7 @@ export function OrderCard({
           >
             <TextField
               label="Reason the guest will see"
+              autoFocus
               value={reason}
               required
               maxLength={ORDER_REJECT_REASON_MAX_LENGTH}

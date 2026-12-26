@@ -1,12 +1,14 @@
 import { PAYMENT_METHOD_LABELS, receiptRows, type BillDto } from '@dinegrid/shared';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { UpiCode } from '../components/UpiCode';
-import { Alert, Loading } from '../components/ui';
+import { Alert, LoadState } from '../components/ui';
 import { api } from '../lib/api';
 import { billTitle, customerText } from '../lib/bills';
 import { formatDateTime, formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { useTitle } from '../lib/title';
+import { useClearView } from '../components/Toast';
 
 /** Paper sizes the print view lays out for. */
 const SIZES = { a4: 'A4', '80mm': '80 mm roll' } as const;
@@ -18,14 +20,21 @@ type Size = keyof typeof SIZES;
  * prints; the browser's print dialog also saves it as a PDF.
  */
 export function PrintBillPage() {
+  useClearView();
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const size: Size = params.get('size') === '80mm' ? '80mm' : 'a4';
   const noteId = params.get('note');
   const { active } = useSession();
-  const data = useLoad((signal) => api.get<{ bill: BillDto }>(`/tenant/bills/${id}`, signal), [id]);
+  const data = useLoad(
+    (signal) => api.get<{ bill: BillDto }>(`/tenant/bills/${id}`, signal),
+    [id],
+    { of: id },
+  );
   const bill = data.data?.bill;
   const note = noteId ? bill?.creditNotes.find((n) => n.id === noteId) : undefined;
+
+  useTitle(note ? `Credit note ${note.number}` : bill ? billTitle(bill) : 'Print bill');
 
   return (
     <>
@@ -56,8 +65,7 @@ export function PrintBillPage() {
           Print
         </button>
       </div>
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {noteId && bill && !note ? <Alert>This credit note is not on this bill.</Alert> : null}
       {bill ? (
         <article className={`receipt receipt--${size}`} aria-label="Printable bill">

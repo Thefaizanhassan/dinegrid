@@ -9,7 +9,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField } from '../components/ui';
+import { Alert, PageHeader, SelectField, LoadState, RefreshButton } from '../components/ui';
 import { orderPlace } from '../lib/channels';
 import {
   arrivedOrders,
@@ -28,12 +28,11 @@ import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { OrderCard } from './Orders';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
+import { useNotice } from '../components/Toast';
 
 const LIVE_EVENTS = [...ORDER_EVENTS, ...DINING_EVENTS];
 /** Ages on the screen and the reminder chime are checked this often. */
 const TICK_MS = 15_000;
-
-type Message = { kind: 'error' | 'success'; text: string } | null;
 
 const MODE_TEXT: Record<OrderConfirmationMode, string> = {
   staff: 'Staff confirm each phone order before the kitchen gets it',
@@ -61,7 +60,7 @@ export function CounterPage() {
   const canAssign = can('table.assign');
   const board = useWaiterBoard(branch?.id, canAssign);
   const canManage = can('branch.settings.manage');
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const data = useLoad(
     async (signal) => {
       if (!branch) return null;
@@ -72,6 +71,7 @@ export function CounterPage() {
       return res.counter;
     },
     [branch?.id],
+    { of: branch?.id },
   );
   const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
   const counter = data.data ?? null;
@@ -159,17 +159,6 @@ export function CounterPage() {
     }
   }, [now, overdue.length, soundOn]);
 
-  // The waiting count in the browser tab, so it shows while staff use another tab.
-  useEffect(() => {
-    const before = document.title;
-    return () => {
-      document.title = before;
-    };
-  }, []);
-  useEffect(() => {
-    document.title = counterTitle(waiting.length);
-  }, [waiting.length]);
-
   const [saving, setSaving] = useState(false);
   async function changeMode(mode: OrderConfirmationMode) {
     if (!branch || !counter) return;
@@ -198,8 +187,9 @@ export function CounterPage() {
   const oldest = waiting[0];
   return (
     <>
-      <PageHeader title="Counter">
-        {branch ? <LiveStatus status={live} /> : null}
+      {/* The waiting count shows in the browser tab, for staff who use another tab. */}
+      <PageHeader title="Counter" tabTitle={counterTitle(waiting.length)}>
+        <LiveStatus status={live} off={!branch} />
         {branch && player.current.supported() ? (
           <button
             type="button"
@@ -210,11 +200,7 @@ export function CounterPage() {
             {soundOn ? 'Sound on' : 'Turn on sound'}
           </button>
         ) : null}
-        {branch ? (
-          <button type="button" onClick={() => data.reload()} disabled={data.loading}>
-            Refresh
-          </button>
-        ) : null}
+        <RefreshButton of={data} disabled={!branch} />
       </PageHeader>
       {picker}
       {branch && soundWanted && !soundReady ? (
@@ -225,9 +211,7 @@ export function CounterPage() {
       {branch && !player.current.supported() ? (
         <p className="small muted">This browser cannot play sound alerts.</p>
       ) : null}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && counter ? (
         <>
           <ul className="tiles" aria-label="Summary">

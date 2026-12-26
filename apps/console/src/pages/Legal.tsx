@@ -1,11 +1,12 @@
 import type { LegalPageDto, LegalPageSummaryDto } from '@dinegrid/shared';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { Alert, Loading } from '../components/ui';
+import { Alert, Loading, LoadState } from '../components/ui';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { Markdown } from '../lib/markdown';
+import { useTitle } from '../lib/title';
 
 /** Public legal and information pages (D-219), as the Super Admin last saved them. */
 function LegalShell({
@@ -47,6 +48,7 @@ function usePages() {
 }
 
 export function LegalIndexPage() {
+  useTitle('Legal and information');
   const pages = usePages();
   return (
     <LegalShell pages={pages.data?.pages}>
@@ -54,8 +56,7 @@ export function LegalIndexPage() {
       <p className="muted">
         How DineGrid works, what it does with data, and who is responsible for what.
       </p>
-      {pages.loading ? <Loading /> : null}
-      {pages.error ? <Alert>{pages.error}</Alert> : null}
+      <LoadState of={pages} />
       <ul className="legal-index">
         {(pages.data?.pages ?? []).map((p) => (
           <li key={p.slug}>
@@ -78,6 +79,7 @@ export function LegalPage() {
     [slug],
   );
   const notFound = page.error && !page.data;
+  useTitle(page.data?.page.title ?? (notFound ? 'Page not found' : 'Legal and information'));
   return (
     <LegalShell pages={pages.data?.pages}>
       {page.loading && !page.data ? <Loading /> : null}

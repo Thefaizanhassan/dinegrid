@@ -10,12 +10,14 @@ import {
   type ProfileDto,
 } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
-import { Alert, Loading, PageHeader, SelectField, TextArea, TextField } from '../components/ui';
+import { Alert, PageHeader, SelectField, TextArea, TextField, LoadState } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatBytes } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { useUnsavedWork } from '../lib/unsaved';
+import { useNotice } from '../components/Toast';
 
 type TextKey =
   | 'name'
@@ -63,8 +65,7 @@ export function BrandingPage() {
   const { can } = useSession();
   const canEdit = can('tenant.profile.manage');
   const load = useLoad((signal) => api.get<{ profile: ProfileDto }>('/tenant/profile', signal));
-  if (load.loading && !load.data) return <Loading />;
-  if (load.error || !load.data) return <Alert>{load.error ?? 'Could not load the profile.'}</Alert>;
+  if (!load.data) return <LoadState of={load} />;
   return (
     <ProfileEditor
       initial={load.data.profile}
@@ -87,7 +88,8 @@ function ProfileEditor({
   const [profile, setProfile] = useState(initial);
   const [base, setBase] = useState(() => toForm(initial));
   const [values, setValues] = useState(base);
-  const [notice, setNotice] = useState<string | null>(null);
+  const setMessage = useNotice();
+  useUnsavedWork(canEdit && values !== base);
   const [conflict, setConflict] = useState(false);
   const { busy, errors, message, submit } = useSubmit();
   const set = (key: keyof FormValues) => (e: { target: { value: string } }) =>
@@ -95,10 +97,10 @@ function ProfileEditor({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    setNotice(null);
+    setMessage(null);
     const diff = changes(base, values);
     if (Object.keys(diff).length === 0) {
-      setNotice('Nothing changed.');
+      setMessage({ kind: 'info', text: 'Nothing changed.' });
       return;
     }
     setConflict(false);
@@ -114,14 +116,13 @@ function ProfileEditor({
       const saved = toForm(res.profile);
       setBase(saved);
       setValues(saved);
-      setNotice('Profile saved.');
+      setMessage({ kind: 'success', text: 'Profile saved.' });
     });
   }
 
   return (
     <>
       <PageHeader title="Profile & branding" />
-      {notice ? <Alert kind="success">{notice}</Alert> : null}
       {!canEdit ? (
         <Alert kind="info">Only the owner and restaurant managers can change these.</Alert>
       ) : null}
@@ -235,25 +236,27 @@ function ProfileEditor({
                   setValues({ ...values, themeMode: e.target.value as FormValues['themeMode'] })
                 }
               />
-              <div className="actions">
-                <button type="submit" className="primary">
-                  {busy ? 'Saving…' : 'Save'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setValues({
-                      ...values,
-                      primaryColor: DEFAULT_BRANDING.primaryColor,
-                      accentColor: DEFAULT_BRANDING.accentColor,
-                      fontFamily: DEFAULT_BRANDING.fontFamily,
-                      themeMode: DEFAULT_BRANDING.themeMode,
-                    })
-                  }
-                >
-                  Default branding
-                </button>
-              </div>
+              {canEdit ? (
+                <div className="actions">
+                  <button type="submit" className="primary">
+                    {busy ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setValues({
+                        ...values,
+                        primaryColor: DEFAULT_BRANDING.primaryColor,
+                        accentColor: DEFAULT_BRANDING.accentColor,
+                        fontFamily: DEFAULT_BRANDING.fontFamily,
+                        themeMode: DEFAULT_BRANDING.themeMode,
+                      })
+                    }
+                  >
+                    Default branding
+                  </button>
+                </div>
+              ) : null}
             </fieldset>
           </form>
         </div>

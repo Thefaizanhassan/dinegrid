@@ -182,6 +182,8 @@ pnpm seed:demo
 |---|---|
 | [Setup and deployment](docs/setup-and-deployment.md) | Local setup, tables and migrations, which SQL runs where, Cloudflare deployment |
 | [Restaurant setup manual](docs/restaurant-setup-manual.md) | For owners: setting up step by step, every feature, what each role sees |
+| [Design standards](DESIGN.md) | Principles, tokens and shared components of the screens |
+| [UI/UX audit register](docs/ui-ux-audit.md) | What the December 2026 review found, fixed and left open |
 | [Database](docs/database.md) | Changing the schema, migration rules, rollback strategy |
 | [Architecture](docs/architecture.md) | Design, data model, security, roadmap |
 | [Checklist](docs/checklist.md) | What is done: migrations, endpoints, screens, tests |

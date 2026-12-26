@@ -82,9 +82,13 @@
     transform 0.12s ease,
     border-color 0.12s ease;
 }
-.games__pick:hover,
 .games__pick:focus-visible {
   border-color: var(--guest-primary, #b4471f);
+}
+@media (hover: hover) and (pointer: fine) {
+  .games__pick:hover {
+    border-color: var(--guest-primary, #b4471f);
+  }
 }
 .games__pick:active {
   transform: scale(0.97);

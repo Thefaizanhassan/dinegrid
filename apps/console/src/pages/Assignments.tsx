@@ -1,15 +1,14 @@
 import type { AssignableWaiterDto, TableAssignmentDto, TableDto } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField, TextField } from '../components/ui';
+import { Alert, PageHeader, SelectField, TextField, LoadState } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { DutyPanel, StaffingSettings, waiterLabel } from '../components/Staffing';
-
-type Message = { kind: 'error' | 'success'; text: string } | null;
+import { useNotice } from '../components/Toast';
 
 /** Assignments change here, on a waiter's phone (handover) and when tables are archived. */
 const LIVE_EVENTS = ['assignment.changed'] as const;
@@ -32,7 +31,7 @@ export function waiterOptions(waiters: AssignableWaiterDto[], placeholder: strin
 export function AssignmentsPage() {
   const { branch, picker } = useOutlet();
   const { active, can } = useSession();
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const data = useLoad(
     async (signal) => {
       if (!branch) return null;
@@ -45,6 +44,7 @@ export function AssignmentsPage() {
       return { ...tables, ...assignments, ...waiters };
     },
     [branch?.id],
+    { of: branch?.id },
   );
   const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
 
@@ -65,12 +65,10 @@ export function AssignmentsPage() {
   return (
     <>
       <PageHeader title="Waiter assignments">
-        {branch ? <LiveStatus status={live} /> : null}
+        <LiveStatus status={live} off={!branch} />
       </PageHeader>
       {picker}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && data.data ? (
         <>
           {data.data.waiters.length === 0 ? (

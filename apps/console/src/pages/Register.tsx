@@ -9,7 +9,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { KitchenDoodles } from '../components/KitchenDoodles';
-import { Alert, Loading, TextField } from '../components/ui';
+import { Alert, TextField, Segmented } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { formatInrShort } from '../lib/format';
 import { useSubmit } from '../lib/forms';
@@ -28,6 +28,7 @@ import {
 } from '../lib/plans';
 import { useSession } from '../lib/session';
 import { Turnstile, TURNSTILE_SITE_KEY } from '../lib/turnstile';
+import { useTitle } from '../lib/title';
 
 type SlugCheck = { slug: string; available: boolean; message?: string };
 
@@ -41,6 +42,7 @@ function slugify(name: string) {
 }
 
 export function RegisterPage() {
+  useTitle('Register your restaurant');
   const { me, refresh } = useSession();
   const navigate = useNavigate();
   const plans = useLoad((signal) => api.get<{ plans: PlanDto[] }>('/plans', signal));
@@ -157,19 +159,15 @@ export function RegisterPage() {
 
         <fieldset className="plans" aria-describedby={plan ? 'plan-summary' : undefined}>
           <legend>Plan</legend>
-          <div className="plans__period segmented" role="group" aria-label="Show prices">
-            {BILLING_PERIODS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={period === p}
-                onClick={() => choose({ period: p })}
-              >
-                {PERIOD_LABELS[p]}
-              </button>
-            ))}
+          <div className="plans__period">
+            <Segmented
+              label="Show prices"
+              options={BILLING_PERIODS.map((p) => [p, PERIOD_LABELS[p]] as const)}
+              value={period}
+              onChange={(p) => choose({ period: p })}
+            />
           </div>
-          {plans.loading && !plans.data ? <Loading label="Loading plans…" /> : null}
+          {plans.loading && !plans.data ? <PlansOutline /> : null}
           {plans.error ? (
             <div className="plans__error">
               <Alert>The plans could not be loaded. {plans.error}</Alert>
@@ -327,5 +325,20 @@ export function RegisterPage() {
         </p>
       </form>
     </div>
+  );
+}
+
+/** Holds the place of the plans while they load, so the fields below do not move. */
+function PlansOutline() {
+  return (
+    <>
+      <p className="visually-hidden" role="status">
+        Loading plans…
+      </p>
+      {[1, 2, 3].map((n) => (
+        <div key={n} className="plans__outline skeleton" aria-hidden="true" />
+      ))}
+      <div className="plans__outline plans__outline--summary skeleton" aria-hidden="true" />
+    </>
   );
 }

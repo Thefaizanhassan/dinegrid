@@ -5,7 +5,7 @@ import {
   type Permission,
 } from '@dinegrid/shared';
 import { describe, expect, it } from 'vitest';
-import { consoleNav, initials } from './nav';
+import { consoleNav, initials, pageAccess } from './nav';
 import { CONSOLE_HOME } from './navigation';
 
 function member(
@@ -33,7 +33,17 @@ function labels(groups: ReturnType<typeof consoleNav>): string[] {
 describe('the console navigation', () => {
   it('shows an owner every restaurant page, grouped by how a restaurant works', () => {
     const groups = consoleNav({ ...member('owner'), isSuperAdmin: false });
-    expect(groups.map((g) => g.title)).toEqual([null, 'Service', 'Menu', 'Restaurant', 'Account']);
+    expect(groups.map((g) => g.title)).toEqual([
+      null,
+      'Service',
+      'Menu',
+      'Guests',
+      'Stock & reports',
+      'Team',
+      'Restaurant',
+      'Settings',
+      'Account',
+    ]);
     expect(labels(groups)).toEqual([
       'Dashboard',
       'Counter',
@@ -47,23 +57,23 @@ describe('the console navigation', () => {
       'My tables',
       'Menu',
       'Menu availability',
-      'Outlets',
-      'Tables & QR',
-      'Kitchen stations',
-      'Inventory',
-      'Waiter assignments',
-      'Staff',
-      'Billing settings',
-      'Outlet settings',
-      'Online payments',
-      'Integrations',
-      'Profile & branding',
-      'Reports',
+      'Guest menu design',
       'Customers',
       'Loyalty & coupons',
       'Reviews & feedback',
-      'Guest menu design',
+      'Inventory',
+      'Reports',
+      'Staff',
+      'Waiter assignments',
+      'Outlets',
+      'Tables & QR',
       'QR code studio',
+      'Kitchen stations',
+      'Profile & branding',
+      'Outlet settings',
+      'Billing settings',
+      'Online payments',
+      'Integrations',
       'Subscription',
       'Activity log',
     ]);
@@ -134,6 +144,32 @@ describe('the console navigation', () => {
     const links = consoleNav({ ...member('owner'), isSuperAdmin: true }).flatMap((g) => g.links);
     expect(new Set(links.map((l) => l.to)).size).toBe(links.length);
     for (const l of links) expect(l.hint.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the menu an owner reads', () => {
+  const groups = consoleNav({ ...member('owner'), isSuperAdmin: false });
+  it('keeps every group short enough to scan', () => {
+    for (const g of groups) expect(g.links.length, String(g.title)).toBeLessThanOrEqual(9);
+  });
+  it('gives every page its own icon', () => {
+    const icons = groups.flatMap((g) => g.links.map((l) => l.icon));
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+});
+
+describe('opening a page by its address', () => {
+  it('follows the menu, and leaves pages outside it to themselves', () => {
+    const waiter = { ...member('waiter'), isSuperAdmin: false };
+    expect(pageAccess('/staff', waiter)).toEqual({ label: 'Staff', allowed: false });
+    expect(pageAccess('/my-tables', waiter)).toEqual({ label: 'My tables', allowed: true });
+    expect(pageAccess('/bills/b1/print', waiter)).toBeNull();
+    expect(pageAccess('/account', waiter)).toBeNull();
+  });
+  it('keeps a restaurant that is not active to its dashboard and plan', () => {
+    const pending = { ...member('owner', { tenantStatus: 'pending' }), isSuperAdmin: false };
+    expect(pageAccess('/orders', pending)?.allowed).toBe(false);
+    expect(pageAccess('/subscription', pending)?.allowed).toBe(true);
   });
 });
 

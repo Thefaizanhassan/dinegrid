@@ -12,12 +12,12 @@ import {
   type OrderDto,
   type OutletMenuDto,
 } from '@dinegrid/shared';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
 import { OrderCustomer } from '../components/OrderCustomer';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField } from '../components/ui';
+import { Alert, PageHeader, SelectField, LoadState, RefreshButton } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatInr } from '../lib/format';
 import { zodErrors, fieldErrors, type FieldErrors } from '../lib/forms';
@@ -32,6 +32,8 @@ import {
   type MenuItem,
 } from '../lib/pos';
 import { useSession } from '../lib/session';
+import { confirmAction, Dialog } from '../components/Dialog';
+import { useUnsavedWork } from '../lib/unsaved';
 
 type Loaded = { menu: OutletMenuDto; floor: FloorViewDto };
 
@@ -55,6 +57,16 @@ export function TakeOrderPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<{ order: OrderDto; waiter: string | null } | null>(null);
+  // Sending empties the order, so the button pressed is gone from under the finger: the
+  // answer takes its place, in sight and read out.
+  const sentNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sent) return;
+    sentNote.current?.scrollIntoView({ block: 'nearest' });
+    sentNote.current?.focus({ preventScroll: true });
+  }, [sent]);
+  // A basket not sent yet is work: leaving the page asks first.
+  useUnsavedWork(lines.length > 0);
   // One key per attempt: a retry after a lost answer cannot place the order twice.
   const attemptKey = useRef<string | null>(null);
 
@@ -68,6 +80,7 @@ export function TakeOrderPage() {
       return { menu: menu.menu, floor: floor.floor };
     },
     [branch?.id],
+    { of: branch?.id },
   );
   const menu = data.data?.menu ?? null;
   const tables = useMemo(
@@ -97,6 +110,16 @@ export function TakeOrderPage() {
     attemptKey.current = null;
     setError(null);
     setSent(null);
+  }
+
+  async function clear() {
+    const yes = await confirmAction({
+      title: 'Clear this order?',
+      body: `${dishCount(lines)} ${dishCount(lines) === 1 ? 'dish' : 'dishes'} will be taken off.`,
+      confirmLabel: 'Clear order',
+      danger: true,
+    });
+    if (yes) change([]);
   }
 
   function add(line: Omit<CartLine, 'key'>) {
@@ -172,15 +195,10 @@ export function TakeOrderPage() {
   return (
     <>
       <PageHeader title="Take order">
-        {branch ? (
-          <button type="button" onClick={() => data.reload()}>
-            Refresh menu
-          </button>
-        ) : null}
+        <RefreshButton of={data} label="Refresh menu" disabled={!branch} />
       </PageHeader>
       {picker}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && data.data && menu ? (
         <>
           <div className="toolbar">
@@ -193,15 +211,6 @@ export function TakeOrderPage() {
           </div>
           {tables.length === 0 ? (
             <p className="empty">This outlet has no tables yet. Add them on Tables &amp; QR.</p>
-          ) : null}
-          {sent ? (
-            <Alert kind="success">
-              Order #{sent.order.number} for table {sent.order.table?.code} is sent to the kitchen.{' '}
-              {sent.waiter
-                ? `${sent.waiter} is the table's waiter. `
-                : 'No waiter could be given this table: add a waiter to the outlet. '}
-              <Link to={`/orders?outlet=${branch.id}`}>See orders</Link>
-            </Alert>
           ) : null}
           <div className="pos">
             <section className="pos__menu" aria-labelledby="pos-menu-title">
@@ -266,6 +275,18 @@ export function TakeOrderPage() {
               aria-labelledby="pos-ticket-title"
             >
               <h2 id="pos-ticket-title">{table ? `Order for ${table.code}` : 'Order'}</h2>
+              {sent ? (
+                <div ref={sentNote} tabIndex={-1} className="pos__sent">
+                  <Alert kind="success">
+                    Order #{sent.order.number} for table {sent.order.table?.code} is sent to the
+                    kitchen.{' '}
+                    {sent.waiter
+                      ? `${sent.waiter} is the table's waiter. `
+                      : 'No waiter could be given this table: add a waiter to the outlet. '}
+                    <Link to={`/orders?outlet=${branch.id}`}>See orders</Link>
+                  </Alert>
+                </div>
+              ) : null}
               {lines.length === 0 ? (
                 <p className="muted small">Tap a dish to add it.</p>
               ) : (
@@ -359,7 +380,7 @@ export function TakeOrderPage() {
                 {sending ? 'Sending…' : 'Send to kitchen'}
               </button>
               {lines.length > 0 ? (
-                <button type="button" onClick={() => change([])}>
+                <button type="button" onClick={() => void clear()}>
                   Clear
                 </button>
               ) : null}
@@ -399,6 +420,7 @@ function DishChooser({
   const [quantity, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
+  const formId = useId();
   const line = {
     itemId: item.id,
     variantId,
@@ -426,11 +448,31 @@ function DishChooser({
   }
 
   return (
-    <div className="pos-chooser" role="dialog" aria-modal="true" aria-labelledby="chooser-title">
-      <form className="pos-chooser__panel card" onSubmit={submit}>
-        <h2 id="chooser-title">
+    <Dialog
+      title={
+        <>
           <FoodMark type={item.foodType} /> {item.name}
-        </h2>
+        </>
+      }
+      onClose={onCancel}
+      footer={
+        <>
+          {/* Said beside the button: the group it is about may be scrolled away. */}
+          {tried && problem ? (
+            <p className="field__error" role="alert">
+              {problem}
+            </p>
+          ) : null}
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="submit" form={formId} className="primary">
+            Add to order
+          </button>
+        </>
+      }
+    >
+      <form id={formId} className="pos-chooser" onSubmit={submit}>
         {item.variants.length > 1 ? (
           <fieldset className="pos-chooser__group">
             <legend>Size</legend>
@@ -508,17 +550,8 @@ function DishChooser({
             onChange={(e) => setNote(e.target.value)}
           />
         </label>
-        {tried && problem ? <p className="field__error">{problem}</p> : null}
-        <div className="pos-chooser__actions">
-          <button type="button" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" className="primary">
-            Add to order
-          </button>
-        </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
 

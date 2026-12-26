@@ -9,7 +9,7 @@ import {
   type ProviderDto,
 } from '@dinegrid/shared';
 import { useState } from 'react';
-import { Alert, Loading, PageHeader, SelectField, TextField } from '../../components/ui';
+import { Alert, PageHeader, SelectField, TextField, LoadState } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -67,7 +67,7 @@ export function AdminIntegrationsPage() {
           Off: no restaurant can ask for a connection, and orders sent to existing ones are refused
           until it is on again. Orders arrive only from authorised integration partners.
         </p>
-        {providers.loading ? <Loading /> : null}
+        <LoadState of={providers} />
         <ul className="admin-providers">
           {(providers.data?.providers ?? []).map((p) => (
             <li key={p.code}>
@@ -96,8 +96,7 @@ export function AdminIntegrationsPage() {
             ]}
           />
         </div>
-        {list.loading ? <Loading /> : null}
-        {list.error ? <Alert>{list.error}</Alert> : null}
+        <LoadState of={list} />
         {list.data && list.data.integrations.length === 0 ? (
           <p className="muted">No connections here.</p>
         ) : null}
@@ -142,8 +141,7 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const i = detail.data;
-  if (detail.loading) return <Loading />;
-  if (detail.error) return <Alert>{detail.error}</Alert>;
+  if (!detail.data) return <LoadState of={detail} />;
   if (!i) return null;
   const actions = (Object.keys(INTEGRATION_TRANSITIONS) as IntegrationAdminAction[]).filter((a) =>
     INTEGRATION_TRANSITIONS[a].from.includes(i.status),
@@ -169,6 +167,7 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
 
   return (
     <div className="admin-integration__detail">
+      <LoadState of={detail} />
       <dl className="integration__facts">
         <div>
           <dt>Restaurant</dt>

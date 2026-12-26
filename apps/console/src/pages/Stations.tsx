@@ -11,13 +11,12 @@ import { Link } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
 import { useOutlet } from '../components/OutletPicker';
 import { Icon } from '../components/Icon';
-import { Alert, Loading, PageHeader, SelectField, TextField } from '../components/ui';
+import { Alert, PageHeader, SelectField, TextField, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { fieldErrors } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { dishesByCategory, draftFrom, routeChanges, type RouteDraft } from '../lib/kitchen';
-
-type Message = { kind: 'error' | 'success'; text: string } | null;
+import { useNotice } from '../components/Toast';
 
 /**
  * Kitchen stations of one outlet and which station makes each dish (Task 3.3). Dishes with
@@ -45,12 +44,10 @@ function OutletStations({ branch }: { branch: BranchDto }) {
     (signal) => api.get<StationsDto>(`/tenant/branches/${branch.id}/stations`, signal),
     [],
   );
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [adding, setAdding] = useState(false);
 
-  if (data.loading && !data.data) return <Loading />;
-  if (data.error || !data.data)
-    return <Alert>{data.error ?? 'Could not load the stations.'}</Alert>;
+  if (!data.data) return <LoadState of={data} />;
   const { stations } = data.data;
 
   function updated(next: StationsDto | null, text: string) {
@@ -65,7 +62,7 @@ function OutletStations({ branch }: { branch: BranchDto }) {
 
   return (
     <>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <LoadState of={data} />
       <section className="panel" aria-labelledby="stations-title">
         <div className="section__head">
           <h2 id="stations-title">Stations at {branch.name}</h2>
@@ -369,12 +366,12 @@ function Routing({
     }
   }
 
-  if (menu.loading && !menu.data) return <Loading />;
-  if (menu.error || !menu.data) return <Alert>{menu.error ?? 'Could not load the menu.'}</Alert>;
+  if (!menu.data) return <LoadState of={menu} />;
   const groups = dishesByCategory(menu.data);
 
   return (
     <section aria-labelledby="routing-title">
+      <LoadState of={menu} />
       <h2 id="routing-title">Which station makes each dish</h2>
       {groups.length === 0 ? (
         <p className="muted">

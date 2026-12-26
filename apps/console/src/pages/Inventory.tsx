@@ -34,11 +34,12 @@ import { useOutlet } from '../components/OutletPicker';
 import {
   Alert,
   FilterSelect,
-  Loading,
   PageHeader,
   SelectField,
   StatusBadge,
   TextField,
+  LoadState,
+  Segmented,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDateTime, formatInr } from '../lib/format';
@@ -48,8 +49,9 @@ import { costText as costOf } from '../lib/purchasing';
 import { useSession } from '../lib/session';
 import { FoodCostReport } from './inventory/FoodCostReport';
 import { PurchaseOrders, Suppliers } from './inventory/Purchasing';
-import { FoodCost, gated, PlanGate, type Message } from './inventory/shared';
+import { FoodCost, gated, PlanGate } from './inventory/shared';
 import { ChangeForm, CountForm } from './inventory/StockForms';
+import { useNotice } from '../components/Toast';
 
 type Tab = 'stock' | 'orders' | 'food-cost' | 'ingredients' | 'recipes' | 'suppliers';
 const TAB_LABELS: Record<Tab, string> = {
@@ -78,13 +80,12 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader title="Inventory" />
-      <div className="segmented" role="group" aria-label="Show">
-        {TABS.map((t) => (
-          <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
-            {TAB_LABELS[t]}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Show"
+        options={TABS.map((t) => [t, TAB_LABELS[t]] as const)}
+        value={tab}
+        onChange={setTab}
+      />
       {tab === 'stock' || tab === 'orders' || tab === 'food-cost' ? picker : null}
       {tab === 'ingredients' ? (
         <Ingredients editable={shared} />
@@ -115,13 +116,12 @@ function OutletStock({ branch, manage }: { branch: BranchDto; manage: boolean })
       ),
     [],
   );
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [history, setHistory] = useState<string | null>(null);
   const [counting, setCounting] = useState(false);
   const [show, setShow] = useState<'all' | 'low'>('all');
 
-  if (data.loading && data.data === undefined) return <Loading />;
-  if (data.error) return <Alert>{data.error}</Alert>;
+  if (data.data === undefined) return <LoadState of={data} />;
   if (!data.data) return <PlanGate />;
   const { lines, totalValueMinor, lowCount } = data.data;
   const shown = show === 'low' ? lines.filter((l) => l.flag !== null) : lines;
@@ -133,7 +133,7 @@ function OutletStock({ branch, manage }: { branch: BranchDto; manage: boolean })
 
   return (
     <>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <LoadState of={data} />
       <section className="panel" aria-labelledby="stock-title">
         <div className="section__head">
           <h2 id="stock-title">Stock at {branch.name}</h2>
@@ -405,9 +405,7 @@ function Movements({ branch, line }: { branch: BranchDto; line: StockLineDto }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (first.loading && !first.data) return <Loading />;
-  if (first.error || !first.data)
-    return <Alert>{first.error ?? 'Could not load the history.'}</Alert>;
+  if (!first.data) return <LoadState of={first} />;
   const next = cursor === undefined ? first.data.nextCursor : cursor;
   const movements = [...first.data.movements, ...more];
 
@@ -480,7 +478,7 @@ function Ingredients({ editable }: { editable: boolean }) {
     (signal) => gated(api.get<IngredientsDto>(`/tenant/ingredients?status=${status}`, signal)),
     [status],
   );
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [adding, setAdding] = useState(false);
 
   function done(text: string) {
@@ -492,14 +490,13 @@ function Ingredients({ editable }: { editable: boolean }) {
     data.refresh();
   }
 
-  if (data.loading && data.data === undefined) return <Loading />;
-  if (data.error) return <Alert>{data.error}</Alert>;
+  if (data.data === undefined) return <LoadState of={data} />;
   if (!data.data) return <PlanGate />;
   const { ingredients } = data.data;
 
   return (
     <>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <LoadState of={data} />
       <section className="panel" aria-labelledby="ingredients-title">
         <div className="section__head">
           <h2 id="ingredients-title">Ingredients</h2>
@@ -764,17 +761,11 @@ function Recipes({ editable }: { editable: boolean }) {
       ),
     [],
   );
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [editing, setEditing] = useState<string | null>(null);
 
-  if ((data.loading && data.data === undefined) || ingredients.data === undefined) {
-    return data.error || ingredients.error ? (
-      <Alert>{data.error ?? ingredients.error}</Alert>
-    ) : (
-      <Loading />
-    );
-  }
-  if (data.error) return <Alert>{data.error}</Alert>;
+  if (data.data === undefined) return <LoadState of={data} />;
+  if (ingredients.data === undefined) return <LoadState of={ingredients} />;
   if (!data.data) return <PlanGate />;
   const { items, addonGroups, withoutRecipe } = data.data;
 
@@ -804,7 +795,7 @@ function Recipes({ editable }: { editable: boolean }) {
 
   return (
     <>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <LoadState of={data} />
       <section className="panel" aria-labelledby="recipes-title">
         <div className="section__head">
           <h2 id="recipes-title">Recipes</h2>

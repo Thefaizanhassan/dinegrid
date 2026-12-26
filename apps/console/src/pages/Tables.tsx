@@ -15,22 +15,22 @@ import { Icon } from '../components/Icon';
 import {
   Alert,
   FilterSelect,
-  Loading,
   PageHeader,
   Section,
   SelectField,
   StatusBadge,
   TextField,
+  LoadState,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useSubmit } from '../lib/forms';
-import { useLoad } from '../lib/hooks';
+import { useLoad, type Loadable } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import { CopyButton } from '../components/CopyButton';
+import { useNotice } from '../components/Toast';
+import { confirmAction } from '../components/Dialog';
 
 type Filter = 'active' | 'archived' | 'all';
-type Message = { kind: 'error' | 'success'; text: string } | null;
-
 /** Floors and tables of an outlet, each table with its QR code (Task 2.3). */
 export function TablesPage() {
   const { can } = useSession();
@@ -38,7 +38,7 @@ export function TablesPage() {
   const { branch, picker } = useOutlet();
   const [filter, setFilter] = useState<Filter>('active');
   const [addingTable, setAddingTable] = useState(false);
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
 
   const floors = useLoad(
     (signal) =>
@@ -46,6 +46,7 @@ export function TablesPage() {
         ? api.get<{ floors: FloorDto[] }>(`/tenant/branches/${branch.id}/floors?status=all`, signal)
         : Promise.resolve({ floors: [] }),
     [branch?.id],
+    { of: branch?.id },
   );
   const tables = useLoad(
     (signal) =>
@@ -56,6 +57,7 @@ export function TablesPage() {
           )
         : Promise.resolve({ tables: [] }),
     [branch?.id, filter],
+    { of: branch?.id },
   );
   const reload = () => {
     floors.reload();
@@ -82,14 +84,12 @@ export function TablesPage() {
         ) : null}
       </PageHeader>
       {picker}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {branch ? (
         <>
           <FloorsSection
             branchId={branch.id}
             floors={allFloors}
-            loading={floors.loading}
-            error={floors.error}
+            load={floors}
             canManage={canManage}
             onDone={done}
             onError={failed}
@@ -127,11 +127,10 @@ export function TablesPage() {
               onClose={() => setAddingTable(false)}
             />
           ) : null}
-          {canManage && activeFloors.length === 0 && !floors.loading ? (
+          {canManage && floors.data && activeFloors.length === 0 ? (
             <p className="empty">Add a floor first; every table belongs to one.</p>
           ) : null}
-          {tables.loading ? <Loading /> : null}
-          {tables.error ? <Alert>{tables.error}</Alert> : null}
+          <LoadState of={tables} />
           {tables.data && tables.data.tables.length === 0 ? (
             <p className="empty">No tables here yet.</p>
           ) : null}
@@ -155,16 +154,14 @@ export function TablesPage() {
 function FloorsSection({
   branchId,
   floors,
-  loading,
-  error,
+  load,
   canManage,
   onDone,
   onError,
 }: {
   branchId: string;
   floors: FloorDto[];
-  loading: boolean;
-  error: string | null;
+  load: Loadable;
   canManage: boolean;
   onDone: (text: string) => void;
   onError: (error: unknown) => void;
@@ -248,9 +245,10 @@ function FloorsSection({
           {add.message ? <Alert>{add.message}</Alert> : null}
         </form>
       ) : null}
-      {loading ? <Loading /> : null}
-      {error ? <Alert>{error}</Alert> : null}
-      {floors.length === 0 && !loading && !adding ? <p className="empty">No floors yet.</p> : null}
+      <LoadState of={load} />
+      {load.data !== undefined && load.data !== null && floors.length === 0 && !adding ? (
+        <p className="empty">No floors yet.</p>
+      ) : null}
       {floors.length > 0 ? (
         <ul className="plain floor-list">
           {floors.map((f) => (
@@ -408,14 +406,22 @@ function TablesTable({
   async function act(t: TableDto, action: 'archive' | 'restore' | 'qr/regenerate') {
     if (
       action === 'qr/regenerate' &&
-      !window.confirm(
-        `Make a new QR code for table ${t.code}? The code printed now stops working at once.`,
-      )
+      !(await confirmAction({
+        title: `Make a new QR code for table ${t.code}?`,
+        body: 'The code printed now stops working at once.',
+        confirmLabel: 'Make new code',
+        danger: true,
+      }))
     )
       return;
     if (
       action === 'archive' &&
-      !window.confirm(`Archive table ${t.code}? Its QR code stops working.`)
+      !(await confirmAction({
+        title: `Archive table ${t.code}?`,
+        body: 'Its QR code stops working.',
+        confirmLabel: 'Archive table',
+        danger: true,
+      }))
     )
       return;
     setBusy(true);

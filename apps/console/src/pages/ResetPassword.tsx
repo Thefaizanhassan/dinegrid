@@ -5,6 +5,7 @@ import { KitchenDoodles } from '../components/KitchenDoodles';
 import { Alert, TextField } from '../components/ui';
 import { api } from '../lib/api';
 import { useSubmit } from '../lib/forms';
+import { useTitle } from '../lib/title';
 
 /**
  * Setting a new password from an emailed "Forgot password?" link, or one DineGrid support
@@ -13,6 +14,7 @@ import { useSubmit } from '../lib/forms';
  * the POST body. Using the link signs the person out everywhere.
  */
 export function ResetPasswordPage() {
+  useTitle('Set a new password');
   const location = useLocation();
   const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
   const [values, setValues] = useState({ newPassword: '', confirm: '' });

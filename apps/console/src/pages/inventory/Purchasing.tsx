@@ -25,11 +25,11 @@ import { Icon } from '../../components/Icon';
 import {
   Alert,
   FilterSelect,
-  Loading,
   Section,
   SelectField,
   StatusBadge,
   TextField,
+  LoadState,
 } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime, formatInr, formatPhone } from '../../lib/format';
@@ -37,7 +37,8 @@ import { fieldErrors } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
 import { costText, orderMessage } from '../../lib/purchasing';
 import { useSession } from '../../lib/session';
-import { gated, PlanGate, useRequestId, type Message } from './shared';
+import { gated, PlanGate, useRequestId } from './shared';
+import { useNotice } from '../../components/Toast';
 
 function OrderStatus({ status }: { status: PurchaseOrderStatus }) {
   return (
@@ -60,12 +61,11 @@ export function PurchaseOrders({ branch, manage }: { branch: BranchDto; manage: 
       ),
     [show],
   );
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [creating, setCreating] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
 
-  if (data.loading && data.data === undefined) return <Loading />;
-  if (data.error) return <Alert>{data.error}</Alert>;
+  if (data.data === undefined) return <LoadState of={data} />;
   if (!data.data) return <PlanGate />;
   const { orders } = data.data;
 
@@ -76,7 +76,7 @@ export function PurchaseOrders({ branch, manage }: { branch: BranchDto; manage: 
 
   return (
     <>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <LoadState of={data} />
       <Section
         title={`Purchase orders for ${branch.name}`}
         description="What you ordered from suppliers. A delivery adds stock and averages the cost."
@@ -218,8 +218,7 @@ function OrderDetails({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (data.loading && !data.data) return <Loading />;
-  if (data.error || !data.data) return <Alert>{data.error ?? 'Could not load the order.'}</Alert>;
+  if (!data.data) return <LoadState of={data} />;
   const order = data.data;
 
   // The server answers with the order as it is now, so the next step never starts from old figures.
@@ -259,6 +258,7 @@ function OrderDetails({
   const receivable = order.status === 'sent' || order.status === 'part_received';
   return (
     <div className="purchase" role="region" aria-label={`Purchase order ${label}`}>
+      <LoadState of={data} />
       <p className="small muted">
         {order.supplier.phone ? `${formatPhone(order.supplier.phone)} · ` : ''}
         {order.sentAt ? `Sent ${formatDate(order.sentAt)}` : 'Not sent yet'}
@@ -405,8 +405,7 @@ function OrderForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (data.loading && !data.data) return <Loading />;
-  if (data.error || !data.data) return <Alert>{data.error ?? 'Could not load the form.'}</Alert>;
+  if (!data.data) return <LoadState of={data} />;
   const { suppliers, ingredients } = data.data;
   if (suppliers.length === 0 || ingredients.length === 0) {
     return (
@@ -688,11 +687,10 @@ export function Suppliers({ editable }: { editable: boolean }) {
       gated(api.get<{ suppliers: SupplierDto[] }>(`/tenant/suppliers?status=${status}`, signal)),
     [status],
   );
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [editing, setEditing] = useState<string | 'new' | null>(null);
 
-  if (data.loading && data.data === undefined) return <Loading />;
-  if (data.error) return <Alert>{data.error}</Alert>;
+  if (data.data === undefined) return <LoadState of={data} />;
   if (!data.data) return <PlanGate />;
   const { suppliers } = data.data;
 
@@ -713,7 +711,7 @@ export function Suppliers({ editable }: { editable: boolean }) {
 
   return (
     <>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
+      <LoadState of={data} />
       <Section
         title="Suppliers"
         actions={

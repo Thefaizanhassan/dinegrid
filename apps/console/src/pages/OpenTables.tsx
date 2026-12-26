@@ -4,18 +4,17 @@ import {
   type DiningSessionDto,
   type RealtimeEventType,
 } from '@dinegrid/shared';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { CloseTable } from '../components/CloseTable';
 import { useOutlet } from '../components/OutletPicker';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { PageHeader, LoadState, RefreshButton } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
-
-type Message = { kind: 'error' | 'success'; text: string } | null;
+import { useNotice } from '../components/Toast';
 
 /** Guests come and go, tables close, and the waiter column changes with assignments. */
 const LIVE_EVENTS: readonly RealtimeEventType[] = [...DINING_EVENTS, 'assignment.changed'];
@@ -32,7 +31,7 @@ export function OpenTablesPage() {
   const canBill = can('bill.manage');
   const canAssign = can('table.assign');
   const board = useWaiterBoard(branch?.id, canAssign);
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const data = useLoad(
     async (signal) => {
       if (!branch) return null;
@@ -43,6 +42,7 @@ export function OpenTablesPage() {
       return { sessions: res.sessions, loadedAt: Date.now() };
     },
     [branch?.id],
+    { of: branch?.id },
   );
   const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
 
@@ -59,17 +59,11 @@ export function OpenTablesPage() {
   return (
     <>
       <PageHeader title="Open tables">
-        {branch ? <LiveStatus status={live} /> : null}
-        {branch ? (
-          <button type="button" onClick={() => data.reload()} disabled={data.loading}>
-            Refresh
-          </button>
-        ) : null}
+        <LiveStatus status={live} off={!branch} />
+        <RefreshButton of={data} disabled={!branch} />
       </PageHeader>
       {picker}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && data.data ? (
         data.data.sessions.length === 0 ? (
           <p className="empty">
@@ -99,6 +93,7 @@ export function OpenTablesPage() {
                     session={s}
                     now={data.data?.loadedAt ?? Date.now()}
                     canClose={canClose}
+                    branchId={branch.id}
                     canBill={canBill}
                     onDone={done}
                     onError={failed}
@@ -130,6 +125,7 @@ function SessionRow({
   session: s,
   now,
   canClose,
+  branchId,
   canBill,
   onDone,
   onError,
@@ -139,6 +135,7 @@ function SessionRow({
   now: number;
   waiterControl: ReactNode;
   canClose: boolean;
+  branchId: string;
   canBill: boolean;
   onDone: (text: string) => void;
   onError: (error: unknown) => void;
@@ -177,6 +174,7 @@ function SessionRow({
         <td>
           <CloseTable
             sessionId={s.id}
+            branchId={branchId}
             code={s.table.code}
             canBill={canBill}
             onDone={onDone}

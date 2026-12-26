@@ -1,7 +1,16 @@
 import { chargesNote, type OutletMenuDto, type PublicTableDto } from '@dinegrid/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getJson, GuestApiError } from './api';
-import { addLine, itemCount, loadCart, priceCart, saveCart, type CartLine } from './cart';
+import {
+  addLine,
+  itemCount,
+  loadCart,
+  loadHere,
+  priceCart,
+  saveCart,
+  saveHere,
+  type CartLine,
+} from './cart';
 import { AfterServicePanel } from './AfterServicePanel';
 import { BillsPanel } from './BillsPanel';
 import { CartSheet } from './CartSheet';
@@ -71,6 +80,12 @@ export function App() {
   const guest = useGuest(state.kind === 'ready' && !preview && token !== null, tableVersion);
   const session = guest.state?.session ?? null;
   const joinedHere = tableId !== null && session?.diningSession.table.id === tableId;
+  // While the server is asked, go by the last visit: the join card does not flash in or out.
+  const [wasHere] = useState(() => token !== null && !preview && loadHere(token));
+  const known = guest.state !== null;
+  useEffect(() => {
+    if (token && !preview && known) saveHere(token, joinedHere);
+  }, [token, preview, known, joinedHere]);
 
   // While at this table, the staff's decisions and other guests' changes arrive by themselves.
   const live = useTableLive(joinedHere, (change) => {
@@ -90,8 +105,13 @@ export function App() {
       return next;
     });
   }, []);
+  const shownTab = useRef(tab);
   useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
     window.scrollTo({ top: tab === 'menu' ? menuScroll.current : 0 });
+    // Screen readers and keyboards continue in the section that was opened.
+    document.querySelector<HTMLElement>('main:not([hidden])')?.focus({ preventScroll: true });
   }, [tab]);
 
   /** `quietly`: a refresh in the background keeps the menu on screen if it fails. */
@@ -153,8 +173,11 @@ export function App() {
 
   if (state.kind === 'loading') {
     return (
-      <main className="guest guest--plain">
-        <p role="status">Loading the menu…</p>
+      <main className="guest guest--waiting">
+        <p className="visually-hidden" role="status">
+          Loading the menu…
+        </p>
+        <MenuOutline />
       </main>
     );
   }
@@ -225,10 +248,10 @@ export function App() {
         onAccount={() => setTab(tab === 'account' ? 'menu' : 'account')}
         onHelp={showHelp && d.tableActions === 'header' ? openActions : null}
       />
-      <main className="tabs__menu" hidden={tab !== 'menu'}>
+      <main className="tabs__menu" tabIndex={-1} hidden={tab !== 'menu'}>
         <view.Header restaurant={r} branch={branch} table={table} design={d} menu={state.menu} />
         {d.showPromo && r.promoMessage ? <p className="guest__promo">{r.promoMessage}</p> : null}
-        {joinedHere || tab !== 'menu' ? null : joinCard}
+        {joinedHere || (!known && wasHere) || tab !== 'menu' ? null : joinCard}
         <MenuView
           menu={state.menu}
           view={view}
@@ -257,7 +280,7 @@ export function App() {
         ) : null}
       </main>
       {tab === 'orders' ? (
-        <main className="tabs__panel" aria-label="Your orders">
+        <main className="tabs__panel" tabIndex={-1} aria-label="Your orders">
           {preview ? (
             <Empty title="Order tracking">
               This is a preview. After ordering, guests follow each order here: placed, confirmed,
@@ -298,7 +321,7 @@ export function App() {
         </main>
       ) : null}
       {tab === 'table' ? (
-        <main className="tabs__panel" aria-label={`Table ${table.code}`}>
+        <main className="tabs__panel" tabIndex={-1} aria-label={`Table ${table.code}`}>
           {joinCard}
           {joinedHere ? <BillsPanel version={tableVersion} themeColor={r.primaryColor} /> : null}
           {joinedHere ? <AfterServicePanel version={tableVersion} /> : null}
@@ -315,7 +338,7 @@ export function App() {
         </main>
       ) : null}
       {tab === 'account' ? (
-        <main className="tabs__panel" aria-label="Your account">
+        <main className="tabs__panel" tabIndex={-1} aria-label="Your account">
           {preview ? (
             <Empty title="Your account">
               This is a preview. Guests sign in here with a code sent to their phone, then see their
@@ -396,6 +419,20 @@ export function App() {
           onClose={() => setCartOpen(false)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** The shape of a menu, while it is on its way. */
+function MenuOutline() {
+  return (
+    <div className="outline" aria-hidden="true">
+      <span className="outline__bar" />
+      <span className="outline__title" />
+      <span className="outline__card" />
+      {Array.from({ length: 5 }, (_, i) => (
+        <span key={i} className="outline__dish" />
+      ))}
     </div>
   );
 }

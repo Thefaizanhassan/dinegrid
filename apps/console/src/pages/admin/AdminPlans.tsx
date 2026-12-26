@@ -6,14 +6,16 @@ import {
   type PlanFeature,
   type PlanLimit,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Alert, Loading, PageHeader, TextArea, TextField } from '../../components/ui';
+import { Alert, PageHeader, TextArea, TextField, LoadState } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatDate, formatInr, inputToMinor, minorToInput } from '../../lib/format';
 import { useSubmit } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
 import { FEATURE_LABELS } from '../../lib/plans';
+import { useUnsavedWork } from '../../lib/unsaved';
+import { useNotice } from '../../components/Toast';
 
 const LIMIT_LABELS: Record<PlanLimit, string> = {
   maxBranches: 'Outlets',
@@ -44,8 +46,7 @@ export function AdminPlansPage() {
         are set on its page.
       </p>
       <PlanRequests />
-      {load.loading && !load.data ? <Loading /> : null}
-      <Alert>{load.error}</Alert>
+      <LoadState of={load} />
       {editingPlan ? (
         <PlanForm
           key={editingPlan.id}
@@ -131,6 +132,9 @@ function PlanForm({
     isPublic: plan.isPublic,
     isPlaceholder: plan.isPlaceholder,
   });
+  const start = useRef(values);
+  useUnsavedWork(values !== start.current);
+  const setNotice = useNotice();
   const [priceErrors, setPriceErrors] = useState<Record<string, string>>({});
   const { busy, errors, message, submit } = useSubmit();
 
@@ -160,6 +164,7 @@ function PlanForm({
     };
     await submit(updatePlanSchema, body, async (input) => {
       await api.patch(`/platform/plans/${plan.id}`, input);
+      setNotice({ kind: 'success', text: `${values.name} saved.` });
       onSaved();
     });
   }
@@ -278,7 +283,7 @@ function PlanRequests() {
   const load = useLoad((signal) =>
     api.get<{ requests: PendingRequest[] }>('/platform/plan-requests', signal),
   );
-  if (load.error) return <Alert>{load.error}</Alert>;
+  if (load.error && !load.data) return <LoadState of={load} />;
   const requests = load.data?.requests ?? [];
   if (requests.length === 0) return null;
   return (

@@ -12,17 +12,30 @@ import {
   type MembershipRole,
   type RoleScope,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { ScopePicker } from '../components/ScopePicker';
-import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextField } from '../components/ui';
+import {
+  Alert,
+  PageHeader,
+  SelectField,
+  StatusBadge,
+  TextField,
+  LoadState,
+  FilterSearch,
+} from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDate, formatPhone } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import { CopyButton } from '../components/CopyButton';
+import { useNotice } from '../components/Toast';
+import { confirmAction, Dialog } from '../components/Dialog';
 
 type Data = { members: MemberDto[]; invitations: InvitationDto[]; branches: BranchDto[] };
+
+/** A list this long gets a search field. */
+const SEARCH_FROM = 8;
 
 export function StaffPage() {
   const { me, active, can } = useSession();
@@ -38,7 +51,8 @@ export function StaffPage() {
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<MemberDto | null>(null);
   const [created, setCreated] = useState<InvitationCreatedDto | null>(null);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [query, setQuery] = useState('');
+  const setMessage = useNotice();
   const [busy, setBusy] = useState(false);
 
   if (!me || !active) return null;
@@ -53,6 +67,10 @@ export function StaffPage() {
     s.allBranches
       ? 'All outlets'
       : s.branchIds.map((id) => branchName.get(id) ?? 'Archived outlet').join(', ');
+  const wanted = query.trim().toLowerCase();
+  const members = (data.data?.members ?? []).filter((m) =>
+    [m.displayName, m.email, ROLE_LABELS[m.role]].some((t) => t.toLowerCase().includes(wanted)),
+  );
   const canTouch = (m: MemberDto) => canManage && m.userId !== me.user.id && canAssign(actor, m);
 
   async function run(text: string, action: () => Promise<unknown>) {
@@ -69,10 +87,38 @@ export function StaffPage() {
     }
   }
 
+  async function disable(m: MemberDto) {
+    const yes = await confirmAction({
+      title: `Disable ${m.displayName}?`,
+      body: 'They are signed out of this restaurant.',
+      confirmLabel: 'Disable',
+      danger: true,
+    });
+    if (yes) {
+      await run(`${m.displayName} disabled.`, () =>
+        api.post(`/tenant/members/${m.membershipId}/disable`),
+      );
+    }
+  }
+
+  async function revoke(inv: InvitationDto) {
+    const yes = await confirmAction({
+      title: `Revoke the invitation for ${inv.name}?`,
+      body: 'The link they were sent stops working.',
+      confirmLabel: 'Revoke invitation',
+      danger: true,
+    });
+    if (yes) {
+      await run(`Invitation for ${inv.name} revoked.`, () =>
+        api.post(`/tenant/members/invitations/${inv.id}/revoke`),
+      );
+    }
+  }
+
   return (
     <>
       <PageHeader title="Staff">
-        {canManage && !inviting ? (
+        {canManage ? (
           <button
             type="button"
             className="primary"
@@ -85,10 +131,8 @@ export function StaffPage() {
           </button>
         ) : null}
       </PageHeader>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {created ? <InvitationLink created={created} restaurantName={active.tenantName} /> : null}
-      {data.loading && !data.data ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {inviting && data.data ? (
         <InviteForm
           actor={actor}
@@ -122,8 +166,23 @@ export function StaffPage() {
 
       {data.data ? (
         <>
-          <h2>Members</h2>
-          <table className="table table--stack">
+          <div className="section__head section__head--bare">
+            <h2>Members</h2>
+            {data.data.members.length > SEARCH_FROM ? (
+              <div className="section__actions">
+                <FilterSearch
+                  label="Find a member"
+                  placeholder="Name, email or role"
+                  value={query}
+                  onChange={setQuery}
+                />
+              </div>
+            ) : null}
+          </div>
+          {members.length === 0 ? (
+            <p className="empty">No member matches “{query.trim()}”.</p>
+          ) : null}
+          <table className="table table--stack staff-table">
             <thead>
               <tr>
                 <th>Name</th>
@@ -134,7 +193,7 @@ export function StaffPage() {
               </tr>
             </thead>
             <tbody>
-              {data.data.members.map((m) => (
+              {members.map((m) => (
                 <tr key={m.membershipId}>
                   <td>
                     {m.displayName}
@@ -153,21 +212,7 @@ export function StaffPage() {
                             <button type="button" disabled={busy} onClick={() => setEditing(m)}>
                               Edit
                             </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                if (
-                                  !window.confirm(
-                                    `Disable ${m.displayName}? They are signed out of this restaurant.`,
-                                  )
-                                )
-                                  return;
-                                void run(`${m.displayName} disabled.`, () =>
-                                  api.post(`/tenant/members/${m.membershipId}/disable`),
-                                );
-                              }}
-                            >
+                            <button type="button" disabled={busy} onClick={() => void disable(m)}>
                               Disable
                             </button>
                           </>
@@ -195,7 +240,7 @@ export function StaffPage() {
           <h2>Invitations</h2>
           {data.data.invitations.length === 0 ? <p className="empty">No invitations.</p> : null}
           {data.data.invitations.length > 0 ? (
-            <table className="table table--stack">
+            <table className="table table--stack staff-table">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -223,15 +268,7 @@ export function StaffPage() {
                     {canManage ? (
                       <td className="row-actions">
                         {inv.status === 'pending' && canAssign(actor, inv) ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              run(`Invitation for ${inv.name} revoked.`, () =>
-                                api.post(`/tenant/members/invitations/${inv.id}/revoke`),
-                              )
-                            }
-                          >
+                          <button type="button" disabled={busy} onClick={() => void revoke(inv)}>
                             Revoke
                           </button>
                         ) : null}
@@ -327,7 +364,9 @@ function InviteForm({
     allBranches: false,
     branchIds: [] as string[],
   });
+  const start = useRef(values);
   const { busy, errors, message, submit } = useSubmit();
+  const formId = useId();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -337,59 +376,66 @@ function InviteForm({
   }
 
   return (
-    <form className="panel" onSubmit={onSubmit} noValidate>
-      <h2>Invite staff</h2>
-      <Alert>{message}</Alert>
-      <TextField
-        label="Name"
-        autoComplete="off"
-        value={values.name}
-        error={errors.name}
-        onChange={(e) => setValues({ ...values, name: e.target.value })}
-      />
-      <TextField
-        label="Mobile number"
-        type="tel"
-        inputMode="tel"
-        autoComplete="off"
-        hint="For sending the invitation on WhatsApp"
-        value={values.phone}
-        error={errors.phone}
-        onChange={(e) => setValues({ ...values, phone: e.target.value })}
-      />
-      <TextField
-        label="Email (optional)"
-        type="email"
-        autoComplete="off"
-        hint="If given, we also email the invitation"
-        value={values.email}
-        error={errors.email}
-        onChange={(e) => setValues({ ...values, email: e.target.value })}
-      />
-      <SelectField
-        label="Role"
-        value={values.role}
-        error={errors.role}
-        options={options}
-        onChange={(e) => setValues({ ...values, role: e.target.value as MembershipRole })}
-      />
-      <ScopePicker
-        branches={branches}
-        allBranches={values.allBranches}
-        branchIds={values.branchIds}
-        allowAll={actor.allBranches}
-        error={errors.branchIds ?? errors.allBranches}
-        onChange={(scope) => setValues({ ...values, ...scope })}
-      />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create invitation'}
-        </button>
-        <button type="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    <Dialog
+      title="Invite staff"
+      dirty={values !== start.current}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" form={formId} className="primary" disabled={busy}>
+            {busy ? 'Creating…' : 'Create invitation'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={onSubmit} noValidate>
+        <Alert>{message}</Alert>
+        <TextField
+          label="Name"
+          autoComplete="off"
+          value={values.name}
+          error={errors.name}
+          onChange={(e) => setValues({ ...values, name: e.target.value })}
+        />
+        <TextField
+          label="Mobile number"
+          type="tel"
+          inputMode="tel"
+          autoComplete="off"
+          hint="For sending the invitation on WhatsApp"
+          value={values.phone}
+          error={errors.phone}
+          onChange={(e) => setValues({ ...values, phone: e.target.value })}
+        />
+        <TextField
+          label="Email (optional)"
+          type="email"
+          autoComplete="off"
+          hint="If given, we also email the invitation"
+          value={values.email}
+          error={errors.email}
+          onChange={(e) => setValues({ ...values, email: e.target.value })}
+        />
+        <SelectField
+          label="Role"
+          value={values.role}
+          error={errors.role}
+          options={options}
+          onChange={(e) => setValues({ ...values, role: e.target.value as MembershipRole })}
+        />
+        <ScopePicker
+          branches={branches}
+          allBranches={values.allBranches}
+          branchIds={values.branchIds}
+          allowAll={actor.allBranches}
+          error={errors.branchIds ?? errors.allBranches}
+          onChange={(scope) => setValues({ ...values, ...scope })}
+        />
+      </form>
+    </Dialog>
   );
 }
 
@@ -411,7 +457,9 @@ function MemberForm({
     allBranches: member.allBranches,
     branchIds: member.branchIds,
   });
+  const start = useRef(values);
   const { busy, errors, message, submit } = useSubmit();
+  const formId = useId();
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -422,32 +470,39 @@ function MemberForm({
   }
 
   return (
-    <form className="panel" onSubmit={onSubmit} noValidate>
-      <h2>Edit {member.displayName}</h2>
-      <Alert>{message}</Alert>
-      <SelectField
-        label="Role"
-        value={values.role}
-        error={errors.role}
-        options={roleOptions(actor)}
-        onChange={(e) => setValues({ ...values, role: e.target.value as MembershipRole })}
-      />
-      <ScopePicker
-        branches={branches}
-        allBranches={values.allBranches}
-        branchIds={values.branchIds}
-        allowAll={actor.allBranches}
-        error={errors.branchIds}
-        onChange={(scope) => setValues({ ...values, ...scope })}
-      />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save'}
-        </button>
-        <button type="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    <Dialog
+      title={`Edit ${member.displayName}`}
+      dirty={values !== start.current}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" form={formId} className="primary" disabled={busy}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={onSubmit} noValidate>
+        <Alert>{message}</Alert>
+        <SelectField
+          label="Role"
+          value={values.role}
+          error={errors.role}
+          options={roleOptions(actor)}
+          onChange={(e) => setValues({ ...values, role: e.target.value as MembershipRole })}
+        />
+        <ScopePicker
+          branches={branches}
+          allBranches={values.allBranches}
+          branchIds={values.branchIds}
+          allowAll={actor.allBranches}
+          error={errors.branchIds}
+          onChange={(scope) => setValues({ ...values, ...scope })}
+        />
+      </form>
+    </Dialog>
   );
 }

@@ -2,15 +2,17 @@ import { TENANT_STATUSES, type PlatformTenantDto } from '@dinegrid/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import {
-  Alert,
-  Loading,
+  LoadState,
   PageHeader,
   SelectField,
+  statusText,
   StatusBadge,
   TextField,
 } from '../../components/ui';
-import { errorMessage, request } from '../../lib/api';
+import { request } from '../../lib/api';
 import { formatDate } from '../../lib/format';
+import { useNotice } from '../../components/Toast';
+import { usePages } from '../../lib/pages';
 
 export function AdminTenantsPage() {
   // Left by the page of a restaurant that was just deleted (D-250).
@@ -19,38 +21,28 @@ export function AdminTenantsPage() {
     typeof state === 'object' && state && 'message' in state && typeof state.message === 'string'
       ? state.message
       : null;
+  const setNotice = useNotice();
+  useEffect(() => {
+    if (notice) setNotice({ kind: 'success', text: notice });
+  }, [notice, setNotice]);
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [tenants, setTenants] = useState<PlatformTenantDto[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  async function fetchPage(after: string | null) {
-    setLoading(true);
-    setError(null);
-    const params = new URLSearchParams({ limit: '50' });
-    if (status) params.set('status', status);
-    if (query) params.set('q', query);
-    if (after) params.set('cursor', after);
-    try {
+  const list = usePages(
+    async (cursor, signal) => {
+      const params = new URLSearchParams({ limit: '50' });
+      if (status) params.set('status', status);
+      if (query) params.set('q', query);
+      if (cursor) params.set('cursor', cursor);
       const { data, meta } = await request<{ tenants: PlatformTenantDto[] }>(
         'GET',
         `/platform/tenants?${params}`,
+        { signal },
       );
-      setTenants((prev) => (after ? [...prev, ...data.tenants] : data.tenants));
-      setCursor(meta.nextCursor ?? null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void fetchPage(null);
-  }, [status, query]);
+      return { items: data.tenants, next: meta.nextCursor ?? null };
+    },
+    [status, query],
+  );
 
   function onSearch(event: FormEvent) {
     event.preventDefault();
@@ -60,7 +52,6 @@ export function AdminTenantsPage() {
   return (
     <>
       <PageHeader title="Restaurants" />
-      {notice ? <Alert kind="success">{notice}</Alert> : null}
       <form className="toolbar" onSubmit={onSearch}>
         <TextField
           label="Search"
@@ -72,14 +63,14 @@ export function AdminTenantsPage() {
         <SelectField
           label="Status"
           value={status}
-          options={[['', 'All'], ...TENANT_STATUSES.map((s) => [s, s] as const)]}
+          options={[['', 'All'], ...TENANT_STATUSES.map((s) => [s, statusText(s)] as const)]}
           onChange={(e) => setStatus(e.target.value)}
         />
         <button type="submit">Search</button>
       </form>
-      <Alert>{error}</Alert>
-      {tenants.length === 0 && !loading ? <p className="empty">No restaurants match.</p> : null}
-      {tenants.length > 0 ? (
+      <LoadState of={list} />
+      {list.data && list.items.length === 0 ? <p className="empty">No restaurants match.</p> : null}
+      {list.items.length > 0 ? (
         <table className="table table--stack">
           <thead>
             <tr>
@@ -90,7 +81,7 @@ export function AdminTenantsPage() {
             </tr>
           </thead>
           <tbody>
-            {tenants.map((t) => (
+            {list.items.map((t) => (
               <tr key={t.id}>
                 <td>
                   <Link to={`/admin/tenants/${t.id}`}>{t.name}</Link>
@@ -109,10 +100,9 @@ export function AdminTenantsPage() {
           </tbody>
         </table>
       ) : null}
-      {loading ? <Loading /> : null}
-      {cursor && !loading ? (
-        <button type="button" onClick={() => fetchPage(cursor)}>
-          Load more
+      {list.next ? (
+        <button type="button" disabled={list.loading} onClick={list.more}>
+          {list.loading ? 'Loading…' : 'Load more'}
         </button>
       ) : null}
     </>

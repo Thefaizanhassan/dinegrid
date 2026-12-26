@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dateInputToEndOfDayIst,
+  formatInrCompact,
   formatPhone,
   formatSince,
   inputToMinor,
@@ -67,5 +68,22 @@ describe('formatPhone', () => {
     expect(formatPhone('+919876543210')).toBe('+91 98765 43210');
     expect(formatPhone('+447911123456')).toBe('+447911123456');
     expect(formatPhone(null)).toBe('Not given');
+  });
+});
+
+describe('formatInrCompact', () => {
+  it('uses thousands, lakh and crore, the way large amounts are read in India', () => {
+    expect([0, 86_000, 100_000, 1_240_000].map(formatInrCompact)).toEqual([
+      '₹0',
+      '₹860',
+      '₹1k',
+      '₹12.4k',
+    ]);
+    expect([9_994_900, 9_995_000, 904_210_000, 1_100_000_000].map(formatInrCompact)).toEqual([
+      '₹99.9k',
+      '₹1 lakh',
+      '₹90.4 lakh',
+      '₹1.1 crore',
+    ]);
   });
 });

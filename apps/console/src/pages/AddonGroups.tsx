@@ -9,18 +9,25 @@ import {
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
-import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextField } from '../components/ui';
+import {
+  Alert,
+  PageHeader,
+  SelectField,
+  StatusBadge,
+  TextField,
+  LoadState,
+} from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatInr, inputToMinor, minorToInput } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { FOOD_TYPE_LABELS, move, selectionRule } from '../lib/menu';
 import { loadCatalogue, useMenuEditor } from './Menu';
+import { useNotice } from '../components/Toast';
+import { confirmAction } from '../components/Dialog';
 
 type OptionRow = { key: number; id?: string; name: string; price: string; foodType: FoodType };
 type FormValues = { name: string; min: string; max: string; options: OptionRow[] };
-type Message = { kind: 'error' | 'success'; text: string } | null;
-
 let rowKey = 0;
 const nextKey = () => ++rowKey;
 const blankOption = (): OptionRow => ({ key: nextKey(), name: '', price: '0', foodType: 'veg' });
@@ -66,7 +73,7 @@ export function AddonGroupsPage() {
   const menu = useLoad(loadCatalogue, []);
   // null: no form open; 'new': adding; otherwise the group being edited.
   const [editing, setEditing] = useState<AddonGroupDto | 'new' | null>(null);
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [busy, setBusy] = useState(false);
 
   const groups = menu.data?.addonGroups ?? [];
@@ -83,7 +90,12 @@ export function AddonGroupsPage() {
   async function setArchived(group: AddonGroupDto, archive: boolean) {
     if (
       archive &&
-      !window.confirm(`Archive ${group.name}? Items that offer it will stop offering it.`)
+      !(await confirmAction({
+        title: `Archive ${group.name}?`,
+        body: 'Items that offer it will stop offering it.',
+        confirmLabel: 'Archive group',
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -114,7 +126,6 @@ export function AddonGroupsPage() {
         A group is a set of choices a guest can add to an item, such as Extra toppings or Choice of
         bread. Link groups to items on each item&apos;s page.
       </p>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {editing !== null ? (
         <GroupForm
           key={editing === 'new' ? 'new' : `${editing.id}:${editing.version}`}
@@ -127,8 +138,7 @@ export function AddonGroupsPage() {
           }}
         />
       ) : null}
-      {menu.loading ? <Loading /> : null}
-      {menu.error ? <Alert>{menu.error}</Alert> : null}
+      <LoadState of={menu} />
       {menu.data && groups.length === 0 ? <p className="empty">No add-on groups yet.</p> : null}
       {groups.length > 0 ? (
         <table className="table table--stack">

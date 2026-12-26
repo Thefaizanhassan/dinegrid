@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { OrderAreaPanel } from '../components/OrderAreaPanel';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { Alert, PageHeader, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
@@ -63,12 +63,11 @@ function Features({ branchId }: { branchId: string }) {
     }
   }
 
-  if (data.loading && !data.data) return <Loading />;
-  if (data.error) return <Alert>{data.error}</Alert>;
-  if (!data.data) return null;
+  if (!data.data) return <LoadState of={data} />;
   const { settings, hasUpi } = data.data;
   return (
     <>
+      <LoadState of={data} />
       <section className="panel billing-settings" aria-labelledby="bill-features-title">
         <h2 id="bill-features-title">Bills</h2>
         {error ? <Alert>{error}</Alert> : null}

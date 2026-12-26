@@ -6,6 +6,7 @@ import {
   type MenuItemDto,
 } from '@dinegrid/shared';
 import {
+  useEffect,
   useRef,
   useState,
   type FormEvent,
@@ -17,22 +18,23 @@ import { FoodMark } from '../components/FoodMark';
 import { Icon } from '../components/Icon';
 import {
   Alert,
+  FilterSearch,
   FilterSelect,
-  Loading,
   PageHeader,
   Section,
   StatusBadge,
   TextField,
+  LoadState,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { dropIndex, inOrder, moved, outletSummary, priceSummary } from '../lib/menu';
 import { useSession } from '../lib/session';
+import { useNotice } from '../components/Toast';
+import { confirmAction } from '../components/Dialog';
 
 type Filter = 'active' | 'archived' | 'all';
-type Message = { kind: 'error' | 'success'; text: string } | null;
-
 /**
  * Who may change the catalogue: `menu.manage` and work in every outlet (D-093). The API
  * checks the same; this only decides which buttons to show.
@@ -54,11 +56,13 @@ export function MenuPage() {
   const { canEdit, canSetAvailability } = useMenuEditor();
   const location = useLocation();
   const [filter, setFilter] = useState<Filter>('active');
-  const [message, setMessage] = useState<Message>(
-    typeof location.state?.message === 'string'
-      ? { kind: 'success', text: location.state.message as string }
-      : null,
-  );
+  const [query, setQuery] = useState('');
+  const setMessage = useNotice();
+  // What the page before this one did ("Dish added"), said once.
+  const arrived: unknown = location.state?.message;
+  useEffect(() => {
+    if (typeof arrived === 'string') setMessage({ kind: 'success', text: arrived });
+  }, [arrived, setMessage]);
   const menu = useLoad(loadCatalogue, []);
   const done = (text: string) => {
     setMessage({ kind: 'success', text });
@@ -67,18 +71,27 @@ export function MenuPage() {
   const failed = (error: unknown) => setMessage({ kind: 'error', text: errorMessage(error) });
 
   const categories = menu.data?.categories ?? [];
-  const items = (menu.data?.items ?? []).filter((i) => filter === 'all' || i.status === filter);
+  const categoryName = new Map(categories.map((c) => [c.id, c.name.toLowerCase()]));
+  const wanted = query.trim().toLowerCase();
+  const items = (menu.data?.items ?? []).filter(
+    (i) =>
+      (filter === 'all' || i.status === filter) &&
+      (wanted === '' ||
+        i.name.toLowerCase().includes(wanted) ||
+        (categoryName.get(i.categoryId) ?? '').includes(wanted)),
+  );
   const groupName = new Map((menu.data?.addonGroups ?? []).map((g) => [g.id, g.name]));
   const hasActiveCategory = categories.some((c) => c.status === 'active');
   const shown = categories.filter(
     (c) =>
-      items.some((i) => i.categoryId === c.id) || (filter !== 'archived' && c.status === 'active'),
+      items.some((i) => i.categoryId === c.id) ||
+      (wanted === '' && filter !== 'archived' && c.status === 'active'),
   );
 
   return (
     <>
       <PageHeader title="Menu">
-        {canEdit && hasActiveCategory ? (
+        {canEdit && (hasActiveCategory || !menu.data) ? (
           <Link className="button primary" to="/menu/items/new">
             Add item
           </Link>
@@ -98,9 +111,7 @@ export function MenuPage() {
           You can mark items sold out or not sold in your outlets under Availability by outlet.
         </Alert>
       ) : null}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {menu.loading ? <Loading /> : null}
-      {menu.error ? <Alert>{menu.error}</Alert> : null}
+      <LoadState of={menu} />
       {menu.data ? (
         <>
           <CategoriesSection
@@ -116,6 +127,12 @@ export function MenuPage() {
           <div className="section__head section__head--bare">
             <h2>Items</h2>
             <div className="section__actions">
+              <FilterSearch
+                label="Find an item"
+                placeholder="Item or category"
+                value={query}
+                onChange={setQuery}
+              />
               <FilterSelect
                 label="Show items"
                 value={filter}
@@ -143,7 +160,9 @@ export function MenuPage() {
             />
           ))}
           {items.length === 0 && hasActiveCategory ? (
-            <p className="empty">No items to show.</p>
+            <p className="empty">
+              {wanted === '' ? 'No items to show.' : `No item matches “${query.trim()}”.`}
+            </p>
           ) : null}
         </>
       ) : null}
@@ -442,7 +461,16 @@ function CategoryItems({
   const [busy, setBusy] = useState(false);
 
   async function setArchived(item: MenuItemDto, archive: boolean) {
-    if (archive && !window.confirm(`Archive ${item.name}? Guests will no longer see it.`)) return;
+    if (
+      archive &&
+      !(await confirmAction({
+        title: `Archive ${item.name}?`,
+        body: 'Guests will no longer see it.',
+        confirmLabel: 'Archive item',
+        danger: true,
+      }))
+    )
+      return;
     setBusy(true);
     try {
       await api.post(`/tenant/menu/items/${item.id}/${archive ? 'archive' : 'restore'}`);

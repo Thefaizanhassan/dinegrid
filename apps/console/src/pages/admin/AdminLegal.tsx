@@ -9,11 +9,14 @@ import {
 } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Alert, Loading, PageHeader, Section, TextArea, TextField } from '../../components/ui';
+import { Alert, PageHeader, Section, TextArea, TextField, LoadState } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
 import { Markdown } from '../../lib/markdown';
+import { confirmAction } from '../../components/Dialog';
+import { useUnsavedWork } from '../../lib/unsaved';
+import { useNotice } from '../../components/Toast';
 
 /**
  * Super Admin → Legal pages (D-219): the operator's company details, filled into every page,
@@ -36,8 +39,7 @@ export function AdminLegalPage() {
         legal advice: have it reviewed before you rely on it. Details you have not filled in show on
         the public pages as ⟦Label⟧ with a notice that the page is not final.
       </Alert>
-      {view.loading && !view.data ? <Loading /> : null}
-      {view.error ? <Alert>{view.error}</Alert> : null}
+      <LoadState of={view} />
       {view.data && page ? (
         <PageEditor
           key={page.slug}
@@ -117,18 +119,20 @@ function DetailsForm({
         string
       >,
   );
+  const [start, setStart] = useState(values);
+  useUnsavedWork(values !== start);
+  const setNotice = useNotice();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setSaved(false);
     try {
       onSaved(await api.put<AdminLegalDto>('/platform/legal/details', { values }));
-      setSaved(true);
+      setStart(values);
+      setNotice({ kind: 'success', text: 'Details saved.' });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -156,11 +160,6 @@ function DetailsForm({
           <button type="submit" className="button primary" disabled={busy}>
             {busy ? 'Saving…' : 'Save details'}
           </button>
-          {saved ? (
-            <span role="status" className="muted">
-              Details saved.
-            </span>
-          ) : null}
         </div>
         <Alert>{error}</Alert>
       </form>
@@ -179,6 +178,8 @@ function PageEditor({
 }) {
   const [title, setTitle] = useState(page.title);
   const [body, setBody] = useState(page.body);
+  useUnsavedWork(title !== page.title || body !== page.body);
+  const setNotice = useNotice();
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -188,6 +189,7 @@ function PageEditor({
     setError(null);
     try {
       onDone(await call());
+      setNotice({ kind: 'success', text: `${title} saved.` });
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -262,14 +264,18 @@ function PageEditor({
               type="button"
               className="button"
               disabled={busy}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Put “${page.title}” back to DineGrid’s starting text? Your edits are lost.`,
-                  )
+              onClick={() =>
+                void confirmAction({
+                  title: `Put “${page.title}” back to DineGrid’s starting text?`,
+                  body: 'Your edits are lost.',
+                  confirmLabel: 'Use starting text',
+                  danger: true,
+                }).then((yes) =>
+                  yes
+                    ? run(() => api.del<AdminLegalDto>(`/platform/legal/pages/${page.slug}`))
+                    : undefined,
                 )
-                  void run(() => api.del<AdminLegalDto>(`/platform/legal/pages/${page.slug}`));
-              }}
+              }
             >
               Back to starting text
             </button>

@@ -6,6 +6,7 @@ import {
   type RealtimeStatus,
 } from '@dinegrid/shared';
 import { useEffect, useRef, useState } from 'react';
+import { addToast } from './toasts';
 
 /** Events that arrive close together (a handover of ten tables) cause one refresh. */
 const COALESCE_MS = 250;
@@ -78,18 +79,25 @@ const STATUS_TEXT: Record<RealtimeStatus, string> = {
   stopped: 'Not live',
 };
 
-/** "Live" next to a page title, or why the page is not updating by itself. */
-export function LiveStatus({ status }: { status: RealtimeStatus }) {
+/**
+ * "Live" next to a page title, or that the page is not updating by itself. Pressing it says
+ * what that means: a tooltip cannot be read on a phone or with a keyboard.
+ */
+export function LiveStatus({ status, off = false }: { status: RealtimeStatus; off?: boolean }) {
+  const meaning =
+    status === 'live'
+      ? 'This page updates by itself.'
+      : 'Not updating by itself right now: changes by others may be missing. Use Refresh to see them.';
   return (
-    <span
+    <button
+      type="button"
       className={`live live--${status}`}
-      title={
-        status === 'live'
-          ? 'This page updates by itself.'
-          : 'Not updating by itself right now: changes by others may be missing.'
-      }
+      // No outlet yet: nothing to be live about, but its place in the header is kept.
+      style={off ? { visibility: 'hidden' } : undefined}
+      onClick={() => addToast({ id: 'live', kind: 'info', content: meaning })}
     >
-      {STATUS_TEXT[status]}
-    </span>
+      <span>{STATUS_TEXT[status]}</span>
+      <span className="visually-hidden">. {meaning}</span>
+    </button>
   );
 }

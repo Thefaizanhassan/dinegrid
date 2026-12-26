@@ -21,6 +21,26 @@ export function loadCart(qrToken: string): CartLine[] {
   }
 }
 
+const hereKey = (qrToken: string) => `${storageKey(qrToken)}:here`;
+
+/** Whether this phone was at the table when it last asked. A hint for the first paint only. */
+export function loadHere(qrToken: string): boolean {
+  try {
+    return window.localStorage.getItem(hereKey(qrToken)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function saveHere(qrToken: string, here: boolean) {
+  try {
+    if (here) window.localStorage.setItem(hereKey(qrToken), '1');
+    else window.localStorage.removeItem(hereKey(qrToken));
+  } catch {
+    // Without storage the join card may appear for a moment, as before.
+  }
+}
+
 export function saveCart(qrToken: string, lines: CartLine[]) {
   try {
     if (lines.length === 0) window.localStorage.removeItem(storageKey(qrToken));

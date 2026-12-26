@@ -1,5 +1,5 @@
 import { AUDIT_ACTIONS, type AuditAction, type AuditLogDto } from '@dinegrid/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import {
   ACTIVITY_GROUPS,
@@ -11,11 +11,12 @@ import {
   type ActivityGroup,
   type ActivityNames,
 } from '../lib/activity';
-import { request, errorMessage } from '../lib/api';
+import { request } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { AuditOrder } from './AuditOrder';
 import { Icon, type IconName } from './Icon';
-import { Alert, Loading, SelectField, TextField } from './ui';
+import { LoadState, SelectField, TextField } from './ui';
+import { usePages } from '../lib/pages';
 
 const GROUP_ICON: Record<ActivityGroup, IconName> = {
   orders: 'clipboard',
@@ -61,46 +62,40 @@ export function AuditTable({
   const platform = path.startsWith('/platform');
   const [action, setAction] = useState('');
   const [search, setSearch] = useState('');
-  const [entries, setEntries] = useState<AuditLogDto[]>([]);
-  const [names, setNames] = useState<ActivityNames>({});
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  async function fetchPage(after: string | null, replace: boolean) {
-    setLoading(true);
-    setError(null);
-    const params = new URLSearchParams({ limit: '50' });
-    if (action) params.set('action', action);
-    if (tenantId) params.set('tenantId', tenantId);
-    if (after) params.set('cursor', after);
-    try {
+  const list = usePages(
+    async (cursor, signal) => {
+      const params = new URLSearchParams({ limit: '50' });
+      if (action) params.set('action', action);
+      if (tenantId) params.set('tenantId', tenantId);
+      if (cursor) params.set('cursor', cursor);
       const { data, meta } = await request<{ entries: AuditLogDto[]; names?: ActivityNames }>(
         'GET',
         `${path}?${params}`,
+        { signal },
       );
-      setEntries((prev) => (replace ? data.entries : [...prev, ...data.entries]));
-      setNames((prev) => (replace ? (data.names ?? {}) : { ...prev, ...data.names }));
-      setCursor(meta.nextCursor ?? null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void fetchPage(null, true);
-  }, [action, path, tenantId]);
+      const names = data.names ?? {};
+      return {
+        items: data.entries.map((entry) => ({ entry, names })),
+        next: meta.nextCursor ?? null,
+      };
+    },
+    [action, path, tenantId],
+  );
+  const { items } = list;
 
   const days = useMemo(() => {
     const now = Date.now();
     const words = search.trim().toLowerCase();
     const out: {
       label: string;
-      items: { entry: AuditLogDto; who: string; a: ReturnType<typeof describeActivity> }[];
+      items: {
+        entry: AuditLogDto;
+        names: ActivityNames;
+        who: string;
+        a: ReturnType<typeof describeActivity>;
+      }[];
     }[] = [];
-    for (const entry of entries) {
+    for (const { entry, names } of items) {
       const a = describeActivity(entry, names);
       const who = entry.actorName ?? entry.actorEmail ?? 'System';
       if (words) {
@@ -116,11 +111,11 @@ export function AuditTable({
       }
       const label = dayLabel(entry.createdAt, now);
       const last = out.at(-1);
-      if (last && last.label === label) last.items.push({ entry, who, a });
-      else out.push({ label, items: [{ entry, who, a }] });
+      if (last && last.label === label) last.items.push({ entry, names, who, a });
+      else out.push({ label, items: [{ entry, names, who, a }] });
     }
     return out;
-  }, [entries, names, search]);
+  }, [items, search]);
 
   return (
     <>
@@ -139,8 +134,8 @@ export function AuditTable({
           onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      <Alert>{error}</Alert>
-      {days.length === 0 && !loading ? (
+      <LoadState of={list} />
+      {list.data && days.length === 0 ? (
         <p className="empty">
           {search ? 'Nothing loaded matches that search.' : 'No activity yet.'}
         </p>
@@ -149,7 +144,7 @@ export function AuditTable({
         <section className="activity-day" key={day.label}>
           <h2 className="activity-day__label">{day.label}</h2>
           <ol className="activity">
-            {day.items.map(({ entry, who, a }) => (
+            {day.items.map(({ entry, names, who, a }) => (
               <li
                 key={entry.id}
                 className={`activity__item${a.warning ? ' activity__item--warn' : ''}`}
@@ -200,10 +195,9 @@ export function AuditTable({
           </ol>
         </section>
       ))}
-      {loading ? <Loading /> : null}
-      {cursor && !loading ? (
-        <button type="button" onClick={() => fetchPage(cursor, false)}>
-          Load older activity
+      {list.next ? (
+        <button type="button" disabled={list.loading} onClick={list.more}>
+          {list.loading ? 'Loading…' : 'Load older activity'}
         </button>
       ) : null}
     </>

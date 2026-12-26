@@ -9,14 +9,15 @@ import { Link } from 'react-router';
 import { Icon, type IconName } from '../components/Icon';
 import { MyShift } from '../components/MyShift';
 import { UsageMeter } from '../components/UsageMeter';
-import { Alert, Loading, StatusBadge } from '../components/ui';
+import { Alert, StatusBadge, LoadState } from '../components/ui';
 import { api } from '../lib/api';
-import { formatDate, formatInr } from '../lib/format';
+import { formatDate, formatInr, formatInrCompact } from '../lib/format';
 import { useLoad } from '../lib/hooks';
 import { consoleNav } from '../lib/nav';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 import { SUBSCRIPTION_STATUS_TEXT, type SubscriptionView } from '../lib/subscription';
+import { useTitle } from '../lib/title';
 
 /** "Good evening", by the hour in India. */
 function greeting(now: number): string {
@@ -25,6 +26,7 @@ function greeting(now: number): string {
 }
 
 export function DashboardPage() {
+  useTitle('Dashboard');
   const { me, active, can, isSuperAdmin } = useSession();
   const canSeeSubscription = can('subscription.view');
   const sub = useLoad(
@@ -171,7 +173,9 @@ export function DashboardPage() {
                   const value = money ? (d.salesMinor ?? 0) : d.orders;
                   return (
                     <li key={d.day} className={i === days.length - 1 ? 'is-today' : undefined}>
-                      <span className="trend__value">{money ? formatInrShort(value) : value}</span>
+                      <span className="trend__value">
+                        {money ? formatInrCompact(value) : value}
+                      </span>
                       <span
                         className="trend__bar"
                         style={{ height: `${Math.max(3, (value / peak) * 100)}%` }}
@@ -194,7 +198,7 @@ export function DashboardPage() {
                     </span>
                     <strong>{s.orders}</strong>
                     {s.totalMinor !== null ? (
-                      <span className="small muted">{formatInrShort(s.totalMinor)}</span>
+                      <span className="small muted">{formatInrCompact(s.totalMinor)}</span>
                     ) : null}
                   </li>
                 ))}
@@ -203,7 +207,9 @@ export function DashboardPage() {
           ) : null}
         </section>
       ) : figures.error ? (
-        <Alert>{figures.error}</Alert>
+        <LoadState of={figures} />
+      ) : live && figures.loading ? (
+        <TodayPlaceholder money={can('report.financial.view')} />
       ) : null}
 
       <div className="dash-cards">
@@ -247,8 +253,7 @@ export function DashboardPage() {
                 Details →
               </Link>
             </div>
-            {sub.loading ? <Loading /> : null}
-            {sub.error ? <Alert>{sub.error}</Alert> : null}
+            <LoadState of={sub} />
             {view ? (
               <>
                 <p className="dash-card__lead">
@@ -353,6 +358,25 @@ export function DashboardPage() {
   );
 }
 
+/** The same boxes as the figures that are on their way, so nothing below moves. */
+function TodayPlaceholder({ money }: { money: boolean }) {
+  return (
+    <section className="today today--waiting">
+      <h2>Today at a glance</h2>
+      <p className="visually-hidden" role="status">
+        Loading…
+      </p>
+      <div className="stats" aria-hidden="true">
+        {Array.from({ length: money ? 4 : 2 }, (_, i) => (
+          <div key={i} className="stat skeleton" />
+        ))}
+      </div>
+      <div className="trend skeleton" aria-hidden="true" />
+      <div className="sources skeleton" aria-hidden="true" />
+    </section>
+  );
+}
+
 function Stat({
   icon,
   label,
@@ -390,10 +414,4 @@ function weekday(day: string, isToday: boolean): string {
   return isToday
     ? 'Today'
     : new Date(`${day}T12:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short' });
-}
-
-/** "₹12.4k", "₹860": short amounts for the chart. */
-function formatInrShort(minor: number): string {
-  const rupees = minor / 100;
-  return rupees >= 1000 ? `₹${(rupees / 1000).toFixed(1)}k` : `₹${Math.round(rupees)}`;
 }

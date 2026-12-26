@@ -17,12 +17,14 @@ import {
 } from '@dinegrid/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { Alert, PageHeader, LoadState, Segmented } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { downloadCanvas, drawTableCard, loadImage, slugForFile } from '../lib/qr-render';
 import { STAND_SIZES, drawStand } from '../lib/stand-render';
 import { useSession } from '../lib/session';
+import { useNotice } from '../components/Toast';
+import { useUnsavedWork } from '../lib/unsaved';
 
 type StudioTable = { id: string; code: string; url: string; outlet: string };
 
@@ -61,8 +63,7 @@ export function QrStudioPage() {
     return { design, profile, tables: lists.flat() };
   }, []);
 
-  if (loaded.loading && !loaded.data) return <Loading />;
-  if (!loaded.data) return <Alert>{loaded.error ?? 'Could not load the QR studio'}</Alert>;
+  if (!loaded.data) return <LoadState of={loaded} />;
   return (
     <Studio
       initial={loaded.data.design}
@@ -93,13 +94,14 @@ function Studio({
   const [tableId, setTableId] = useState(tables[0]?.id ?? '');
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const setMessage = useNotice();
   const standCanvas = useRef<HTMLCanvasElement>(null);
   const codeCanvas = useRef<HTMLCanvasElement>(null);
   const table = tables.find((t) => t.id === tableId) ?? tables[0];
   const issues = qrStyleIssues(design.qr);
   const readable = issues.length === 0;
   const changed = JSON.stringify(design) !== JSON.stringify(saved);
+  useUnsavedWork(canManage && changed);
   const textRatio = contrastRatio(design.stand.ink, design.stand.background);
   const sample: { url: string; tableCode: string } = table
     ? { url: table.url, tableCode: table.code }
@@ -207,7 +209,6 @@ function Studio({
         that table&apos;s menu: styling never changes where it points, and a style phones may not
         read cannot be saved or downloaded.
       </p>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {tables.length === 0 ? (
         <Alert kind="info">
           The previews use a sample code until you <Link to="/tables">add a table</Link>; downloads
@@ -517,20 +518,7 @@ function Choice<T extends string>({
   return (
     <div className="field choice-field">
       <span className="field__label">{label}</span>
-      <div className="segmented" role="radiogroup" aria-label={label}>
-        {options.map(([v, text]) => (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={value === v}
-            className={value === v ? 'is-active' : ''}
-            onClick={() => onChange(v)}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
+      <Segmented as="radio" label={label} options={options} value={value} onChange={onChange} />
     </div>
   );
 }

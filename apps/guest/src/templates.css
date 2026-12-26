@@ -448,8 +448,10 @@
 .tpl-neon-chaat .dish__photo {
   border-radius: 50%;
 }
-.tpl-neon-chaat .dish:hover {
-  background: var(--guest-card);
+@media (hover: hover) and (pointer: fine) {
+  .tpl-neon-chaat .dish:hover {
+    background: var(--guest-card);
+  }
 }
 .neon-dock {
   position: sticky;
@@ -703,8 +705,10 @@
 .tpl-thali-royale .thali-dish {
   align-items: flex-start;
 }
-.tpl-thali-royale .thali-dish:hover {
-  background: color-mix(in srgb, var(--guest-primary) 8%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .tpl-thali-royale .thali-dish:hover {
+    background: color-mix(in srgb, var(--guest-primary) 8%, transparent);
+  }
 }
 .thali-dish .food-mark {
   margin-top: 0.35rem;
@@ -962,10 +966,15 @@
   font-size: 0.8rem;
   text-transform: uppercase;
 }
-.slip__tabs a:hover,
 .slip__tabs a[aria-current='true'] {
   background: var(--guest-ink);
   color: var(--guest-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .slip__tabs a:hover {
+    background: var(--guest-ink);
+    color: var(--guest-primary);
+  }
 }
 .slip__tab-no {
   margin-right: 0.35rem;
@@ -1021,8 +1030,10 @@
   padding: 0.75rem;
   border-radius: 0;
 }
-.tpl-ticket-counter .ledger__row:hover {
-  background: color-mix(in srgb, var(--guest-primary) 25%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .tpl-ticket-counter .ledger__row:hover {
+    background: color-mix(in srgb, var(--guest-primary) 25%, transparent);
+  }
 }
 .ledger__no {
   font-family: var(--guest-font-display);

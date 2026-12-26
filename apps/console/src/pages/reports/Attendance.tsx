@@ -6,12 +6,13 @@ import {
   type ShiftDto,
 } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
-import { Alert, Loading, Section, SelectField, TextField } from '../../components/ui';
+import { Alert, Section, SelectField, TextField, LoadState } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useSubmit } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
 import { formatIst, istInputToMs, msToIstInput } from '../../lib/reports';
 import { useSession } from '../../lib/session';
+import { useNotice } from '../../components/Toast';
 
 type Outlet = { id: string; name: string };
 
@@ -30,9 +31,9 @@ export function Attendance({
   const { can } = useSession();
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const setMessage = useNotice();
   function saved(text: string) {
-    setMessage(text);
+    setMessage({ kind: 'success', text });
     setEditing(null);
     setAdding(false);
     onChanged();
@@ -49,7 +50,6 @@ export function Attendance({
         ) : null
       }
     >
-      {message ? <Alert kind="success">{message}</Alert> : null}
       {more ? <Alert kind="info">Only the latest 500 are shown. Choose fewer days.</Alert> : null}
       {adding ? (
         <AddShift outlets={outlets} onDone={saved} onCancel={() => setAdding(false)} />
@@ -182,8 +182,7 @@ function AddShift({ outlets, onDone, onCancel }: { outlets: Outlet[] } & Done) {
       onDone('The shift was added.');
     }
   }
-  if (members.loading) return <Loading />;
-  if (members.error) return <Alert>{members.error}</Alert>;
+  if (!members.data) return <LoadState of={members} />;
   return (
     <form className="form-grid report-form" onSubmit={(e) => void save(e)} noValidate>
       <SelectField

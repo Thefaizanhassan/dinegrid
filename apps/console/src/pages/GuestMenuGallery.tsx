@@ -8,7 +8,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DevicePreview } from '../components/DevicePreview';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { Alert, PageHeader, LoadState, Segmented } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { DEVICES, loadPreviewTables, type Device } from '../lib/designs';
 import { useLoad } from '../lib/hooks';
@@ -48,8 +48,7 @@ export function GuestMenuGalleryPage() {
     return { design, tables, profile };
   }, []);
 
-  if (data.loading && !data.data) return <Loading />;
-  if (!data.data) return <Alert>{data.error ?? 'Could not load the gallery'}</Alert>;
+  if (!data.data) return <LoadState of={data} />;
   const { design, tables, profile } = data.data;
   const brand = { primary: profile.primaryColor, accent: profile.accentColor };
   const live = design.published ?? defaultDesign();
@@ -93,6 +92,7 @@ export function GuestMenuGalleryPage() {
 
   return (
     <>
+      <LoadState of={data} />
       <PageHeader title="Guest menu templates">
         {canManage ? (
           <Link className="button" to="/guest-menu/studio">
@@ -148,20 +148,17 @@ export function GuestMenuGalleryPage() {
       ) : null}
 
       <div className="gallery__bar">
-        <div className="segmented" role="radiogroup" aria-label="Show templates">
-          {(['all', 'dark', 'light'] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="radio"
-              aria-checked={filter === f}
-              className={filter === f ? 'is-active' : ''}
-              onClick={() => setFilter(f)}
-            >
-              {f === 'all' ? 'All' : f === 'dark' ? 'Dark' : 'Light'}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          as="radio"
+          label="Show templates"
+          options={[
+            ['all', 'All'],
+            ['dark', 'Dark'],
+            ['light', 'Light'],
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
         <p className="small muted">
           {shown.length} of {TEMPLATES.length} templates · more are on the way
         </p>
@@ -319,19 +316,12 @@ export function DeviceTabs({
   onChange: (device: Device) => void;
 }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label="Preview size">
-      {(Object.keys(DEVICES) as Device[]).map((d) => (
-        <button
-          key={d}
-          type="button"
-          role="radio"
-          aria-checked={device === d}
-          className={device === d ? 'is-active' : ''}
-          onClick={() => onChange(d)}
-        >
-          {DEVICES[d].label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      as="radio"
+      label="Preview size"
+      options={(Object.keys(DEVICES) as Device[]).map((d) => [d, DEVICES[d].label] as const)}
+      value={device}
+      onChange={onChange}
+    />
   );
 }

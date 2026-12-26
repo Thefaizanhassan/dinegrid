@@ -21,6 +21,7 @@ import {
   msToDateInput,
 } from '../../lib/format';
 import { describePriceChange, remainingText, type SubscriptionView } from '../../lib/subscription';
+import { useNotice } from '../../components/Toast';
 
 const DAY_MS = 86_400_000;
 const PERIOD_OPTIONS = BILLING_PERIODS.map(
@@ -53,16 +54,16 @@ export function TenantPlanPanel({
 }) {
   const base = `/platform/tenants/${tenantId}/subscription`;
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const setNotice = useNotice();
   const [busy, setBusy] = useState(false);
 
   async function send(run: () => Promise<SubscriptionView>, message: string) {
     setBusy(true);
     setError(null);
-    setDone(null);
+    setNotice(null);
     try {
       onChange(await run());
-      setDone(message);
+      setNotice({ kind: 'success', text: message });
       return true;
     } catch (err) {
       setError(errorMessage(err));
@@ -79,7 +80,6 @@ export function TenantPlanPanel({
     <section className="card tenant-plan-panel" aria-labelledby="own-price-title">
       <h2 id="own-price-title">Price and limits for this restaurant</h2>
       {error ? <Alert>{error}</Alert> : null}
-      {done ? <Alert kind="success">{done}</Alert> : null}
       {pending ? (
         <PendingRequest
           planName={pending.planName}

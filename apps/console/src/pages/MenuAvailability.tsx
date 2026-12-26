@@ -9,10 +9,11 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { FoodMark } from '../components/FoodMark';
 import { useOutlet } from '../components/OutletPicker';
-import { Alert, Loading, PageHeader, SelectField } from '../components/ui';
+import { PageHeader, SelectField, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { AVAILABILITY_LABELS, priceSummary } from '../lib/menu';
+import { useNotice } from '../components/Toast';
 
 function stateIn(item: MenuItemDto, branchId: string): ItemAvailability {
   return item.outlets.find((o) => o.branchId === branchId)?.availability ?? 'available';
@@ -43,7 +44,7 @@ function OutletAvailability({ branch }: { branch: BranchDto }) {
     [],
   );
   const [saving, setSaving] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const setMessage = useNotice();
 
   async function change(item: MenuItemDto, availability: ItemAvailability) {
     setSaving(item.id);
@@ -69,8 +70,7 @@ function OutletAvailability({ branch }: { branch: BranchDto }) {
     }
   }
 
-  if (menu.loading && !menu.data) return <Loading />;
-  if (menu.error || !menu.data) return <Alert>{menu.error ?? 'Could not load the menu.'}</Alert>;
+  if (!menu.data) return <LoadState of={menu} />;
 
   const items = menu.data.items;
   const counts = ITEM_AVAILABILITY.map(
@@ -79,10 +79,10 @@ function OutletAvailability({ branch }: { branch: BranchDto }) {
 
   return (
     <>
+      <LoadState of={menu} />
       <p className="muted">
         {counts.map(([state, n]) => `${AVAILABILITY_LABELS[state]}: ${n}`).join(' · ')}
       </p>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {items.length === 0 ? <p className="empty">The menu has no items yet.</p> : null}
       {menu.data.categories.map((c) => {
         const inCategory = items.filter((i) => i.categoryId === c.id);

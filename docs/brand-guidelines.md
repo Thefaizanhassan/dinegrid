@@ -175,6 +175,7 @@ Rules:
 | Cards | 12 px (`--radius-md`) |
 | Large panels | 16 px (`--radius-lg`) |
 | Marketing tiles | 20 px (`--radius-xl`) |
+| Console buttons, tabs and menus | 8 px (`--radius`, the same as inputs) |
 | Buttons on the public site | Pill-shaped |
  
 **Shadow:** soft, warm and low (`--shadow-xs` to `--shadow-lg`). Use depth to separate layers, not to decorate.
@@ -235,11 +236,13 @@ Hero, A busy night (before and after), How it works, Kitchen, Floor, Billing and
  
 ### Layout
  
-- Navigation is grouped by **Service, Menu, Restaurant, Account**, with icons.
+- Navigation is grouped by the work it belongs to: **Service, Menu, Guests, Stock & reports, Team, Restaurant, Settings, Account**. Every page has its own icon, and a person sees only the groups their role needs.
+- The chosen outlet is remembered on the device and follows the person from page to page.
+- Three widths change the layout: 900 px (the sidebar becomes a slide-out menu), 760 px and 640 px (one column, cards instead of tables). Do not add others.
 - On phones the navigation becomes a slide-out menu. Waiter screens are designed phone-first.
 - Each page has a `PageHeader` with the title and its main action.
 - Sections use a `.section__head` with that section's actions.
-- Create forms appear on demand ("Add …" opens them); they are not always open.
+- Create and edit forms appear on demand ("Add …" or "Edit" opens them) in a `Dialog`, or in place when the list beside them must stay in view. They are never opened somewhere off screen.
 - Use the narrow form width for simple settings.
  
 ### Components
@@ -247,12 +250,16 @@ Hero, A busy night (before and after), How it works, Kitchen, Floor, Billing and
 | Pattern | Rule |
 |---|---|
 | Buttons | One primary (brand) per area; secondary is outlined; destructive is quiet (`quiet-danger`) until confirmed |
-| Segmented control | `.segmented` with `aria-pressed` for tabs inside a page (Stock / Ingredients / Recipes) |
+| Segmented control | `Segmented` for a choice of a few views (Stock / Ingredients / Recipes); on phones it scrolls sideways |
+| Dialog | `Dialog`, on the browser's own `<dialog>`: focus goes in and comes back, Escape closes it, and on phones it rises from the bottom |
+| Confirmation | `confirmAction` for anything that cannot be undone, with a verb on the button ("Make new code") and the safe answer first in focus. Never the browser's own box |
+| Unsaved work | `useUnsavedWork` asks before typed text or a basket is lost |
 | Tables | `.table`, with `table--stack` turning rows into labelled cards on phones; the actions column has `aria-label="Actions"` |
 | Fields | `TextField` / `SelectField` with a visible label, a hint below and the error under the field, from the server's `fields[].path` |
-| Feedback | `Alert` (success / error / info / warning) after an action, in words that state the result |
+| Feedback | The result of an action is a toast, in view wherever the page is scrolled to, in words that state the result. `Alert` is for something that stays true on the page (a warning, a failed load, a form's error) |
 | Status | `StatusBadge` with label and colour |
-| Empty and loading | Always present: a sentence that says what will appear and how to start |
+| Loading | `LoadState`: the first load holds the place of the content; later ones keep what is on the page and show only the thin bar at the top. A failed load says so and offers **Try again** |
+| Empty | Always present: a sentence that says what will appear and how to start |
 | Plan-gated screens | Show what the plan lacks and who can upgrade; the server enforces it too |
  
 ### Accessibility

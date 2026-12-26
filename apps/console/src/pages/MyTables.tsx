@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useOutlet } from '../components/OutletPicker';
 import { DutySwitch } from '../components/Staffing';
-import { Alert, Loading, PageHeader, SelectField, TextField } from '../components/ui';
+import { PageHeader, SelectField, TextField, LoadState, RefreshButton } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { formatDateTime, formatSince } from '../lib/format';
 import { useLoad } from '../lib/hooks';
@@ -24,8 +24,7 @@ import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { callsAt, callText, newCalls, readyLines, tableSummary } from '../lib/waiter';
 import { waiterOptions } from './Assignments';
-
-type Message = { kind: 'error' | 'success'; text: string } | null;
+import { useNotice } from '../components/Toast';
 
 const LIVE_EVENTS: readonly RealtimeEventType[] = [
   'assignment.changed',
@@ -46,7 +45,7 @@ const TICK_MS = 30_000;
 export function MyTablesPage() {
   const { active, can } = useSession();
   const { branch, picker } = useOutlet();
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const seen = useRef<string[] | null>(null);
@@ -63,6 +62,7 @@ export function MyTablesPage() {
       return { ...view.waiter, ...waiters };
     },
     [branch?.id],
+    { of: branch?.id },
   );
   const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
   const colleagues = (data.data?.waiters ?? []).filter(
@@ -127,12 +127,8 @@ export function MyTablesPage() {
   return (
     <>
       <PageHeader title="My tables">
-        {branch ? <LiveStatus status={live} /> : null}
-        {branch ? (
-          <button type="button" onClick={() => data.reload()}>
-            Refresh
-          </button>
-        ) : null}
+        <LiveStatus status={live} off={!branch} />
+        <RefreshButton of={data} disabled={!branch} />
       </PageHeader>
       {picker}
       {notice ? (
@@ -140,9 +136,7 @@ export function MyTablesPage() {
           New: {notice}
         </p>
       ) : null}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && view ? (
         <div className="waiter">
           {me ? (

@@ -4,8 +4,6 @@ import { Link } from 'react-router';
 import { ApiError } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
-export type Message = { kind: 'error' | 'success'; text: string } | null;
-
 /** Answers `null` when the restaurant's plan has no inventory, so the page can say so. */
 export async function gated<T>(load: Promise<T>): Promise<T | null> {
   try {

@@ -5,8 +5,10 @@ import { Alert, StatusBadge } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
+import { useTitle } from '../lib/title';
 
 export function ChooseRestaurantPage() {
+  useTitle('Choose a restaurant');
   const { me, refresh, isSuperAdmin } = useSession();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);

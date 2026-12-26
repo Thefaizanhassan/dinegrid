@@ -1,7 +1,7 @@
 import { changeText, type PlatformInsightsDto } from '@dinegrid/shared';
 import { Link } from 'react-router';
 import { DailyBars, MonthTable, Tile } from '../../components/Growth';
-import { Alert, Loading, PageHeader, StatusBadge } from '../../components/ui';
+import { PageHeader, StatusBadge, LoadState } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatInr } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -15,8 +15,7 @@ export function AdminGrowthPage() {
   const g = load.data?.insights;
 
   let body;
-  if (load.loading && !g) body = <Loading />;
-  else if (load.error || !g) body = <Alert>{load.error ?? 'Could not load the figures.'}</Alert>;
+  if (!g) body = <LoadState of={load} />;
   else {
     const sum = (key: 'orders' | 'salesMinor' | 'newRestaurants') =>
       g.days.reduce((total, d) => total + d[key], 0);

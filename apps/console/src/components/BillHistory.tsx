@@ -5,7 +5,7 @@ import { api, errorMessage } from '../lib/api';
 import { billStatusLabel, customerText } from '../lib/bills';
 import { formatDateTime, formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
-import { Alert, Loading, TextField } from './ui';
+import { TextField, LoadState, Alert } from './ui';
 
 type Filter = { from: string; to: string; search: string };
 const NO_FILTER: Filter = { from: '', to: '', search: '' };
@@ -91,8 +91,7 @@ export function BillHistory({
         />
         <button type="submit">Search</button>
       </form>
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {data.data && rows.length === 0 ? <p className="empty">No bill matches.</p> : null}
       {rows.length > 0 ? (
         <table className="table table--stack">
@@ -123,7 +122,7 @@ export function BillHistory({
                 <td className="num">{formatInr(b.dueMinor)}</td>
                 <td>{billStatusLabel(b)}</td>
                 <td className="row-actions">
-                  <Link className="button small" to={`/bills/${b.id}/print`}>
+                  <Link className="button small" to={`/bills/${b.id}/print?outlet=${branchId}`}>
                     Print
                   </Link>
                 </td>
@@ -132,7 +131,7 @@ export function BillHistory({
           </tbody>
         </table>
       ) : null}
-      {more.error ? <Alert>{more.error}</Alert> : null}
+      <Alert>{more.error}</Alert>
       {data.data?.hasMore ? (
         <button type="button" disabled={more.busy} onClick={() => void older()}>
           {more.busy ? 'Loading…' : 'Show older bills'}

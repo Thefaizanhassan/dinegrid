@@ -7,7 +7,7 @@ import {
 } from '@dinegrid/shared';
 import { useState } from 'react';
 import { UsageMeter } from '../components/UsageMeter';
-import { Alert, Loading, PageHeader, SelectField, StatusBadge, TextArea } from '../components/ui';
+import { Alert, PageHeader, SelectField, StatusBadge, TextArea, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDate, formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
@@ -50,9 +50,14 @@ export function SubscriptionPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  if (load.loading && !load.data) return <Loading />;
-  if (load.error || !load.data)
-    return <Alert>{load.error ?? 'Could not load the subscription.'}</Alert>;
+  if (!load.data) {
+    return (
+      <>
+        <PageHeader title="Subscription" />
+        <LoadState of={load} />
+      </>
+    );
+  }
   const { subscription: sub, status, pricing, limits, requests, upgrades } = load.data;
   const canChange = can('subscription.manage');
   const pending = requests.find((r) => r.status === 'pending');
@@ -105,6 +110,7 @@ export function SubscriptionPage() {
   return (
     <>
       <PageHeader title="Subscription" />
+      <LoadState of={load} />
       {!sub ? (
         <Alert kind="warning">This restaurant has no subscription. Contact DineGrid.</Alert>
       ) : null}

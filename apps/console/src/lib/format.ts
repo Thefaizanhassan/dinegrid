@@ -22,6 +22,17 @@ export function formatInrShort(minor: number): string {
   return minor % 100 === 0 ? inrWhole.format(minor / 100) : inr.format(minor / 100);
 }
 
+/** "₹860", "₹12.4k", "₹3.2 lakh", "₹1.1 crore": for charts, where the exact amount is near. */
+export function formatInrCompact(minor: number): string {
+  const rupees = Math.round(minor / 100);
+  const short = (n: number, unit: string) => `₹${Number(n.toFixed(1))}${unit}`;
+  const size = Math.abs(rupees);
+  if (size >= 9_995_000) return short(rupees / 10_000_000, ' crore');
+  if (size >= 99_950) return short(rupees / 100_000, ' lakh');
+  if (size >= 1000) return short(rupees / 1000, 'k');
+  return `₹${rupees}`;
+}
+
 export function formatDateTime(ms: number | null | undefined): string {
   return ms == null ? '—' : dateTime.format(new Date(ms));
 }

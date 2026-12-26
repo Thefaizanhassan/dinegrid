@@ -4,10 +4,12 @@ import {
   updateBranchSchema,
   type BranchDto,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { useSubmit } from '../lib/forms';
 import { Alert, SelectField, TextField } from './ui';
+import { useUnsavedWork } from '../lib/unsaved';
+import { Dialog } from './Dialog';
 
 const STATE_OPTIONS = [['', 'Choose a state'] as const, ...INDIAN_STATES] as const;
 
@@ -36,6 +38,9 @@ export function BranchForm({
   onCancel: () => void;
 }) {
   const [values, setValues] = useState(() => initial(branch));
+  const start = useRef(values);
+  const formId = useId();
+  useUnsavedWork(values !== start.current);
   const { busy, errors, message, submit } = useSubmit();
   const set = (key: keyof typeof values) => (e: { target: { value: string } }) =>
     setValues({ ...values, [key]: e.target.value });
@@ -63,71 +68,79 @@ export function BranchForm({
   }
 
   return (
-    <form className="panel form-grid" onSubmit={onSubmit} noValidate>
-      <h2>{branch ? `Edit ${branch.name}` : 'New outlet'}</h2>
-      <Alert>{message}</Alert>
-      <TextField
-        label="Outlet name"
-        value={values.name}
-        error={errors.name}
-        onChange={set('name')}
-      />
-      <TextField
-        label="Outlet code"
-        value={values.code}
-        error={errors.code}
-        hint="Short code such as BLR-01"
-        onChange={set('code')}
-      />
-      <TextField
-        label="Address"
-        value={values.addressLine1}
-        error={errors.addressLine1}
-        onChange={set('addressLine1')}
-      />
-      <TextField
-        label="Address line 2 (optional)"
-        value={values.addressLine2}
-        error={errors.addressLine2}
-        onChange={set('addressLine2')}
-      />
-      <TextField label="City" value={values.city} error={errors.city} onChange={set('city')} />
-      <SelectField
-        label="State"
-        value={values.stateCode}
-        error={errors.stateCode}
-        options={STATE_OPTIONS}
-        onChange={set('stateCode')}
-      />
-      <TextField
-        label="PIN code"
-        inputMode="numeric"
-        value={values.postalCode}
-        error={errors.postalCode}
-        onChange={set('postalCode')}
-      />
-      <TextField
-        label="Phone (optional)"
-        type="tel"
-        placeholder="+919876543210"
-        value={values.phone}
-        error={errors.phone}
-        onChange={set('phone')}
-      />
-      <TextField
-        label="GSTIN (optional)"
-        value={values.gstin}
-        error={errors.gstin}
-        onChange={set('gstin')}
-      />
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Saving…' : branch ? 'Save changes' : 'Create outlet'}
-        </button>
-        <button type="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-    </form>
+    <Dialog
+      title={branch ? `Edit ${branch.name}` : 'New outlet'}
+      size="large"
+      dirty={values !== start.current}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" form={formId} className="primary" disabled={busy}>
+            {busy ? 'Saving…' : branch ? 'Save changes' : 'Create outlet'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} className="form-grid" onSubmit={onSubmit} noValidate>
+        <Alert>{message}</Alert>
+        <TextField
+          label="Outlet name"
+          value={values.name}
+          error={errors.name}
+          onChange={set('name')}
+        />
+        <TextField
+          label="Outlet code"
+          value={values.code}
+          error={errors.code}
+          hint="Short code such as BLR-01"
+          onChange={set('code')}
+        />
+        <TextField
+          label="Address"
+          value={values.addressLine1}
+          error={errors.addressLine1}
+          onChange={set('addressLine1')}
+        />
+        <TextField
+          label="Address line 2 (optional)"
+          value={values.addressLine2}
+          error={errors.addressLine2}
+          onChange={set('addressLine2')}
+        />
+        <TextField label="City" value={values.city} error={errors.city} onChange={set('city')} />
+        <SelectField
+          label="State"
+          value={values.stateCode}
+          error={errors.stateCode}
+          options={STATE_OPTIONS}
+          onChange={set('stateCode')}
+        />
+        <TextField
+          label="PIN code"
+          inputMode="numeric"
+          value={values.postalCode}
+          error={errors.postalCode}
+          onChange={set('postalCode')}
+        />
+        <TextField
+          label="Phone (optional)"
+          type="tel"
+          placeholder="+919876543210"
+          value={values.phone}
+          error={errors.phone}
+          onChange={set('phone')}
+        />
+        <TextField
+          label="GSTIN (optional)"
+          value={values.gstin}
+          error={errors.gstin}
+          onChange={set('gstin')}
+        />
+      </form>
+    </Dialog>
   );
 }

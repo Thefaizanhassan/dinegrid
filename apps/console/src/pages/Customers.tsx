@@ -21,11 +21,11 @@ import { Link, useNavigate, useParams } from 'react-router';
 import {
   Alert,
   FilterSelect,
-  Loading,
   PageHeader,
   Section,
   TextArea,
   TextField,
+  LoadState,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDate, formatDateTime, formatInr, formatPhone } from '../lib/format';
@@ -162,8 +162,7 @@ export function CustomersPage() {
         {segment ? (
           <p className="small muted">{SEGMENT_HINTS[segment as CustomerSegment]}</p>
         ) : null}
-        {load.loading && !load.data ? <Loading /> : null}
-        {load.error ? <Alert>{load.error}</Alert> : null}
+        <LoadState of={load} />
         {load.data && rows.length === 0 ? (
           <p className="empty">
             {search || segment || optedIn
@@ -208,7 +207,7 @@ export function CustomersPage() {
             </tbody>
           </table>
         ) : null}
-        {more.error ? <Alert>{more.error}</Alert> : null}
+        <Alert>{more.error}</Alert>
         {rows.length < total ? (
           <button type="button" disabled={more.busy} onClick={() => void showMore()}>
             {more.busy ? 'Loading…' : 'Show more'}
@@ -297,7 +296,7 @@ export function CustomerPage() {
     return (
       <>
         <PageHeader title="Customer">{back}</PageHeader>
-        {load.error ? <Alert>{load.error}</Alert> : <Loading />}
+        <LoadState of={load} />
       </>
     );
   }

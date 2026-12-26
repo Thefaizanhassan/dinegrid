@@ -5,13 +5,14 @@ import {
 } from '@dinegrid/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Alert, Loading, PageHeader, TextField } from '../components/ui';
+import { Alert, PageHeader, TextField, LoadState } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { gatewayInput, toGatewayForm, type GatewayForm } from '../lib/gateway';
 import { useLoad } from '../lib/hooks';
 import { CopyButton } from '../components/CopyButton';
+import { useNotice } from '../components/Toast';
 
 /**
  * The restaurant's own Razorpay account (Task 4.5, D-016, D-195). Guests' money goes
@@ -23,9 +24,7 @@ export function OnlinePaymentsPage() {
     api.get<PaymentGatewayViewDto>('/tenant/payment-gateway', signal),
   );
   const [form, setForm] = useState<GatewayForm | null>(null);
-  const [notice, setNotice] = useState<{ kind: 'success' | 'info' | 'error'; text: string } | null>(
-    null,
-  );
+  const setNotice = useNotice();
   const [checking, setChecking] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const { busy, errors, message, setMessage, submit } = useSubmit();
@@ -95,8 +94,7 @@ export function OnlinePaymentsPage() {
   return (
     <>
       <PageHeader title="Online payments" />
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {view && form ? (
         <div className="online-payments">
           <section className="panel">
@@ -260,7 +258,6 @@ export function OnlinePaymentsPage() {
               </p>
             ) : null}
             {message ? <Alert>{message}</Alert> : null}
-            {notice ? <Alert kind={notice.kind}>{notice.text}</Alert> : null}
             <div className="actions">
               <button type="submit" className="primary" disabled={busy || !editable}>
                 {busy ? 'Saving…' : 'Save keys'}

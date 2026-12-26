@@ -13,13 +13,14 @@ import { CloseTable } from '../components/CloseTable';
 import { Floor3d } from '../components/Floor3d';
 import { useOutlet } from '../components/OutletPicker';
 import { useWaiterBoard, WaiterControl } from '../components/Staffing';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { PageHeader, LoadState, RefreshButton, Segmented } from '../components/ui';
 import { api, ApiError, errorMessage } from '../lib/api';
 import { ordersText, refreshDelay, tableDetail } from '../lib/floor';
 import { readFloorView, saveFloorView, type FloorViewMode } from '../lib/floor3d';
 import { useLoad } from '../lib/hooks';
 import { LiveStatus, useBranchEvents } from '../lib/realtime';
 import { useSession } from '../lib/session';
+import { useNotice } from '../components/Toast';
 
 const LIVE_EVENTS: readonly RealtimeEventType[] = [
   ...DINING_EVENTS,
@@ -47,7 +48,7 @@ export function FloorPage() {
   const canArrange = can('table.manage');
   const [mode, setMode] = useState<FloorViewMode>(readFloorView);
   const [selected, setSelected] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const setMessage = useNotice();
   const [now, setNow] = useState(() => Date.now());
   const data = useLoad(
     async (signal) => {
@@ -59,6 +60,7 @@ export function FloorPage() {
       return floor;
     },
     [branch?.id],
+    { of: branch?.id },
   );
   const live = useBranchEvents(branch?.id, LIVE_EVENTS, () => data.refresh());
   const view = data.data;
@@ -119,6 +121,7 @@ export function FloorPage() {
           <CloseTable
             key={t.sitting.id}
             sessionId={t.sitting.id}
+            branchId={branch?.id ?? ''}
             code={t.table.code}
             canBill={canBill}
             onDone={done}
@@ -136,34 +139,25 @@ export function FloorPage() {
   return (
     <>
       <PageHeader title="Floor">
-        {branch ? <LiveStatus status={live} /> : null}
-        {view && view.floors.length > 0 ? (
-          <div className="segmented" role="group" aria-label="Show the floor as">
-            {(['list', '3d'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  saveFloorView(m);
-                }}
-              >
-                {m === 'list' ? 'List' : '3D'}
-              </button>
-            ))}
-          </div>
+        <LiveStatus status={live} off={!branch} />
+        {!view || view.floors.length > 0 ? (
+          <Segmented
+            label="Show the floor as"
+            options={[
+              ['list', 'List'],
+              ['3d', '3D'],
+            ]}
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              saveFloorView(m);
+            }}
+          />
         ) : null}
-        {branch ? (
-          <button type="button" onClick={() => data.reload()}>
-            Refresh
-          </button>
-        ) : null}
+        <RefreshButton of={data} disabled={!branch} />
       </PageHeader>
       {picker}
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {branch && view ? (
         view.floors.length === 0 ? (
           <p className="empty">This outlet has no tables yet. Add them on Tables &amp; QR.</p>

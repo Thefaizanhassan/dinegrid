@@ -85,13 +85,23 @@ export function HelpPanel({ version, live = false }: { version: number; live?: b
     }
   }
 
-  if (requests === null) return error ? <p role="alert">{error}</p> : null;
+  if (requests === null && error) {
+    return (
+      <section className="help" aria-labelledby="help-title">
+        <h2 id="help-title">Need anything?</h2>
+        <p role="alert">{error}</p>
+        <button type="button" className="button" onClick={() => void load()}>
+          Try again
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="help" aria-labelledby="help-title">
       <h2 id="help-title">Need anything?</h2>
       <div className="help__buttons">
         {ASSISTANCE_KINDS.map((kind) => {
-          const open = openOf(requests, kind);
+          const open = openOf(requests ?? [], kind);
           return open ? (
             <div key={kind} className={`help__state help__state--${open.status}`}>
               <p role="status">{helpStatusText(open)}</p>
@@ -110,7 +120,7 @@ export function HelpPanel({ version, live = false }: { version: number; live?: b
               key={kind}
               type="button"
               className="button help__ask"
-              disabled={busy !== null}
+              disabled={busy !== null || requests === null}
               onClick={() => void ask(kind)}
             >
               {busy === kind ? 'Sending…' : HELP_BUTTON_TEXT[kind]}

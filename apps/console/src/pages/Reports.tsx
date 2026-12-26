@@ -16,7 +16,7 @@ import {
 } from '@dinegrid/shared';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Alert, Loading, PageHeader, SelectField, TextField } from '../components/ui';
+import { Alert, PageHeader, SelectField, TextField, LoadState, Segmented } from '../components/ui';
 import { api } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import {
@@ -65,8 +65,7 @@ export function ReportsPage() {
       ) : (
         <>
           <PageHeader title="Reports" />
-          {options.loading ? <Loading /> : null}
-          {options.error ? <Alert>{options.error}</Alert> : null}
+          <LoadState of={options} />
           {options.data === null ? <PlanGate what="Reports are" /> : null}
         </>
       )}
@@ -117,12 +116,13 @@ function Reports({ options: o }: { options: Options }) {
   return (
     <>
       <PageHeader title="Reports" />
-      <div className="segmented report-tabs no-print" role="group" aria-label="Report">
-        {tabs.map(([t, label]) => (
-          <button key={t} type="button" aria-pressed={tab === t} onClick={() => set({ report: t })}>
-            {label}
-          </button>
-        ))}
+      <div className="report-tabs no-print">
+        <Segmented
+          label="Report"
+          options={tabs.map(([t, label]) => [t, label] as const)}
+          value={tab}
+          onChange={(t) => set({ report: t })}
+        />
       </div>
       {o.branches.length === 0 ? (
         <p className="empty">There is no outlet yet. Add one under Outlets first.</p>
@@ -256,8 +256,7 @@ function OneReport({
           </div>
         ) : null}
       </div>
-      {load.error ? <Alert>{load.error}</Alert> : null}
-      {load.loading ? <Loading /> : null}
+      <LoadState of={load} />
       {!d || load.error ? null : d.tab === 'sales' ? (
         <SalesView report={d.report} group={group} />
       ) : d.tab === 'profit' ? (

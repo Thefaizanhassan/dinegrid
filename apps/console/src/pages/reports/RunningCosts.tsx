@@ -7,13 +7,14 @@ import {
   type RunningCostDto,
 } from '@dinegrid/shared';
 import { useState, type FormEvent } from 'react';
-import { Alert, Loading, Section, SelectField, TextField } from '../../components/ui';
+import { Alert, Section, SelectField, TextField, LoadState } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatInr, inputToMinor, minorToInput } from '../../lib/format';
 import { useSubmit } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
 import { groupLabel } from '../../lib/reports';
-import type { Message } from '../inventory/shared';
+import { useNotice } from '../../components/Toast';
+import { confirmAction } from '../../components/Dialog';
 
 type Outlet = { id: string; name: string };
 
@@ -23,7 +24,7 @@ export function RunningCosts({ outlets }: { outlets: Outlet[] }) {
     api.get<{ costs: RunningCostDto[] }>('/tenant/running-costs', signal).then((r) => r.costs),
   );
   const [editing, setEditing] = useState<RunningCostDto | 'new' | null>(null);
-  const [message, setMessage] = useState<Message>(null);
+  const setMessage = useNotice();
   const nameOf = (id: string) => outlets.find((b) => b.id === id)?.name ?? '';
 
   function done(text: string) {
@@ -32,7 +33,13 @@ export function RunningCosts({ outlets }: { outlets: Outlet[] }) {
     load.refresh();
   }
   async function remove(c: RunningCostDto) {
-    if (!window.confirm(`Remove ${c.name}? It also leaves the profit of past months.`)) return;
+    const yes = await confirmAction({
+      title: `Remove ${c.name}?`,
+      body: 'It also leaves the profit of past months.',
+      confirmLabel: 'Remove cost',
+      danger: true,
+    });
+    if (!yes) return;
     try {
       await api.del(`/tenant/running-costs/${c.id}`);
       done(`${c.name} was removed.`);
@@ -53,7 +60,6 @@ export function RunningCosts({ outlets }: { outlets: Outlet[] }) {
         ) : null
       }
     >
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
       {editing !== null ? (
         <CostForm
           key={editing === 'new' ? 'new' : editing.id}
@@ -63,8 +69,7 @@ export function RunningCosts({ outlets }: { outlets: Outlet[] }) {
           onCancel={() => setEditing(null)}
         />
       ) : null}
-      {load.loading && !load.data ? <Loading /> : null}
-      {load.error ? <Alert>{load.error}</Alert> : null}
+      <LoadState of={load} />
       {load.data?.length === 0 && editing === null ? (
         <p className="empty">No running costs yet.</p>
       ) : null}

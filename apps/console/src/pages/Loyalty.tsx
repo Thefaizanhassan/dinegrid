@@ -9,16 +9,16 @@ import {
   type CouponDto,
   type LoyaltySettingsDto,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ScopePicker } from '../components/ScopePicker';
 import {
   Alert,
   FilterSelect,
-  Loading,
   PageHeader,
   Section,
   SelectField,
   TextField,
+  LoadState,
 } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import {
@@ -32,6 +32,8 @@ import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { percentToBps } from '../lib/menu';
 import { gated, PlanGate } from './inventory/shared';
+import { useUnsavedWork } from '../lib/unsaved';
+import { useNotice } from '../components/Toast';
 
 const DAY_MS = 86_400_000;
 /** What was typed as a number for the schema to judge: anything else fails its check. */
@@ -51,8 +53,7 @@ export function LoyaltyPage() {
   return (
     <>
       <PageHeader title="Loyalty & coupons" />
-      {load.loading && !load.data ? <Loading /> : null}
-      {load.error ? <Alert>{load.error}</Alert> : null}
+      <LoadState of={load} />
       {load.data === null ? <PlanGate what="Customers, loyalty and coupons are" /> : null}
       {load.data ? (
         <>
@@ -83,6 +84,9 @@ function Programme({
       percent: String(t.earnPercent),
     })),
   });
+  const start = useRef(form);
+  useUnsavedWork(form !== start.current);
+  const setNotice = useNotice();
   const { busy, errors, message, submit } = useSubmit();
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
   const setTier = (i: number, patch: Partial<(typeof form.tiers)[number]>) =>
@@ -107,7 +111,10 @@ function Programme({
     const res = await submit(updateLoyaltySettingsSchema, body, (input) =>
       api.put<{ settings: LoyaltySettingsDto }>('/tenant/loyalty-settings', input),
     );
-    if (res) onSaved(res.settings);
+    if (res) {
+      setNotice({ kind: 'success', text: 'Programme saved.' });
+      onSaved(res.settings);
+    }
   }
 
   return (
@@ -294,8 +301,7 @@ function Coupons() {
           }}
         />
       ) : null}
-      {load.loading && !load.data ? <Loading /> : null}
-      {load.error ? <Alert>{load.error}</Alert> : null}
+      <LoadState of={load} />
       <Alert>{failed}</Alert>
       {load.data && list.length === 0 ? (
         <p className="empty">{status === 'active' ? 'No coupons yet.' : 'No archived coupons.'}</p>

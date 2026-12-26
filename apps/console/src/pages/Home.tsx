@@ -21,6 +21,7 @@ import { changedTable, scrollProgress, sceneStatuses } from '../lib/home';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
 import '../home.css';
+import { useTitle } from '../lib/title';
 
 /**
  * The public homepage at `/`: what DineGrid is, for restaurant owners deciding whether to use
@@ -157,6 +158,7 @@ function SrOnly({ children }: { children: ReactNode }) {
 }
 
 export function HomePage() {
+  useTitle('Run your restaurant from one live grid');
   const { me } = useSession();
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLDivElement>(null);

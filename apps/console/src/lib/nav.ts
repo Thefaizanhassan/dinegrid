@@ -4,8 +4,9 @@ import { CONSOLE_HOME } from './navigation';
 
 /**
  * The console's navigation, grouped the way a restaurant works: running the service, the
- * menu, setting up the restaurant, and the account. Each link is shown only to people whose
- * role may use the page (the pages and the API check again).
+ * menu, its guests, stock and team, then setting up the restaurant. Each link is shown only to people whose
+ * role may use the page (the pages and the API check again). No group holds more than nine
+ * links, and no two links of one menu share an icon.
  */
 
 export type NavLinkItem = { to: string; label: string; icon: IconName; hint: string };
@@ -19,8 +20,30 @@ type Who = {
 
 type Entry = NavLinkItem & { show: boolean };
 
-export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
-  const groups: { title: string | null; entries: Entry[] }[] = [];
+type EntryGroup = { title: string | null; entries: Entry[] };
+
+export function consoleNav(who: Who): NavGroup[] {
+  return consoleEntries(who)
+    .map(({ title, entries }) => ({
+      title,
+      links: entries.filter((e) => e.show).map(({ show: _show, ...link }) => link),
+    }))
+    .filter((g) => g.links.length > 0);
+}
+
+/**
+ * Whether this person's menu holds the page at `path`; null for pages that are not in any
+ * menu. It decides what is shown only: the API checks every call.
+ */
+export function pageAccess(path: string, who: Who): { label: string; allowed: boolean } | null {
+  const entry = consoleEntries(who)
+    .flatMap((g) => g.entries)
+    .find((e) => e.to === path);
+  return entry ? { label: entry.label, allowed: entry.show } : null;
+}
+
+function consoleEntries({ active, can, isSuperAdmin }: Who): EntryGroup[] {
+  const groups: EntryGroup[] = [];
   if (active) {
     // A restaurant waiting for approval (or suspended) only reaches its dashboard and plan.
     const open = active.tenantStatus === 'active';
@@ -51,28 +74,28 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
           {
             to: '/take-order',
             label: 'Take order',
-            icon: 'clipboard',
+            icon: 'pencil',
             hint: 'Order for a table',
             show: open && can('order.create'),
           },
           {
             to: '/orders/platform/new',
             label: 'Platform order',
-            icon: 'clipboard',
+            icon: 'bag',
             hint: 'Type in a Zomato or Swiggy order',
             show: open && can('order.external.capture'),
           },
           {
             to: '/bills',
             label: 'Bills',
-            icon: 'card',
+            icon: 'receipt',
             hint: 'Prepare and issue bills',
             show: open && can('bill.manage'),
           },
           {
             to: '/orders',
             label: 'Orders',
-            icon: 'receipt',
+            icon: 'clipboard',
             hint: 'Every order and its progress',
             show: view,
           },
@@ -100,7 +123,7 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
           {
             to: '/my-tables',
             label: 'My tables',
-            icon: 'clipboard',
+            icon: 'hand',
             hint: 'Your calls and tables',
             show: open && can('table.handover.own'),
           },
@@ -116,6 +139,81 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             icon: 'toggle',
             hint: 'Sold out per outlet',
             show: open && can('menu.manage'),
+          },
+          {
+            to: '/guest-menu',
+            label: 'Guest menu design',
+            icon: 'layout',
+            hint: 'Templates, colours, preview',
+            show: open && can('tenant.profile.manage'),
+          },
+        ],
+      },
+      {
+        title: 'Guests',
+        entries: [
+          {
+            to: '/customers',
+            label: 'Customers',
+            icon: 'users',
+            hint: 'Visits, spending and points',
+            show: open && can('customer.view'),
+          },
+          {
+            to: '/loyalty',
+            label: 'Loyalty & coupons',
+            icon: 'tag',
+            hint: 'Points, tiers and offers',
+            show: open && can('promotion.manage'),
+          },
+          {
+            to: '/reviews',
+            label: 'Reviews & feedback',
+            icon: 'star',
+            hint: 'Review links and guest feedback',
+            show: open && (can('tenant.profile.manage') || can('feedback.view')),
+          },
+        ],
+      },
+      {
+        title: 'Stock & reports',
+        entries: [
+          {
+            to: '/inventory',
+            label: 'Inventory',
+            icon: 'box',
+            hint: 'Ingredients and stock',
+            show: open && can('inventory.view'),
+          },
+          {
+            to: '/reports',
+            label: 'Reports',
+            icon: 'chart',
+            hint: 'Sales, profit, kitchen and staff',
+            show:
+              open &&
+              (can('report.financial.view') ||
+                can('report.operations.view') ||
+                can('report.staff.view')),
+          },
+        ],
+      },
+      {
+        title: 'Team',
+        entries: [
+          {
+            to: '/staff',
+            label: 'Staff',
+            icon: 'user',
+            hint: 'Invite and manage staff',
+            show: open && can('staff.view'),
+          },
+          {
+            to: '/assignments',
+            label: 'Waiter assignments',
+            icon: 'usercheck',
+            hint: 'Who serves which table',
+            show: open && can('table.assign'),
           },
         ],
       },
@@ -137,6 +235,13 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: view,
           },
           {
+            to: '/qr-studio',
+            label: 'QR code studio',
+            icon: 'palette',
+            hint: 'Styled codes and table stands',
+            show: open && can('tenant.profile.manage'),
+          },
+          {
             to: '/stations',
             label: 'Kitchen stations',
             icon: 'layers',
@@ -144,25 +249,23 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             show: open && can('branch.settings.manage'),
           },
           {
-            to: '/inventory',
-            label: 'Inventory',
-            icon: 'clipboard',
-            hint: 'Ingredients and stock',
-            show: open && can('inventory.view'),
+            to: '/branding',
+            label: 'Profile & branding',
+            icon: 'building',
+            hint: 'Logo, colours, contact details',
+            show: open,
           },
+        ],
+      },
+      {
+        title: 'Settings',
+        entries: [
           {
-            to: '/assignments',
-            label: 'Waiter assignments',
-            icon: 'users',
-            hint: 'Who serves which table',
-            show: open && can('table.assign'),
-          },
-          {
-            to: '/staff',
-            label: 'Staff',
-            icon: 'user',
-            hint: 'Invite and manage staff',
-            show: open && can('staff.view'),
+            to: '/outlet-settings',
+            label: 'Outlet settings',
+            icon: 'sliders',
+            hint: 'What is on in each outlet',
+            show: open && can('branch.settings.manage'),
           },
           {
             to: '/billing-settings',
@@ -170,13 +273,6 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
             icon: 'settings',
             hint: 'GST, service charge and UPI',
             show: open,
-          },
-          {
-            to: '/outlet-settings',
-            label: 'Outlet settings',
-            icon: 'toggle',
-            hint: 'What is on in each outlet',
-            show: open && can('branch.settings.manage'),
           },
           {
             to: '/online-payments',
@@ -188,62 +284,9 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
           {
             to: '/integrations',
             label: 'Integrations',
-            icon: 'swap',
+            icon: 'plug',
             hint: 'Zomato and Swiggy connections',
             show: open && can('integration.manage'),
-          },
-          {
-            to: '/branding',
-            label: 'Profile & branding',
-            icon: 'palette',
-            hint: 'Logo, colours, contact details',
-            show: open,
-          },
-          {
-            to: '/reports',
-            label: 'Reports',
-            icon: 'chart',
-            hint: 'Sales, profit, kitchen and staff',
-            show:
-              open &&
-              (can('report.financial.view') ||
-                can('report.operations.view') ||
-                can('report.staff.view')),
-          },
-          {
-            to: '/customers',
-            label: 'Customers',
-            icon: 'users',
-            hint: 'Visits, spending and points',
-            show: open && can('customer.view'),
-          },
-          {
-            to: '/loyalty',
-            label: 'Loyalty & coupons',
-            icon: 'receipt',
-            hint: 'Points, tiers and offers',
-            show: open && can('promotion.manage'),
-          },
-          {
-            to: '/reviews',
-            label: 'Reviews & feedback',
-            icon: 'book',
-            hint: 'Review links and guest feedback',
-            show: open && (can('tenant.profile.manage') || can('feedback.view')),
-          },
-          {
-            to: '/guest-menu',
-            label: 'Guest menu design',
-            icon: 'grid',
-            hint: 'Templates, colours, preview',
-            show: open && can('tenant.profile.manage'),
-          },
-          {
-            to: '/qr-studio',
-            label: 'QR code studio',
-            icon: 'qr',
-            hint: 'Styled codes and table stands',
-            show: open && can('tenant.profile.manage'),
           },
         ],
       },
@@ -253,7 +296,7 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
           {
             to: '/subscription',
             label: 'Subscription',
-            icon: 'card',
+            icon: 'shield',
             hint: 'Plan and usage',
             show: can('subscription.view'),
           },
@@ -275,7 +318,7 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
         {
           to: '/admin/growth',
           label: 'Growth',
-          icon: 'home',
+          icon: 'chart',
           hint: 'Restaurants, orders, sales',
           show: true,
         },
@@ -290,7 +333,7 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
         {
           to: '/admin/integrations',
           label: 'Integrations',
-          icon: 'swap',
+          icon: 'plug',
           hint: 'Order aggregators',
           show: true,
         },
@@ -311,12 +354,7 @@ export function consoleNav({ active, can, isSuperAdmin }: Who): NavGroup[] {
       ],
     });
   }
-  return groups
-    .map(({ title, entries }) => ({
-      title,
-      links: entries.filter((e) => e.show).map(({ show: _show, ...link }) => link),
-    }))
-    .filter((g) => g.links.length > 0);
+  return groups;
 }
 
 /** Two letters for a person's avatar: first and last initials. */

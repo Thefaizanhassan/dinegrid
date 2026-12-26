@@ -9,6 +9,7 @@ import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
+import { useTitle } from '../lib/title';
 
 /**
  * The invitation link carries its token after `#`, so it never reaches server logs or the
@@ -17,6 +18,7 @@ import { useSession } from '../lib/session';
  * straight into the restaurant: staff do not verify their email (D-245).
  */
 export function AcceptInvitePage() {
+  useTitle('Invitation');
   const location = useLocation();
   const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
   const { me, refresh, signOut } = useSession();

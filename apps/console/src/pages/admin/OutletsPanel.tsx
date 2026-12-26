@@ -7,8 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { Alert, StatusBadge, TextField } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useSubmit } from '../../lib/forms';
-
-type Message = { kind: 'error' | 'success'; text: string };
+import type { Notice } from '../../components/Toast';
 
 /** A restaurant's outlets, each of which a Super Admin can delete for good (D-251). */
 export function OutletsPanel({
@@ -16,7 +15,7 @@ export function OutletsPanel({
   onChanged,
 }: {
   tenant: PlatformTenantDetailDto;
-  onChanged: (message: Message) => void;
+  onChanged: (message: Notice) => void;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
   if (tenant.outlets.length === 0) return null;

@@ -18,18 +18,20 @@ import { useState, type FormEvent } from 'react';
 import {
   Alert,
   FilterSelect,
-  Loading,
   PageHeader,
   Section,
   SelectField,
   TextArea,
   TextField,
+  LoadState,
 } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { formatDate, formatDateTime } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
+import { useUnsavedWork } from '../lib/unsaved';
+import { useNotice } from '../components/Toast';
 
 /** Reviews and feedback after service (D-228): the section's links, and guests' feedback. */
 export function ReviewsPage() {
@@ -40,8 +42,7 @@ export function ReviewsPage() {
   return (
     <>
       <PageHeader title="Reviews & feedback" />
-      {load.loading && !load.data ? <Loading /> : null}
-      {load.error ? <Alert>{load.error}</Alert> : null}
+      <LoadState of={load} />
       {load.data ? (
         <SettingsForm
           key={load.data.settings.version ?? 0}
@@ -75,7 +76,9 @@ function SettingsForm({
     instagram: initial.instagramUrl ?? '',
     links: initial.links,
   });
-  const [notice, setNotice] = useState<string | null>(null);
+  const [start, setStart] = useState(form);
+  useUnsavedWork(canEdit && form !== start);
+  const setNotice = useNotice();
   const [conflict, setConflict] = useState(false);
   const { busy, errors, message, submit } = useSubmit();
 
@@ -101,11 +104,13 @@ function SettingsForm({
           throw error;
         });
       setVersion(res.settings.version);
-      setNotice(
-        res.settings.enabled
+      setStart(form);
+      setNotice({
+        kind: 'success',
+        text: res.settings.enabled
           ? 'Saved. Guests see these links once their bill is issued.'
           : 'Saved. The section is turned off.',
-      );
+      });
     });
   }
 
@@ -116,7 +121,6 @@ function SettingsForm({
         When this is on, guests see your links and a short feedback form on their phone once their
         table&apos;s bill is issued.
       </p>
-      {notice ? <Alert kind="success">{notice}</Alert> : null}
       <Alert>{message}</Alert>
       {conflict ? (
         <button type="button" onClick={onReload}>
@@ -184,9 +188,11 @@ function SettingsForm({
               Add a link
             </button>
           ) : null}
-          <button type="submit" className="primary">
-            {busy ? 'Saving…' : 'Save'}
-          </button>
+          {canEdit ? (
+            <button type="submit" className="primary">
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          ) : null}
         </div>
       </fieldset>
     </form>
@@ -313,7 +319,7 @@ function Feedback() {
 
   return (
     <>
-      {summary.error ? <Alert>{summary.error}</Alert> : null}
+      <LoadState of={summary} />
       {summary.data ? <Summary summary={summary.data} /> : null}
       <Section
         title="Guest feedback"
@@ -340,8 +346,7 @@ function Feedback() {
           </>
         }
       >
-        {load.loading && !load.data ? <Loading /> : null}
-        {load.error ? <Alert>{load.error}</Alert> : null}
+        <LoadState of={load} />
         {load.data && all.length === 0 ? (
           <p className="muted">
             {kind || status

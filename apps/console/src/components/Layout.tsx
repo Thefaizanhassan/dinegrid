@@ -1,11 +1,15 @@
 import { ROLE_LABELS } from '@dinegrid/shared';
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigation, useNavigationType } from 'react-router';
+import { useBusy } from '../lib/busy';
 import { consoleNav, initials } from '../lib/nav';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
+import { confirmLosingWork } from '../lib/unsaved';
+import { ConfirmHost } from './Dialog';
 import { Icon } from './Icon';
 import { NotificationBell, useNotifications, useNotificationsEnabled } from './Notifications';
+import { Toaster } from './Toast';
 
 /**
  * Signed-in frame: navigation grouped by job and filtered by permission, the restaurant's
@@ -20,15 +24,30 @@ export function Layout() {
   const notify = useNotificationsEnabled() && verified;
   const notes = useNotifications(notify);
 
-  // Close the drawer after navigating, and with Escape.
+  const loading = useBusy();
+  const busy = useNavigation().state !== 'idle' || loading;
+  const main = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useNewPage(main, sidebar);
+
+  // Close the drawer after navigating, and with Escape. While it is open the page behind it
+  // cannot be scrolled or reached; closing it by hand gives focus back to its button.
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
     if (!open) return;
+    const before = location.pathname;
+    sidebar.current?.querySelector<HTMLElement>('.sidebar__close')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.documentElement.classList.add('is-locked');
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('is-locked');
+      if (window.location.pathname === before) menuButton.current?.focus();
+    };
   }, [open]);
 
   if (!me) return null;
@@ -36,16 +55,21 @@ export function Layout() {
 
   return (
     <div className={`shell${open ? ' shell--nav-open' : ''}`}>
-      <header className="topbar">
+      <button type="button" className="skip-link" onClick={() => main.current?.focus()}>
+        Skip to the page
+      </button>
+      <div className={busy ? 'busy-bar busy-bar--on' : 'busy-bar'} aria-hidden="true" />
+      <header className="topbar" inert={open}>
         <button
+          ref={menuButton}
           type="button"
           className="icon-button"
           aria-expanded={open}
           aria-controls="console-sidebar"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpen(true)}
         >
-          <Icon name={open ? 'close' : 'menu'} size={20} />
-          <span className="visually-hidden">{open ? 'Close navigation' : 'Open navigation'}</span>
+          <Icon name="menu" size={20} />
+          <span className="visually-hidden">Open navigation</span>
         </button>
         {active?.logoUrl ? (
           <Link to={CONSOLE_HOME} className="tenant-brand">
@@ -64,7 +88,15 @@ export function Layout() {
         {notify ? <NotificationBell state={notes} where="top" /> : null}
       </header>
 
-      <aside className="sidebar" id="console-sidebar">
+      <aside className="sidebar" id="console-sidebar" ref={sidebar}>
+        <button
+          type="button"
+          className="icon-button icon-button--quiet sidebar__close"
+          aria-label="Close navigation"
+          onClick={() => setOpen(false)}
+        >
+          <Icon name="close" size={20} />
+        </button>
         {active?.logoUrl ? (
           // The restaurant's own logo heads its console; DineGrid steps back to a small credit.
           <div className="sidebar__brand">
@@ -133,7 +165,9 @@ export function Layout() {
           <button
             type="button"
             className="icon-button icon-button--quiet"
-            onClick={() => void signOut()}
+            onClick={() => {
+              void confirmLosingWork().then((leave) => (leave ? signOut() : undefined));
+            }}
             title="Sign out"
           >
             <Icon name="logout" />
@@ -148,13 +182,40 @@ export function Layout() {
         aria-hidden="true"
         onClick={() => setOpen(false)}
       />
-      <main className="content">
-        <div className="content__inner" key={location.pathname}>
-          <Outlet />
+      <main className="content" ref={main} tabIndex={-1} inert={open}>
+        <div className="content__inner">
+          <Outlet key={location.pathname} />
         </div>
       </main>
+      <Toaster />
+      <ConfirmHost />
     </div>
   );
+}
+
+/**
+ * What a full page load does by itself and a client-side one does not: a new page starts at
+ * its top, screen readers and the keyboard start at its content, and the menu shows where
+ * the person is. Back and Forward keep the place the browser restores.
+ */
+function useNewPage(main: RefObject<HTMLElement | null>, sidebar: RefObject<HTMLElement | null>) {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  const first = useRef(true);
+  useEffect(() => {
+    sidebar.current
+      ?.querySelector('.sidebar__nav [aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest' });
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (type !== 'POP') window.scrollTo(0, 0);
+    // A field the new page focused by itself keeps the focus.
+    if (!main.current?.contains(document.activeElement)) {
+      main.current?.focus({ preventScroll: true });
+    }
+  }, [pathname]);
 }
 
 /** DineGrid's four-square mark. */

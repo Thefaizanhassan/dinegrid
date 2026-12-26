@@ -5,12 +5,14 @@ import { Alert, Loading } from '../components/ui';
 import { api, errorMessage } from '../lib/api';
 import { CONSOLE_HOME } from '../lib/navigation';
 import { useSession } from '../lib/session';
+import { useTitle } from '../lib/title';
 
 /**
  * Opening the link from the verification email (D-227). The token is read once, sent in a
  * POST body and taken out of the address bar and history straight away.
  */
 export function VerifyEmailPage() {
+  useTitle('Verify your email');
   const location = useLocation();
   const { me, refresh } = useSession();
   const [token] = useState(() => new URLSearchParams(location.search).get('token') ?? '');

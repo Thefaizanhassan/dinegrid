@@ -8,7 +8,7 @@ import {
   type FoodCostDto,
 } from '@dinegrid/shared';
 import { useState } from 'react';
-import { Alert, Loading, Section, TextField } from '../../components/ui';
+import { Section, TextField, LoadState } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatInr } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -52,9 +52,8 @@ export function FoodCostReport({ branch }: { branch: BranchDto }) {
           onChange={(e) => e.target.value && setTo(e.target.value)}
         />
       </div>
-      {data.error ? <Alert>{data.error}</Alert> : null}
-      {data.loading && !report ? <Loading /> : null}
-      {report && !data.error ? <Report report={report} branch={branch} /> : null}
+      <LoadState of={data} />
+      {report ? <Report report={report} branch={branch} /> : null}
     </>
   );
 }

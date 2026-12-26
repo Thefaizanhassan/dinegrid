@@ -75,25 +75,26 @@ export function TablePanel({
     );
   };
 
-  if (state === null) {
-    return loadError ? (
+  if (state === null && loadError) {
+    return (
       <section className="seat" aria-label="Your table">
         <p role="alert">{loadError}</p>
         <button type="button" className="button" onClick={onReload}>
           Try again
         </button>
       </section>
-    ) : null;
+    );
   }
 
-  const session = state.session;
+  // Until the server answers, the form is there but waits: nothing moves when it does.
+  const session = state?.session ?? null;
   const here = session !== null && session.diningSession.table.id === table.id;
 
   if (!here) {
     return (
       <section className="seat" aria-labelledby="seat-title">
         <h2 id="seat-title">Join table {table.code}</h2>
-        {state.ended ? <p role="status">{endedMessage(state.ended)}</p> : null}
+        {state?.ended ? <p role="status">{endedMessage(state.ended)}</p> : null}
         {session ? (
           <p>
             This phone is at table {session.diningSession.table.code}. Joining here moves you to
@@ -120,7 +121,11 @@ export function TablePanel({
               autoComplete="given-name"
             />
           </label>
-          <button type="submit" className="button button--primary" disabled={busy}>
+          <button
+            type="submit"
+            className="button button--primary"
+            disabled={busy || state === null}
+          >
             {busy ? 'Joining…' : 'Join table'}
           </button>
         </form>

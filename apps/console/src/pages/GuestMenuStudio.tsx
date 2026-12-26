@@ -25,12 +25,14 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DevicePreview } from '../components/DevicePreview';
-import { Alert, Loading, PageHeader } from '../components/ui';
+import { Alert, PageHeader, LoadState, Segmented } from '../components/ui';
 import { ApiError, api, errorMessage } from '../lib/api';
 import { loadPreviewTables, type Device, type PreviewTables } from '../lib/designs';
 import { useLoad } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import { DeviceTabs } from './GuestMenuGallery';
+import { useNotice } from '../components/Toast';
+import { useUnsavedWork } from '../lib/unsaved';
 
 const FONT_LABELS: Record<FontChoice, string> = {
   template: "Template's font",
@@ -69,8 +71,7 @@ export function GuestMenuStudioPage() {
     return { design, profile, tables };
   }, []);
 
-  if (loaded.loading && !loaded.data) return <Loading />;
-  if (!loaded.data) return <Alert>{loaded.error ?? 'Could not load the studio'}</Alert>;
+  if (!loaded.data) return <LoadState of={loaded} />;
   if (!canManage) {
     return (
       <>
@@ -101,7 +102,7 @@ function Studio({
   const [draft, setDraft] = useState<GuestDesign>(initial.draft);
   const [save, setSave] = useState<Save>({ state: 'saved', at: initial.draftUpdatedAt });
   const [device, setDevice] = useState<Device>('phone');
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const setMessage = useNotice();
   const [busy, setBusy] = useState<'publish' | 'discard' | null>(null);
   const version = useRef(initial.version);
   const pending = useRef<GuestDesign | null>(null);
@@ -149,6 +150,10 @@ function Studio({
     const timer = setTimeout(() => void flush().catch(() => undefined), 700);
     return () => clearTimeout(timer);
   }, [draft, flush]);
+
+  // Leaving within that moment saves what is waiting. Only a draft the server refused asks.
+  useEffect(() => () => void flush().catch(() => undefined), [flush]);
+  useUnsavedWork(save.state === 'error');
 
   function change(patch: Partial<GuestDesign>) {
     setMessage(null);
@@ -255,7 +260,6 @@ function Studio({
           {busy === 'publish' ? 'Publishing…' : 'Publish'}
         </button>
       </PageHeader>
-      {message ? <Alert kind={message.kind}>{message.text}</Alert> : null}
 
       <div className="studio">
         <div className="studio__controls">
@@ -421,20 +425,16 @@ function Studio({
             {template && supports(template.id, 'layout') ? (
               <div className="field">
                 <span className="field__label">Dishes as</span>
-                <div className="segmented" role="radiogroup" aria-label="Dishes as">
-                  {(['list', 'grid'] as const).map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      role="radio"
-                      aria-checked={draft.layout === l}
-                      className={draft.layout === l ? 'is-active' : ''}
-                      onClick={() => change({ layout: l })}
-                    >
-                      {l === 'list' ? 'List' : 'Grid cards'}
-                    </button>
-                  ))}
-                </div>
+                <Segmented
+                  as="radio"
+                  label="Dishes as"
+                  options={[
+                    ['list', 'List'],
+                    ['grid', 'Grid cards'],
+                  ]}
+                  value={draft.layout}
+                  onChange={(layout) => change({ layout })}
+                />
               </div>
             ) : null}
             {template && supports(template.id, 'photos') ? (

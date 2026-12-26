@@ -9,6 +9,29 @@
     sans-serif;
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Every control shows its own pressed state instead of the grey flash. */
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-gutter: stable;
+}
+/* The menu behind an open sheet stays where it is. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+a,
+button,
+label,
+input,
+summary {
+  touch-action: manipulation;
+}
+button,
+summary {
+  user-select: none;
+  -webkit-user-select: none;
+}
+[tabindex='-1']:focus {
+  outline: none;
 }
 * {
   box-sizing: border-box;
@@ -44,7 +67,7 @@ img {
   --guest-muted: #6b6560;
   --guest-line: #e4dfd8;
   max-width: 40rem;
-  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
   padding-bottom: 2rem;
   background: var(--guest-bg);
@@ -59,6 +82,10 @@ img {
 }
 @media (prefers-color-scheme: dark) {
   .guest--system,
+  .guest--waiting {
+    --guest-line: #2a2622;
+    background: #141311;
+  }
   .guest--plain {
     --guest-bg: #141311;
     --guest-card: #1e1c19;
@@ -78,6 +105,8 @@ img {
   display: block;
   width: 100%;
   max-height: 180px;
+  /* The usual shape of a banner holds its place until the picture brings its own. */
+  aspect-ratio: auto 3 / 1;
   object-fit: cover;
 }
 .guest__head {
@@ -166,8 +195,7 @@ img {
   margin-top: 0.6rem;
 }
 .seat__form label {
-  display: grid;
-  gap: 0.25rem;
+  display: block;
   flex: 1 1 12rem;
   min-width: 0;
 }
@@ -384,7 +412,6 @@ img {
 .sheet {
   width: 100%;
   max-width: 40rem;
-  max-height: 90vh;
   max-height: 90dvh;
   margin: auto auto 0;
   padding: 0;
@@ -468,9 +495,14 @@ img {
   margin-left: auto;
   color: var(--guest-muted, #6b6560);
 }
+.seat__form label > input,
+.sheet__field > input,
+.sheet__field > textarea {
+  display: block;
+  margin-top: 0.25rem;
+}
 .sheet__field {
-  display: grid;
-  gap: 0.25rem;
+  display: block;
   margin-top: 0.9rem;
 }
 .sheet__field input,
@@ -747,17 +779,18 @@ img {
     box-shadow 0.15s ease,
     transform 0.1s ease,
     filter 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
 }
-.button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--guest-ink, #1d1b18) 25%, var(--guest-line, #e4dfd8));
-}
-.button--primary:hover:not(:disabled) {
-  border-color: var(--guest-primary);
-  filter: brightness(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--guest-ink, #1d1b18) 25%, var(--guest-line, #e4dfd8));
+  }
+  .button--primary:hover:not(:disabled) {
+    border-color: var(--guest-primary);
+    filter: brightness(1.06);
+  }
 }
 .button:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 .button:focus-visible,
 .dish:focus-visible,
@@ -824,10 +857,15 @@ img {
     background-color 0.15s ease,
     color 0.15s ease;
 }
-.menu__sections a:hover,
 .menu__sections a:active {
   background: var(--guest-primary);
   color: #fff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .menu__sections a:hover {
+    background: var(--guest-primary);
+    color: #fff;
+  }
 }
 .menu__section h2 {
   letter-spacing: -0.01em;
@@ -839,11 +877,14 @@ img {
   border-radius: 12px;
   border-bottom: 0;
   transition: background-color 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
 }
-.dish:hover,
 .dish:active {
   background: color-mix(in srgb, var(--guest-primary) 6%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dish:hover {
+    background: color-mix(in srgb, var(--guest-primary) 6%, transparent);
+  }
 }
 .dishes > li {
   padding: 0.15rem 0;
@@ -860,11 +901,37 @@ img {
   border-radius: 20px 20px 0 0;
   box-shadow: 0 -10px 40px rgb(0 0 0 / 0.18);
 }
+/* Up from the bottom edge, and back down the same way, a little faster. A transition, so a
+   sheet closed while it is still opening turns round where it is. */
+.sheet {
+  overscroll-behavior: contain;
+  transform: translateY(100%);
+  transition:
+    transform 0.18s cubic-bezier(0.2, 0.7, 0.1, 1),
+    overlay 0.18s allow-discrete,
+    display 0.18s allow-discrete;
+}
 .sheet[open] {
-  animation: guest-sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform: none;
+  transition-duration: 0.28s;
+}
+.sheet::backdrop {
+  opacity: 0;
+  transition:
+    opacity 0.18s ease,
+    overlay 0.18s allow-discrete,
+    display 0.18s allow-discrete;
 }
 .sheet[open]::backdrop {
-  animation: guest-fade 0.2s ease both;
+  opacity: 1;
+}
+@starting-style {
+  .sheet[open] {
+    transform: translateY(100%);
+  }
+  .sheet[open]::backdrop {
+    opacity: 0;
+  }
 }
 .sheet::backdrop {
   background: rgb(10 8 6 / 0.5);
@@ -886,6 +953,38 @@ img {
 .choice {
   min-height: 2.75rem;
 }
+.choice--full {
+  opacity: 0.55;
+}
+/* The outline of the menu while it loads: the same places, no movement when it arrives. */
+.guest--waiting {
+  --guest-line: #ece7e0;
+}
+.outline {
+  display: grid;
+  gap: 1rem;
+  padding: 0 1.25rem;
+}
+.outline > * {
+  display: block;
+  border-radius: 12px;
+  background: var(--guest-line);
+}
+.outline__bar {
+  height: 3.25rem;
+  margin: 0 -1.25rem;
+  border-radius: 0;
+}
+.outline__title {
+  width: 60%;
+  height: 2rem;
+}
+.outline__card {
+  height: 13rem;
+}
+.outline__dish {
+  height: 5rem;
+}
 .stepper .button {
   min-height: 2.5rem;
   border-radius: 999px;
@@ -901,44 +1000,17 @@ img {
 .help__ask {
   border-radius: 12px;
 }
-.guest--plain [role='status']::before {
-  content: '';
-  display: block;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin: 0 auto 0.9rem;
-  border-radius: 50%;
-  border: 3px solid #e4dfd8;
-  border-top-color: #b4471f;
-  animation: guest-spin 0.8s linear infinite;
-}
-@keyframes guest-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes guest-rise {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
 }
-@keyframes guest-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes guest-sheet-up {
-  from {
-    transform: translateY(24px);
-    opacity: 0.6;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after,
-  .sheet[open],
+  .sheet::backdrop,
   .sheet[open]::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

@@ -98,8 +98,10 @@ html:has(.mk) {
   border-bottom: 1px solid transparent;
   transition: border-color 0.3s;
 }
-.mk-head:hover {
-  border-bottom-color: var(--mk-line);
+@media (hover: hover) and (pointer: fine) {
+  .mk-head:hover {
+    border-bottom-color: var(--mk-line);
+  }
 }
 .mk-logo {
   display: inline-flex;
@@ -144,9 +146,11 @@ html:has(.mk) {
     color 0.2s,
     background 0.2s;
 }
-.mk-head__nav a:hover {
-  color: var(--mk-ink);
-  background: rgba(18, 22, 20, 0.06);
+@media (hover: hover) and (pointer: fine) {
+  .mk-head__nav a:hover {
+    color: var(--mk-ink);
+    background: rgba(18, 22, 20, 0.06);
+  }
 }
 .mk-head__cta {
   display: flex;
@@ -164,8 +168,10 @@ html:has(.mk) {
   text-decoration: none;
   border-radius: 999px;
 }
-.mk-link:hover {
-  background: rgba(18, 22, 20, 0.06);
+@media (hover: hover) and (pointer: fine) {
+  .mk-link:hover {
+    background: rgba(18, 22, 20, 0.06);
+  }
 }
 @media (max-width: 860px) {
   .mk-head__nav {
@@ -197,11 +203,13 @@ html:has(.mk) {
 .mk-btn span {
   transition: transform 0.25s var(--mk-ease);
 }
-.mk-btn:hover {
-  transform: translateY(-2px);
-}
-.mk-btn:hover span {
-  transform: translateX(4px);
+@media (hover: hover) and (pointer: fine) {
+  .mk-btn:hover {
+    transform: translateY(-2px);
+  }
+  .mk-btn:hover span {
+    transform: translateX(4px);
+  }
 }
 .mk-btn:active {
   transform: translateY(0);
@@ -221,17 +229,21 @@ html:has(.mk) {
     0 1px 0 rgba(255, 255, 255, 0.35) inset,
     0 10px 30px -10px rgba(255, 79, 31, 0.8);
 }
-.mk-btn--fire:hover {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 18px 40px -12px rgba(255, 79, 31, 0.9);
+@media (hover: hover) and (pointer: fine) {
+  .mk-btn--fire:hover {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.35) inset,
+      0 18px 40px -12px rgba(255, 79, 31, 0.9);
+  }
 }
 .mk-btn--ghost {
   border-color: var(--mk-line);
   background: rgba(255, 255, 255, 0.5);
 }
-.mk-btn--ghost:hover {
-  background: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .mk-btn--ghost:hover {
+    background: #fff;
+  }
 }
 .mk-btn--light {
   background: #fff;
@@ -1190,11 +1202,13 @@ html:has(.mk) {
     box-shadow 0.4s var(--mk-ease),
     opacity 0.9s var(--mk-ease);
 }
-.mk-card.is-in:hover {
-  transform: translateY(-6px);
-  box-shadow:
-    0 0 0 1px var(--mk-line),
-    0 30px 50px -30px rgba(18, 22, 20, 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .mk-card.is-in:hover {
+    transform: translateY(-6px);
+    box-shadow:
+      0 0 0 1px var(--mk-line),
+      0 30px 50px -30px rgba(18, 22, 20, 0.35);
+  }
 }
 .mk-card h3,
 .mk-card p {
@@ -1480,8 +1494,10 @@ html:has(.mk) {
   box-shadow: 0 0 0 1px var(--mk-line);
   transition: transform 0.3s var(--mk-ease);
 }
-.mk-legend li:hover {
-  transform: translateX(6px);
+@media (hover: hover) and (pointer: fine) {
+  .mk-legend li:hover {
+    transform: translateX(6px);
+  }
 }
 .mk-legend .mk-st__dot {
   margin-top: 5px;
@@ -1652,11 +1668,13 @@ html:has(.mk) {
     box-shadow 0.4s var(--mk-ease),
     opacity 0.9s var(--mk-ease);
 }
-.mk-tile-f.is-in:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    0 0 0 1px var(--mk-line),
-    0 26px 44px -30px rgba(18, 22, 20, 0.4);
+@media (hover: hover) and (pointer: fine) {
+  .mk-tile-f.is-in:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 0 0 1px var(--mk-line),
+      0 26px 44px -30px rgba(18, 22, 20, 0.4);
+  }
 }
 .mk-tile-f h3 {
   margin: 0 0 10px;
@@ -1834,9 +1852,11 @@ html:has(.mk) {
 .mk-foot nav a {
   text-decoration: none;
 }
-.mk-foot nav a:hover {
-  color: var(--mk-ink);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .mk-foot nav a:hover {
+    color: var(--mk-ink);
+    text-decoration: underline;
+  }
 }
 
 /* ───────────── Pricing ───────────── */
@@ -1877,8 +1897,10 @@ html:has(.mk) {
     color 0.2s,
     box-shadow 0.2s;
 }
-.mk-period button:hover {
-  color: var(--mk-ink);
+@media (hover: hover) and (pointer: fine) {
+  .mk-period button:hover {
+    color: var(--mk-ink);
+  }
 }
 .mk-period button.is-on {
   background: #fff;
@@ -1915,11 +1937,13 @@ html:has(.mk) {
     transform 0.4s var(--mk-ease),
     box-shadow 0.4s var(--mk-ease);
 }
-.mk-plan:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    0 0 0 1px var(--mk-line),
-    0 30px 50px -34px rgba(18, 22, 20, 0.45);
+@media (hover: hover) and (pointer: fine) {
+  .mk-plan:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 0 0 1px var(--mk-line),
+      0 30px 50px -34px rgba(18, 22, 20, 0.45);
+  }
 }
 .mk-plan--dark {
   background: var(--mk-ink);
@@ -2181,8 +2205,10 @@ html:has(.mk) {
 .mk-shift__table li + li {
   border-top: 1px solid var(--mk-line);
 }
-.mk-shift__table li:hover {
-  background: #fffaf6;
+@media (hover: hover) and (pointer: fine) {
+  .mk-shift__table li:hover {
+    background: #fffaf6;
+  }
 }
 .mk-shift__before,
 .mk-shift__after {
@@ -2284,8 +2310,10 @@ html:has(.mk) {
     linear-gradient(#000, #000) top / 100% calc(100% - 10px) no-repeat,
     conic-gradient(from 135deg at top, #000 90deg, transparent 0) bottom / 14px 10px repeat-x;
 }
-.mk-bill__stage:hover .mk-receipt {
-  transform: rotateX(6deg) rotateZ(-1.5deg) translateY(-6px);
+@media (hover: hover) and (pointer: fine) {
+  .mk-bill__stage:hover .mk-receipt {
+    transform: rotateX(6deg) rotateZ(-1.5deg) translateY(-6px);
+  }
 }
 .mk-receipt__head {
   display: grid;
@@ -2445,8 +2473,10 @@ html:has(.mk) {
 .mk-q summary::-webkit-details-marker {
   display: none;
 }
-.mk-q summary:hover {
-  color: var(--mk-fire-ink);
+@media (hover: hover) and (pointer: fine) {
+  .mk-q summary:hover {
+    color: var(--mk-fire-ink);
+  }
 }
 .mk-q summary:focus-visible {
   outline-offset: 2px;
@@ -2670,5 +2700,18 @@ html:has(.mk) {
   [data-reveal] {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* Finger-sized links and buttons on touch screens. */
+@media (pointer: coarse), (max-width: 640px) {
+  .mk-btn,
+  .mk-link,
+  .mk-logo {
+    min-height: 44px;
+  }
+  .mk-link {
+    display: inline-flex;
+    align-items: center;
   }
 }

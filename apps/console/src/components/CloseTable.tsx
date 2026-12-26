@@ -10,12 +10,14 @@ import { billGapOf, billGapText, type BillGap } from '../lib/close-table';
  */
 export function CloseTable({
   sessionId,
+  branchId,
   code,
   canBill,
   onDone,
   onError,
 }: {
   sessionId: string;
+  branchId: string;
   code: string;
   canBill: boolean;
   onDone: (text: string) => void;
@@ -56,7 +58,7 @@ export function CloseTable({
         </p>
         <div className="inline-form">
           {canBill ? (
-            <Link className="button primary" to={`/bills?session=${sessionId}`}>
+            <Link className="button primary" to={`/bills?outlet=${branchId}&session=${sessionId}`}>
               Prepare bill
             </Link>
           ) : null}

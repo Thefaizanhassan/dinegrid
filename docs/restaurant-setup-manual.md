@@ -65,7 +65,7 @@ To change how the guest menu itself looks, see [Guest menu design](#guest-menu-d
 
 ### 5. Staff
 
-**Where:** Restaurant → **Staff**.
+**Where:** Team → **Staff**.
 
 1. Press **Invite staff**. Fill in **Name** and **Mobile number**. **Email (optional)** sends the invitation by email too, when email is set up.
 2. Choose the **Role** (see [what each role sees](#part-3-what-each-role-sees)) and the outlets the person works in.
@@ -167,7 +167,7 @@ This test bill takes a real invoice number and is part of your records.
 
 ### Menu
 
-- **Menu:** categories, dishes, prices, photos and add-ons. Archived dishes can be brought back.
+- **Menu:** categories, dishes, prices, photos and add-ons. Archived dishes can be brought back. **Find an item** narrows a long menu as you type.
 - **Menu availability:** sold out or not sold, for each outlet. Guests see it at once.
 
 ### Restaurant
@@ -242,23 +242,23 @@ Each person's menu shows only the pages in their column. People limited to some 
 | My tables | ✓ | ✓ | — | — | ✓ | — | — | — |
 | Menu | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Menu availability | ✓ | ✓ | ✓ | — | — | — | — | — |
-| Outlets | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Tables & QR | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Kitchen stations | ✓ | ✓ | ✓ | — | — | — | — | — |
-| Inventory | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
-| Waiter assignments | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
-| Staff | ✓ | ✓ | ✓ | — | — | — | — | — |
-| Billing settings | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Outlet settings | ✓ | ✓ | ✓ | — | — | — | — | — |
-| Online payments | ✓ | — | — | — | — | — | — | — |
-| Integrations | ✓ | ✓ | — | — | — | — | — | — |
-| Profile & branding | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Reports | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
+| Guest menu design | ✓ | ✓ | — | — | — | — | — | — |
 | Customers | ✓ | ✓ | ✓ | — | — | — | — | — |
 | Loyalty & coupons | ✓ | ✓ | — | — | — | — | — | — |
 | Reviews & feedback | ✓ | ✓ | ✓ | — | — | — | — | — |
-| Guest menu design | ✓ | ✓ | — | — | — | — | — | — |
+| Inventory | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
+| Reports | ✓ | ✓ | ✓ | — | — | ✓ | — | ✓ |
+| Staff | ✓ | ✓ | ✓ | — | — | — | — | — |
+| Waiter assignments | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| Outlets | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Tables & QR | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | QR code studio | ✓ | ✓ | — | — | — | — | — | — |
+| Kitchen stations | ✓ | ✓ | ✓ | — | — | — | — | — |
+| Profile & branding | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Outlet settings | ✓ | ✓ | ✓ | — | — | — | — | — |
+| Billing settings | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Online payments | ✓ | — | — | — | — | — | — | — |
+| Integrations | ✓ | ✓ | — | — | — | — | — | — |
 | Subscription | ✓ | ✓ | — | — | — | — | — | — |
 | Activity log | ✓ | ✓ | — | — | — | — | — | — |
 <!-- pages:end -->

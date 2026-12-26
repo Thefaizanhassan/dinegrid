@@ -113,7 +113,7 @@ const optionalText = (label: string, max: number) =>
     .transform((v) => (v === '' ? null : v));
 
 const branchFields = {
-  name: text('Branch name', 120),
+  name: text('Outlet name', 120),
   code: branchCodeSchema,
   addressLine1: text('Address', 200),
   addressLine2: optionalText('Address line 2', 200).nullable(),

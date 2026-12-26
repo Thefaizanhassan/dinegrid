@@ -35,6 +35,7 @@ export function useWaiterBoard(branchId: string | undefined, enabled: boolean) {
       };
     },
     [branchId, enabled],
+    { of: branchId },
   );
   useBranchEvents(enabled ? branchId : undefined, ['assignment.changed'], () => data.refresh());
   return {

@@ -6,13 +6,15 @@ import {
   type BillingSettingsDto,
 } from '@dinegrid/shared';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Alert, Loading, PageHeader, TextField } from '../components/ui';
+import { Alert, PageHeader, TextField, LoadState } from '../components/ui';
 import { api } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useSubmit } from '../lib/forms';
 import { useLoad } from '../lib/hooks';
 import { percentToBps } from '../lib/menu';
 import { useSession } from '../lib/session';
+import { useUnsavedWork } from '../lib/unsaved';
+import { useNotice } from '../components/Toast';
 
 type Form = {
   gstEnabled: boolean;
@@ -47,17 +49,22 @@ export function BillingSettingsPage() {
         .settings,
   );
   const [form, setForm] = useState<Form | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [start, setStart] = useState<Form | null>(null);
+  const setNotice = useNotice();
+  useUnsavedWork(editable && form !== start);
   const { busy, errors, message, submit } = useSubmit();
 
   useEffect(() => {
-    if (data.data) setForm(toForm(data.data));
+    if (!data.data) return;
+    const now = toForm(data.data);
+    setForm(now);
+    setStart(now);
   }, [data.data]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!form || !data.data) return;
-    setSaved(false);
+    setNotice(null);
     const values = {
       version: data.data.version,
       gstEnabled: form.gstEnabled,
@@ -74,7 +81,7 @@ export function BillingSettingsPage() {
     );
     if (result) {
       data.setData(result.settings);
-      setSaved(true);
+      setNotice({ kind: 'success', text: 'Billing settings saved.' });
     }
   }
 
@@ -82,8 +89,7 @@ export function BillingSettingsPage() {
   return (
     <>
       <PageHeader title="Billing settings" />
-      {data.loading ? <Loading /> : null}
-      {data.error ? <Alert>{data.error}</Alert> : null}
+      <LoadState of={data} />
       {settings && form ? (
         <form className="panel billing-settings" onSubmit={(e) => void save(e)} noValidate>
           {!editable ? (
@@ -174,7 +180,6 @@ export function BillingSettingsPage() {
             </p>
           ) : null}
           {message ? <Alert>{message}</Alert> : null}
-          {saved ? <Alert kind="success">Billing settings saved.</Alert> : null}
           {editable ? (
             <div className="actions">
               <button type="submit" className="primary" disabled={busy}>
