@@ -1,6 +1,5 @@
 import {
   BILLING_PERIODS,
-  PLAN_CODES,
   setSubscriptionSchema,
   clearTenantSchema,
   suspendTenantSchema,
@@ -8,24 +7,42 @@ import {
   type PlanCode,
   type PlatformTenantDetailDto,
 } from '@dinegrid/shared';
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AuditTable } from '../../components/AuditTable';
 import { OutletsPanel } from './OutletsPanel';
 import { TeamAccess, TenantInsights } from './TenantPanels';
 import { TenantPlanPanel } from './TenantPlanPanel';
-import { Alert, SelectField, StatusBadge, TextField, LoadState } from '../../components/ui';
+import { Dialog } from '../../components/Dialog';
+import { WasPrice } from '../../components/WasPrice';
+import {
+  Alert,
+  LoadState,
+  Section,
+  Segmented,
+  SelectField,
+  StatusBadge,
+  TextField,
+} from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import {
   dateInputToEndOfDayIst,
   formatDate,
   formatDateTime,
+  formatInrShort,
   formatPhone,
   msToDateInput,
 } from '../../lib/format';
 import { useSubmit } from '../../lib/forms';
 import { useLoad } from '../../lib/hooks';
-import { SUBSCRIPTION_STATUS_TEXT, type SubscriptionView } from '../../lib/subscription';
+import { PERIOD_LABELS, PERIOD_UNIT } from '../../lib/plans';
+import {
+  planOptions,
+  priceReason,
+  SUBSCRIPTION_STATUS_TEXT,
+  type SubscriptionView,
+} from '../../lib/subscription';
+import { useUnsavedWork } from '../../lib/unsaved';
 import { useNotice } from '../../components/Toast';
 import { useTitle } from '../../lib/title';
 
@@ -35,8 +52,17 @@ const DONE_TEXT = {
   reactivate: 'is active again',
 };
 
+const TABS = ['overview', 'plan', 'trading', 'outlets', 'team', 'activity'] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * Super Admin: one restaurant (approve, plan and price, trading, outlets, team, activity).
+ * Each part is a tab kept in the address, so a link or a reload opens the same one.
+ */
 export function AdminTenantPage() {
   const { tenantId = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'overview';
   const load = useLoad(
     async (signal) => {
       const [t, s] = await Promise.all([
@@ -93,6 +119,39 @@ export function AdminTenantPage() {
     }
   }
 
+  function open(next: Tab) {
+    setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
+  }
+
+  const pending = sub.requests.find((r) => r.status === 'pending');
+  const canSuspend = tenant.status === 'active' || tenant.status === 'pending';
+  const removalForm = removal ? (
+    <RemovalForm
+      key={removal}
+      kind={removal}
+      tenant={tenant}
+      unfinished={unfinished}
+      onCancel={removing ? () => setRemoving(null) : null}
+      onDone={(complete) => {
+        if (complete && removal === 'delete') {
+          const text = `${tenant.name} and all its data are deleted.`;
+          void navigate('/admin/tenants', { replace: true, state: { message: text } });
+          return;
+        }
+        if (complete) setRemoving(null);
+        setMessage(
+          complete
+            ? { kind: 'success', text: `All data of ${tenant.name} is cleared.` }
+            : {
+                kind: 'error',
+                text: `${tenant.name} has more data than one step can delete. Confirm once more below to carry on.`,
+              },
+        );
+        load.reload();
+      }}
+    />
+  ) : null;
+
   return (
     <>
       <LoadState of={load} />
@@ -131,139 +190,177 @@ export function AdminTenantPage() {
               Reactivate
             </button>
           ) : null}
-          {tenant.status === 'suspended' && removing !== 'clear' ? (
-            <button type="button" className="quiet-danger" onClick={() => setRemoving('clear')}>
-              Clear all data
-            </button>
-          ) : null}
-          {(tenant.status === 'active' || tenant.status === 'pending') && !suspending ? (
-            <button type="button" className="quiet-danger" onClick={() => setSuspending(true)}>
-              Suspend
-            </button>
-          ) : null}
-          {removing !== 'delete' ? (
-            <button type="button" className="quiet-danger" onClick={() => setRemoving('delete')}>
-              Delete restaurant
-            </button>
-          ) : null}
         </div>
       </header>
-      {suspending && (tenant.status === 'active' || tenant.status === 'pending') ? (
-        <form
-          className="panel suspend-box"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void transition('suspend');
-          }}
-          noValidate
-        >
-          <h2>Suspend {tenant.name}</h2>
-          <p className="small muted">
-            The team is locked out of the console and guests cannot order until you reactivate it.
-            Nothing is deleted.
-          </p>
-          <div className="inline-form">
-            <TextField
-              label="Reason for suspension"
-              value={reason}
-              error={reasonError}
-              autoFocus
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <button type="submit" className="danger" disabled={busy}>
-              Suspend restaurant
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSuspending(false);
-                setReason('');
-                setReasonError(undefined);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : null}
       {tenant.clearedAt !== null ? (
         <Alert kind="info">
           This restaurant is closed. All its data was cleared on {formatDateTime(tenant.clearedAt)}.
         </Alert>
       ) : null}
-      {removal ? (
-        <RemovalForm
-          key={removal}
-          kind={removal}
+      {pending && tab !== 'plan' ? (
+        <div className="callout">
+          <p>
+            Asks to move up to <strong>{pending.planName}</strong>, billed {pending.billingPeriod}.
+          </p>
+          <button type="button" className="small" onClick={() => open('plan')}>
+            Review the request
+          </button>
+        </div>
+      ) : null}
+      {unfinished && !removing ? removalForm : null}
+      <Segmented
+        label="Parts of this restaurant"
+        value={tab}
+        onChange={open}
+        options={[
+          ['overview', 'Overview'],
+          ['plan', 'Plan and price'],
+          ['trading', 'Trading'],
+          ['outlets', `Outlets (${tenant.outlets.length})`],
+          ['team', `Team (${tenant.members.length})`],
+          ['activity', 'Activity'],
+        ]}
+      />
+      {tab === 'overview' ? (
+        <>
+          <div className="tenant-overview">
+            <Section title="Restaurant">
+              <dl className="facts facts--stacked">
+                <dt>Owner</dt>
+                <dd>
+                  {tenant.ownerName ?? '—'}
+                  {tenant.ownerEmail ? (
+                    <span className="facts__sub">{tenant.ownerEmail}</span>
+                  ) : null}
+                </dd>
+                <dt>Owner’s mobile</dt>
+                <dd>{formatPhone(tenant.ownerPhone)}</dd>
+                <dt>Members</dt>
+                <dd>{tenant.memberCount}</dd>
+                <dt>Outlets</dt>
+                <dd>{tenant.branchCount}</dd>
+                <dt>Registered</dt>
+                <dd>{formatDateTime(tenant.createdAt)}</dd>
+              </dl>
+            </Section>
+            <SubscriptionCard
+              view={sub}
+              onChange={tenant.status !== 'closed' ? () => setChangingPlan(true) : null}
+            />
+          </div>
+          <Section
+            title="Suspend or remove"
+            description="Suspending can be undone. Clearing and deleting cannot."
+          >
+            {canSuspend && suspending ? (
+              <form
+                className="danger-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void transition('suspend');
+                }}
+                noValidate
+              >
+                <h3>Suspend {tenant.name}</h3>
+                <TextField
+                  label="Reason for suspension"
+                  value={reason}
+                  error={reasonError}
+                  autoFocus
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                <div className="actions">
+                  <button type="submit" className="danger" disabled={busy}>
+                    Suspend restaurant
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSuspending(false);
+                      setReason('');
+                      setReasonError(undefined);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : null}
+            {removing ? removalForm : null}
+            <ul className="row-list">
+              {canSuspend && !suspending ? (
+                <DangerRow
+                  title="Suspend for a while"
+                  text="The team is locked out and guests cannot order until you reactivate it. Nothing is deleted."
+                >
+                  <button
+                    type="button"
+                    className="quiet-danger"
+                    onClick={() => setSuspending(true)}
+                  >
+                    Suspend
+                  </button>
+                </DangerRow>
+              ) : null}
+              {tenant.status === 'suspended' && removing !== 'clear' ? (
+                <DangerRow
+                  title="Clear the data, keep the name"
+                  text="Deletes outlets, menu, orders and bills, and closes the account."
+                >
+                  <button
+                    type="button"
+                    className="quiet-danger"
+                    onClick={() => setRemoving('clear')}
+                  >
+                    Clear all data
+                  </button>
+                </DangerRow>
+              ) : null}
+              {removing !== 'delete' ? (
+                <DangerRow
+                  title="Delete the account"
+                  text="Deletes the restaurant and everything in it. Its address name can be used again."
+                >
+                  <button
+                    type="button"
+                    className="quiet-danger"
+                    onClick={() => setRemoving('delete')}
+                  >
+                    Delete restaurant
+                  </button>
+                </DangerRow>
+              ) : null}
+            </ul>
+          </Section>
+        </>
+      ) : null}
+      {tab === 'plan' ? (
+        <>
+          <SubscriptionCard
+            view={sub}
+            onChange={tenant.status !== 'closed' ? () => setChangingPlan(true) : null}
+          />
+          <TenantPlanPanel
+            tenantId={tenant.id}
+            view={sub}
+            onChange={(next) => load.setData({ tenant, sub: next })}
+          />
+        </>
+      ) : null}
+      {tab === 'trading' ? (
+        <TenantInsights key={tenant.clearedAt ?? 'insights'} tenantId={tenant.id} />
+      ) : null}
+      {tab === 'outlets' ? (
+        <OutletsPanel
           tenant={tenant}
-          unfinished={unfinished}
-          onCancel={removing ? () => setRemoving(null) : null}
-          onDone={(complete) => {
-            if (complete && removal === 'delete') {
-              const text = `${tenant.name} and all its data are deleted.`;
-              void navigate('/admin/tenants', { replace: true, state: { message: text } });
-              return;
-            }
-            if (complete) setRemoving(null);
-            setMessage(
-              complete
-                ? { kind: 'success', text: `All data of ${tenant.name} is cleared.` }
-                : {
-                    kind: 'error',
-                    text: `${tenant.name} has more data than one step can delete. Confirm once more below to carry on.`,
-                  },
-            );
+          onChanged={(next) => {
+            setMessage(next);
             load.reload();
           }}
         />
       ) : null}
-      <div className="tenant-overview">
-        <section className="card">
-          <h2>Restaurant</h2>
-          <dl className="facts facts--stacked">
-            <dt>Owner</dt>
-            <dd>
-              {tenant.ownerName ?? '—'}
-              {tenant.ownerEmail ? <span className="facts__sub">{tenant.ownerEmail}</span> : null}
-            </dd>
-            <dt>Owner's mobile</dt>
-            <dd>{formatPhone(tenant.ownerPhone)}</dd>
-            <dt>Members</dt>
-            <dd>{tenant.memberCount}</dd>
-            <dt>Outlets</dt>
-            <dd>{tenant.branchCount}</dd>
-            <dt>Registered</dt>
-            <dd>{formatDateTime(tenant.createdAt)}</dd>
-          </dl>
-        </section>
-        <section className="card">
-          <div className="section__head">
-            <h2>Subscription</h2>
-            {!changingPlan && tenant.status !== 'closed' ? (
-              <div className="section__actions">
-                <button type="button" className="small" onClick={() => setChangingPlan(true)}>
-                  Change subscription
-                </button>
-              </div>
-            ) : null}
-          </div>
-          <p className="tenant-plan">
-            <strong>{sub.subscription?.plan.name ?? 'None'}</strong> ·{' '}
-            {SUBSCRIPTION_STATUS_TEXT[sub.status]}
-          </p>
-          <dl className="facts facts--stacked">
-            <dt>Trial ends</dt>
-            <dd>{formatDate(sub.subscription?.trialEndsAt)}</dd>
-            <dt>Paid until</dt>
-            <dd>{formatDate(sub.subscription?.currentPeriodEnd)}</dd>
-            <dt>In use</dt>
-            <dd>
-              {sub.usage.branches} {sub.usage.branches === 1 ? 'outlet' : 'outlets'} ·{' '}
-              {sub.usage.staff} staff {sub.usage.staff === 1 ? 'seat' : 'seats'}
-            </dd>
-          </dl>
-        </section>
-      </div>
+      {tab === 'team' ? <TeamAccess key={tenant.clearedAt ?? 'team'} tenant={tenant} /> : null}
+      {tab === 'activity' ? <AuditTable path="/platform/audit-logs" tenantId={tenant.id} /> : null}
       {changingPlan ? (
         <SubscriptionForm
           tenantId={tenant.id}
@@ -276,27 +373,68 @@ export function AdminTenantPage() {
           }}
         />
       ) : null}
-      <TenantPlanPanel
-        tenantId={tenant.id}
-        view={sub}
-        onChange={(next) => load.setData({ tenant, sub: next })}
-      />
-      <TenantInsights key={tenant.clearedAt ?? 'insights'} tenantId={tenant.id} />
-      <OutletsPanel
-        tenant={tenant}
-        onChanged={(next) => {
-          setMessage(next);
-          load.reload();
-        }}
-      />
-      <TeamAccess key={tenant.clearedAt ?? 'team'} tenant={tenant} />
-      <h2>Activity</h2>
-      <AuditTable
-        path={`/platform/audit-logs`}
-        key={`${tenant.id}:${tenant.status}:${tenant.clearedAt ?? ''}:${tenant.outlets.length}`}
-        tenantId={tenant.id}
-      />
     </>
+  );
+}
+
+function DangerRow(props: { title: string; text: string; children: ReactNode }) {
+  return (
+    <li>
+      <div>
+        <strong>{props.title}</strong>
+        <p className="small muted">{props.text}</p>
+      </div>
+      {props.children}
+    </li>
+  );
+}
+
+/** The plan a restaurant is on, until when, and what it pays. */
+function SubscriptionCard({
+  view,
+  onChange,
+}: {
+  view: SubscriptionView;
+  /** Null for a closed restaurant. */
+  onChange: (() => void) | null;
+}) {
+  const s = view.subscription;
+  const line = view.pricing.find((p) => p.billingPeriod === s?.billingPeriod);
+  return (
+    <Section
+      title="Subscription"
+      actions={
+        onChange ? (
+          <button type="button" className="small" onClick={onChange}>
+            Change subscription
+          </button>
+        ) : null
+      }
+    >
+      <p className="tenant-plan">
+        <strong>{s?.plan.name ?? 'None'}</strong> · {SUBSCRIPTION_STATUS_TEXT[view.status]}
+      </p>
+      <dl className="facts facts--stacked">
+        <dt>Trial ends</dt>
+        <dd>{formatDate(s?.trialEndsAt)}</dd>
+        <dt>Paid until</dt>
+        <dd>{formatDate(s?.currentPeriodEnd)}</dd>
+        {line ? (
+          <>
+            <dt>Pays</dt>
+            <dd>
+              {formatInrShort(line.actualMinor)} a {PERIOD_UNIT[line.billingPeriod]}
+              {priceReason(line) ? <span className="facts__sub">{priceReason(line)}</span> : null}
+            </dd>
+          </>
+        ) : null}
+        <dt>In use</dt>
+        <dd>
+          {view.usage.branches} {view.usage.branches === 1 ? 'outlet' : 'outlets'} ·{' '}
+          {view.usage.staff} staff {view.usage.staff === 1 ? 'seat' : 'seats'}
+        </dd>
+      </dl>
+    </Section>
   );
 }
 
@@ -339,18 +477,18 @@ function RemovalForm({
 
   return (
     <form
-      className="panel suspend-box"
+      className="danger-form"
       onSubmit={onSubmit}
       noValidate
       aria-labelledby={`${kind}-heading`}
     >
-      <h2 id={`${kind}-heading`}>
+      <h3 id={`${kind}-heading`}>
         {deleting
           ? `Delete ${tenant.name}`
           : unfinished
             ? `Finish clearing ${tenant.name}`
             : `Clear all data of ${tenant.name}`}
-      </h2>
+      </h3>
       <p>
         <strong>This cannot be undone.</strong>{' '}
         {deleting ? 'The restaurant account and everything in it go: outlets' : 'Outlets'}, tables,
@@ -427,6 +565,9 @@ function SubscriptionForm({
     endDate: msToDateInput(current?.currentPeriodEnd ?? current?.trialEndsAt),
     note: '',
   });
+  const start = useRef(values);
+  useUnsavedWork(values !== start.current);
+  const formId = useId();
   const { busy, errors, message, submit } = useSubmit();
 
   async function onSubmit(event: FormEvent) {
@@ -450,14 +591,30 @@ function SubscriptionForm({
   }
 
   const endError = errors.trialEndsAt ?? errors.currentPeriodEnd;
+  const due = view.planPrices
+    ?.find((p) => p.planCode === values.planCode)
+    ?.pricing.find((p) => p.billingPeriod === values.billingPeriod);
   return (
-    <form className="panel" onSubmit={onSubmit} noValidate>
-      <h2>Set subscription</h2>
-      <p className="small muted">
-        For offline payments. Online payment will set this only from a verified payment webhook.
-      </p>
-      <Alert>{message}</Alert>
-      <div className="form-grid">
+    <Dialog
+      title="Set subscription"
+      dirty={values !== start.current}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" form={formId} className="primary" disabled={busy}>
+            {busy ? 'Saving…' : 'Save subscription'}
+          </button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={onSubmit} noValidate>
+        <p className="small muted">
+          Record a payment you have received, or give a trial. Nothing is charged from here.
+        </p>
+        <Alert>{message}</Alert>
         <SelectField
           label="Status"
           value={values.status}
@@ -473,19 +630,33 @@ function SubscriptionForm({
           label="Plan"
           value={values.planCode}
           error={errors.planCode}
-          options={PLAN_CODES.map((c) => [c, c[0]?.toUpperCase() + c.slice(1)] as const)}
+          options={planOptions(view.planPrices)}
           onChange={(e) => setValues({ ...values, planCode: e.target.value as PlanCode })}
         />
         {values.status === 'active' ? (
-          <SelectField
-            label="Billing period"
-            value={values.billingPeriod}
-            error={errors.billingPeriod}
-            options={BILLING_PERIODS.map((p) => [p, p] as const)}
-            onChange={(e) =>
-              setValues({ ...values, billingPeriod: e.target.value as BillingPeriod })
-            }
-          />
+          <>
+            <SelectField
+              label="Billing period"
+              value={values.billingPeriod}
+              error={errors.billingPeriod}
+              options={BILLING_PERIODS.map((p) => [p, PERIOD_LABELS[p]] as const)}
+              onChange={(e) =>
+                setValues({ ...values, billingPeriod: e.target.value as BillingPeriod })
+              }
+            />
+            {due ? (
+              <p className="amount-due" aria-live="polite">
+                <span>To collect for one {PERIOD_UNIT[values.billingPeriod]}</span>
+                <span className="amount-due__sum">
+                  {due.actualMinor < due.standardMinor ? (
+                    <WasPrice minor={due.standardMinor} />
+                  ) : null}{' '}
+                  <strong>{formatInrShort(due.actualMinor)}</strong>
+                </span>
+                {priceReason(due) ? <span className="small">{priceReason(due)}</span> : null}
+              </p>
+            ) : null}
+          </>
         ) : null}
         <TextField
           label={values.status === 'active' ? 'Paid until' : 'Trial ends'}
@@ -501,15 +672,7 @@ function SubscriptionForm({
           error={errors.note}
           onChange={(e) => setValues({ ...values, note: e.target.value })}
         />
-      </div>
-      <div className="actions">
-        <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save subscription'}
-        </button>
-        <button type="button" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   );
 }

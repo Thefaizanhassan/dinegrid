@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   dayStartIst,
+  discountedMinor,
   effectiveSubscriptionStatus,
   GRACE_DAYS,
   graceEndsAt,
   isSubscriptionUsable,
   PLAN_FEATURES,
+  planPriceFor,
   setSubscriptionSchema,
   updatePlanSchema,
 } from './subscriptions';
@@ -114,5 +116,54 @@ describe('dayStartIst', () => {
     expect(dayStartIst(midnight - 1)).toBe(midnight - DAY);
     // 03:00 UTC on 10 December is 08:30 that morning in India.
     expect(dayStartIst(Date.UTC(2026, 11, 10, 3))).toBe(midnight);
+  });
+});
+
+describe('plan discounts (D-253)', () => {
+  const plan = {
+    priceMonthlyMinor: 249_900,
+    priceQuarterlyMinor: 674_700,
+    priceYearlyMinor: 2_499_000,
+    discounts: {},
+  };
+
+  it('leaves every price as it is when there is no discount', () => {
+    for (const [period, minor] of [
+      ['monthly', 249_900],
+      ['quarterly', 674_700],
+      ['yearly', 2_499_000],
+    ] as const) {
+      expect(planPriceFor(plan, period)).toEqual({
+        listMinor: minor,
+        payableMinor: minor,
+        discount: null,
+      });
+    }
+  });
+
+  it('takes a percentage or an amount off the period it is set for only', () => {
+    const offer = {
+      ...plan,
+      discounts: {
+        monthly: { kind: 'percent', value: 1_250 },
+        yearly: { kind: 'amount', value: 499_000 },
+      } as const,
+    };
+    // 12.5% of 2,499.00 is 312.375: rounded to the paisa.
+    expect(planPriceFor(offer, 'monthly').payableMinor).toBe(249_900 - 31_238);
+    expect(planPriceFor(offer, 'quarterly').payableMinor).toBe(674_700);
+    expect(planPriceFor(offer, 'yearly').payableMinor).toBe(2_000_000);
+    expect(discountedMinor(10_000, { kind: 'percent', value: 10_000 })).toBe(0);
+    expect(discountedMinor(10_000, { kind: 'amount', value: 20_000 })).toBe(0);
+  });
+
+  it('checks a discount: a known period and kind, above zero, at most 100%', () => {
+    const ok = (discounts: unknown) => updatePlanSchema.safeParse({ discounts }).success;
+    expect(ok({ monthly: { kind: 'percent', value: 2_000 }, yearly: null })).toBe(true);
+    expect(ok({ monthly: { kind: 'percent', value: 10_001 } })).toBe(false);
+    expect(ok({ monthly: { kind: 'percent', value: 0 } })).toBe(false);
+    expect(ok({ monthly: { kind: 'amount', value: 1.5 } })).toBe(false);
+    expect(ok({ monthly: { kind: 'custom', value: 5 } })).toBe(false);
+    expect(ok({ weekly: { kind: 'percent', value: 5 } })).toBe(false);
   });
 });

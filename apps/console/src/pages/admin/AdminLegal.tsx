@@ -18,6 +18,17 @@ import { confirmAction } from '../../components/Dialog';
 import { useUnsavedWork } from '../../lib/unsaved';
 import { useNotice } from '../../components/Toast';
 
+/** The company details in the order someone would fill them in. */
+const DETAIL_GROUPS: [string, LegalField[]][] = [
+  ['Company', ['company_name', 'company_id', 'registered_address', 'governing_city']],
+  ['Support', ['support_email', 'support_phone', 'support_hours']],
+  [
+    'Complaints, privacy and security',
+    ['grievance_officer', 'grievance_email', 'privacy_email', 'security_email'],
+  ],
+  ['Terms', ['effective_date', 'data_retention', 'refund_days', 'hosting_regions']],
+];
+
 /**
  * Super Admin → Legal pages (D-219): the operator's company details, filled into every page,
  * and each page's text. The starting text is a draft for review by the operator's lawyer.
@@ -53,7 +64,6 @@ export function AdminLegalPage() {
       ) : null}
       {view.data && !page ? (
         <>
-          <DetailsForm details={view.data.details} onSaved={view.setData} />
           <Section
             title="Pages"
             description="Edit the text; the public page changes as soon as you save."
@@ -65,9 +75,7 @@ export function AdminLegalPage() {
                   <th>For</th>
                   <th>Text</th>
                   <th>Details missing</th>
-                  <th>
-                    <span className="visually-hidden">Actions</span>
-                  </th>
+                  <th aria-label="Actions" />
                 </tr>
               </thead>
               <tbody>
@@ -84,13 +92,15 @@ export function AdminLegalPage() {
                     <td data-label="Text">
                       {p.edited ? `Edited ${formatDateTime(p.updatedAt)}` : 'Starting text'}
                     </td>
-                    <td data-label="Details missing">{p.missing.length || 'None'}</td>
+                    <td data-label="Details missing">
+                      {p.missing.length ? (
+                        <span className="badge badge--pending">{p.missing.length} missing</span>
+                      ) : (
+                        'None'
+                      )}
+                    </td>
                     <td>
-                      <button
-                        type="button"
-                        className="button small"
-                        onClick={() => setEditing(p.slug)}
-                      >
+                      <button type="button" className="small" onClick={() => setEditing(p.slug)}>
                         Edit <span className="visually-hidden">{p.title}</span>
                       </button>
                     </td>
@@ -99,6 +109,7 @@ export function AdminLegalPage() {
               </tbody>
             </table>
           </Section>
+          <DetailsForm details={view.data.details} onSaved={view.setData} />
         </>
       ) : null}
     </>
@@ -124,6 +135,7 @@ function DetailsForm({
   const setNotice = useNotice();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const filled = LEGAL_FIELD_KEYS.filter((k) => values[k].trim() !== '').length;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -143,25 +155,31 @@ function DetailsForm({
   return (
     <Section
       title="Company details"
-      description="Filled into every page wherever it says {{key}}. Leave a field empty to show it as missing."
+      description={`${filled} of ${LEGAL_FIELD_KEYS.length} filled in. They appear on every page that mentions them; an empty one shows as missing.`}
     >
-      <form className="form-grid legal-details" onSubmit={(e) => void save(e)}>
-        {LEGAL_FIELD_KEYS.map((k) => (
-          <TextField
-            key={k}
-            label={LEGAL_FIELDS[k]}
-            hint={`{{${k}}}`}
-            value={values[k]}
-            maxLength={300}
-            onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
-          />
+      <form className="legal-details" onSubmit={(e) => void save(e)}>
+        {DETAIL_GROUPS.map(([heading, keys]) => (
+          <fieldset key={heading} className="field-group">
+            <legend>{heading}</legend>
+            <div className="form-grid form-grid--2">
+              {keys.map((k) => (
+                <TextField
+                  key={k}
+                  label={LEGAL_FIELDS[k]}
+                  value={values[k]}
+                  maxLength={300}
+                  onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
+                />
+              ))}
+            </div>
+          </fieldset>
         ))}
+        <Alert>{error}</Alert>
         <div className="actions">
-          <button type="submit" className="button primary" disabled={busy}>
+          <button type="submit" className="primary" disabled={busy}>
             {busy ? 'Saving…' : 'Save details'}
           </button>
         </div>
-        <Alert>{error}</Alert>
       </form>
     </Section>
   );
@@ -208,7 +226,7 @@ function PageEditor({
       actions={
         <button
           type="button"
-          className="button small"
+          className="small"
           onClick={() => setPreview((p) => !p)}
           aria-pressed={preview}
         >
@@ -253,16 +271,16 @@ function PageEditor({
         ) : null}
         <Alert>{error}</Alert>
         <div className="actions">
-          <button type="submit" className="button primary" disabled={busy}>
+          <button type="submit" className="primary" disabled={busy}>
             Save page
           </button>
-          <button type="button" className="button" disabled={busy} onClick={() => onDone()}>
+          <button type="button" disabled={busy} onClick={() => onDone()}>
             Cancel
           </button>
           {page.edited ? (
             <button
               type="button"
-              className="button"
+              className="quiet-danger"
               disabled={busy}
               onClick={() =>
                 void confirmAction({

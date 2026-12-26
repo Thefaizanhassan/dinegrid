@@ -95,7 +95,7 @@ export function MonthTable({
   restaurants?: boolean;
 }) {
   return (
-    <table className="table growth-table">
+    <table className="table growth-table table--months">
       <thead>
         <tr>
           <th>Month</th>

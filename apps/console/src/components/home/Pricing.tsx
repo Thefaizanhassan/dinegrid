@@ -1,17 +1,23 @@
-import { BILLING_PERIODS, TRIAL_DAYS, type BillingPeriod, type PlanDto } from '@dinegrid/shared';
+import {
+  BILLING_PERIODS,
+  planPriceFor,
+  TRIAL_DAYS,
+  type BillingPeriod,
+  type PlanDto,
+} from '@dinegrid/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { api } from '../../lib/api';
+import type { SitePlans } from '../site/Site';
+import { WasPrice } from '../WasPrice';
 import { formatInrShort } from '../../lib/format';
-import { useLoad } from '../../lib/hooks';
 import {
-  bestSaving,
+  discountText,
   featureLines,
   limitLines,
   monthlyEquivalent,
   PERIOD_LABELS,
   PERIOD_UNIT,
-  planPrice,
+  periodOffer,
   registerHref,
   savingPercent,
 } from '../../lib/plans';
@@ -22,8 +28,7 @@ import {
  * shows), so the Super Admin changes them without a deploy. Each plan links to the
  * sign-up form with that plan and billing period already chosen.
  */
-export function Pricing() {
-  const plans = useLoad((signal) => api.get<{ plans: PlanDto[] }>('/plans', signal));
+export function Pricing({ plans }: { plans: SitePlans }) {
   const [period, setPeriod] = useState<BillingPeriod>('monthly');
   const list = plans.data?.plans ?? [];
   const indicative = list.some((p) => p.isPlaceholder);
@@ -43,7 +48,7 @@ export function Pricing() {
 
       <div className="mk-period" role="group" aria-label="Billing period">
         {BILLING_PERIODS.map((p) => {
-          const save = bestSaving(list, p);
+          const offer = periodOffer(list, p);
           return (
             <button
               key={p}
@@ -53,7 +58,7 @@ export function Pricing() {
               onClick={() => setPeriod(p)}
             >
               {PERIOD_LABELS[p]}
-              {save > 0 ? <span className="mk-period__save">up to {save}% off</span> : null}
+              {offer ? <span className="mk-period__save">{offer}</span> : null}
             </button>
           );
         })}
@@ -116,7 +121,7 @@ function PlanCard({
   period: BillingPeriod;
   index: number;
 }) {
-  const price = planPrice(plan, period);
+  const price = planPriceFor(plan, period);
   const save = savingPercent(plan, period);
   const titleId = `plan-${plan.code}`;
   return (
@@ -127,17 +132,23 @@ function PlanCard({
     >
       <div className="mk-plan__top">
         <h3 id={titleId}>{plan.name}</h3>
-        {save > 0 ? <span className="mk-plan__save">Save {save}%</span> : null}
+        {price.discount ? (
+          <span className="mk-plan__save">{discountText(price.discount)}</span>
+        ) : save > 0 ? (
+          <span className="mk-plan__save">Save {save}%</span>
+        ) : null}
       </div>
       <p className="mk-plan__desc">{plan.description}</p>
       <p className="mk-plan__price">
-        <b>{formatInrShort(price)}</b>
+        {price.discount ? <WasPrice minor={price.listMinor} /> : null}
+        <b>{formatInrShort(price.payableMinor)}</b>
         <span>/ {PERIOD_UNIT[period]}</span>
       </p>
       <p className="mk-plan__per">
         {period === 'monthly'
           ? 'Billed monthly'
           : `${formatInrShort(monthlyEquivalent(plan, period))} a month, billed ${PERIOD_LABELS[period].toLowerCase()}`}
+        {price.discount && save > 0 ? ` · ${save}% less than monthly` : ''}
       </p>
       <Link
         to={registerHref(plan.code, period)}

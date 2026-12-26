@@ -9,7 +9,7 @@ import {
 } from '@dinegrid/shared';
 import { useState } from 'react';
 import { DailyBars, MonthTable, Tile } from '../../components/Growth';
-import { Alert, StatusBadge, LoadState } from '../../components/ui';
+import { Alert, LoadState, Section, StatusBadge } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatDateTime, formatInr } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -28,7 +28,7 @@ export function TenantInsights({ tenantId }: { tenantId: string }) {
     return text ? `${text} vs the 30 days before` : 'Nothing to compare with yet';
   };
   return (
-    <section className="growth-section" aria-labelledby="trading-title">
+    <section aria-labelledby="trading-title">
       <h2 id="trading-title">Trading, last 30 days</h2>
       <div className="stats">
         <Tile
@@ -76,7 +76,7 @@ export function TenantInsights({ tenantId }: { tenantId: string }) {
             </div>
             <div>
               <dt>Tables</dt>
-              <dd>{t.setup.tables}</dd>
+              <dd>{t.setup.tables.toLocaleString('en-IN')}</dd>
             </div>
             <div>
               <dt>Staff</dt>
@@ -84,7 +84,7 @@ export function TenantInsights({ tenantId }: { tenantId: string }) {
             </div>
             <div>
               <dt>Dishes</dt>
-              <dd>{t.setup.dishes}</dd>
+              <dd>{t.setup.dishes.toLocaleString('en-IN')}</dd>
             </div>
             <div>
               <dt>Orders ever</dt>
@@ -118,7 +118,7 @@ export function TenantInsights({ tenantId }: { tenantId: string }) {
                 {t.topDishes.map((d) => (
                   <tr key={d.name}>
                     <td>{d.name}</td>
-                    <td className="num">{d.quantity}</td>
+                    <td className="num">{d.quantity.toLocaleString('en-IN')}</td>
                     <td className="num">{formatInr(d.salesMinor)}</td>
                   </tr>
                 ))}
@@ -127,8 +127,9 @@ export function TenantInsights({ tenantId }: { tenantId: string }) {
           )}
         </section>
       </div>
-      <h3>Month by month</h3>
-      <MonthTable months={t.months} />
+      <Section title="Month by month">
+        <MonthTable months={t.months} />
+      </Section>
     </section>
   );
 }
@@ -165,23 +166,24 @@ export function TeamAccess({ tenant }: { tenant: PlatformTenantDetailDto }) {
     : '';
 
   return (
-    <section className="card growth-section" aria-labelledby="team-title">
+    <section className="panel" aria-labelledby="team-title">
       <h2 id="team-title">Team and sign-in help</h2>
       <p className="small muted">
         When someone forgets their password, make a reset link and send it to them. It works once,
         for {PASSWORD_RESET_LINK_HOURS} hours; a newer link stops the older one.
       </p>
       <Alert>{error}</Alert>
-      <ul className="members">
+      {tenant.members.length === 0 ? <p className="empty">Nobody is on the team.</p> : null}
+      <ul className="row-list">
         {tenant.members.map((m) => (
           <li key={m.userId}>
-            <span>
+            <div>
               <strong>{m.displayName}</strong>{' '}
-              <span className="small muted">
-                {m.email} · {ROLE_LABELS[m.role as MembershipRole] ?? m.role}
-              </span>{' '}
               {m.status !== 'active' ? <StatusBadge status={m.status} /> : null}
-            </span>
+              <p className="small muted">
+                {ROLE_LABELS[m.role as MembershipRole] ?? m.role} · {m.email}
+              </p>
+            </div>
             <button
               type="button"
               className="small"

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FLOOR_STATUS_TEXT, FLOOR_TABLE_STATUSES, type FloorTableStatus } from '@dinegrid/shared';
 import { formatInr } from '../../lib/format';
 import { RECEIPT_GST_BPS, RECEIPT_LINES, receiptBill, SCENE_TABLES } from '../../lib/home';
@@ -54,6 +55,21 @@ export function FloorScene({
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A small screen with a title, for a drawing of one part of the console. */
+export function Window({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mk-win" aria-hidden="true">
+      <div className="mk-win__bar">
+        <i />
+        <i />
+        <i />
+        <span>{title}</span>
+      </div>
+      <div className="mk-win__body">{children}</div>
     </div>
   );
 }

@@ -4,11 +4,13 @@ import { formatInrShort } from './format';
 import {
   bestSaving,
   chosenPlan,
+  discountText,
   featureLines,
   limitLines,
   monthlyEquivalent,
   parsePeriod,
   parsePlanCode,
+  periodOffer,
   planPrice,
   registerHref,
   savingPercent,
@@ -24,6 +26,7 @@ function plan(over: Partial<PlanDto> = {}): PlanDto {
     priceMonthlyMinor: 249_900,
     priceQuarterlyMinor: 674_700,
     priceYearlyMinor: 2_499_000,
+    discounts: {},
     limits: {
       maxBranches: 3,
       maxStaff: 40,
@@ -58,6 +61,22 @@ describe('plan prices', () => {
     expect(savingPercent(plan({ priceMonthlyMinor: 0, priceYearlyMinor: 0 }), 'yearly')).toBe(0);
     expect(bestSaving([plan(), plan({ priceYearlyMinor: 1_499_400 })], 'yearly')).toBe(50);
     expect(bestSaving([], 'yearly')).toBe(0);
+  });
+
+  it('uses the discounted price everywhere a discount is set, and only there (D-253)', () => {
+    const p = plan({ discounts: { yearly: { kind: 'percent', value: 2_000 } } });
+    expect(planPrice(p, 'monthly')).toBe(249_900);
+    expect(planPrice(p, 'yearly')).toBe(1_999_200);
+    expect(monthlyEquivalent(p, 'yearly')).toBe(166_600);
+    expect(savingPercent(p, 'yearly')).toBe(33); // against 29,988 a year paid monthly
+    expect(periodOffer([p], 'monthly')).toBeNull();
+    expect(periodOffer([p], 'yearly')).toBe('up to 33% off');
+    // A discount on monthly billing is an offer too, and longer periods then save less.
+    const cheap = plan({ discounts: { monthly: { kind: 'amount', value: 124_950 } } });
+    expect(periodOffer([cheap], 'monthly')).toBe('up to 50% off');
+    expect(savingPercent(cheap, 'yearly')).toBe(0);
+    expect(discountText({ kind: 'percent', value: 1_250 })).toBe('12.5% off');
+    expect(discountText({ kind: 'amount', value: 50_000 })).toBe('₹500 off');
   });
 
   it('shows whole rupees without paise in price lists', () => {

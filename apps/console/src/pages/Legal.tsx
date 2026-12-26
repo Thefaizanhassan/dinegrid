@@ -18,12 +18,6 @@ function LegalShell({
 }) {
   return (
     <div className="legal-page">
-      <header className="legal-page__top">
-        <Link className="brand" to="/">
-          DineGrid
-        </Link>
-        <Link to="/">← Home</Link>
-      </header>
       <div className="legal-page__body">
         <nav className="legal-page__nav" aria-label="Legal and information pages">
           <Link to="/legal" className="legal-page__all">
@@ -37,7 +31,7 @@ function LegalShell({
             ))}
           </ul>
         </nav>
-        <main className="legal-page__main">{children}</main>
+        <div className="legal-page__main">{children}</div>
       </div>
     </div>
   );

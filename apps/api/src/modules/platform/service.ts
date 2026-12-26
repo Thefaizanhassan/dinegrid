@@ -16,6 +16,7 @@ import { orderForPlatform } from '../orders/service';
 import { findPlanByCode } from '../plans/repo';
 import * as subscriptionRepo from '../subscriptions/repo';
 import { subscriptionView } from '../subscriptions/service';
+import { planPrices } from '../subscriptions/overrides';
 import * as repo from './repo';
 
 /** D1 refuses LIKE patterns over 50 bytes. */
@@ -150,7 +151,12 @@ const TEN_YEARS_MS = 10 * 366 * 86_400_000;
 export async function getTenantSubscription(db: Database, tenantId: string, now: number) {
   const tenant = isUuid(tenantId) ? await repo.findTenant(db, tenantId) : undefined;
   if (!tenant) throw errors.notFound('Restaurant');
-  return subscriptionView(new TenantDb(db, tenant.id), now, tenant.status);
+  const tdb = new TenantDb(db, tenant.id);
+  const [view, prices] = await Promise.all([
+    subscriptionView(tdb, now, tenant.status),
+    planPrices(tdb, now),
+  ]);
+  return { ...view, planPrices: prices };
 }
 
 /**

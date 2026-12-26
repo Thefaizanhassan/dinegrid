@@ -1,11 +1,14 @@
 import {
+  BILLING_PERIODS,
   PAYMENT_METHOD_LABELS,
   ROLE_LABELS,
   type AuditAction,
   type AuditLogDto,
+  type PlanDiscounts,
   templateById,
 } from '@dinegrid/shared';
 import { formatDateTime, formatInr } from './format';
+import { discountText } from './plans';
 
 /** Ids an activity page mentions, with the name each stands for now (from the API). */
 export type ActivityNames = Record<string, string>;
@@ -165,6 +168,15 @@ const WORDS: Record<string, string> = {
   online: 'Online',
 };
 
+/** "Monthly 20% off · Yearly ₹500 off" (D-253). */
+function discountsText(discounts: PlanDiscounts): string {
+  const parts = BILLING_PERIODS.flatMap((period) => {
+    const d = discounts[period];
+    return d ? [`${WORDS[period]} ${discountText(d)}`] : [];
+  });
+  return parts.join(' · ') || 'None';
+}
+
 /** A data value in words: rupees for paise, dates for times, names for ids. */
 export function valueText(key: string, value: unknown, names: ActivityNames): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -180,6 +192,7 @@ export function valueText(key: string, value: unknown, names: ActivityNames): st
     if (UUID.test(value)) return names[value] ?? 'Removed or unknown';
     return WORDS[value] ?? value;
   }
+  if (key === 'discounts') return discountsText(value as PlanDiscounts);
   if (Array.isArray(value)) {
     if (value.length === 0) return 'None';
     return value.map((v) => itemText(key, v, names)).join(', ');
@@ -312,6 +325,7 @@ const SENTENCES: Partial<Record<AuditAction, Sentence>> = {
   'legal.page_set': { text: () => 'Edited a legal page' },
   'legal.page_reset': { text: () => 'Put a legal page back to its starting text' },
   'legal.details_set': { text: () => 'Updated the company details on the legal pages' },
+  'social.links_set': { text: () => 'Changed DineGrid’s social media links' },
   'plan.updated': { text: (c) => `Updated the plan ${c.s}` },
   'floor.created': { text: (c) => `Added the floor ${c.s}`, uses: ['name'] },
   'floor.updated': { text: (c) => `Edited the floor ${c.s}` },
@@ -537,6 +551,8 @@ export function describeActivity(entry: AuditLogDto, names: ActivityNames): Acti
     }
     // An id with no name left (deleted, or another restaurant's) says nothing useful.
     if (typeof value === 'string' && UUID.test(value) && !names[value]) continue;
+    // Nothing was entered, or the table was open already: nothing to say.
+    if (value === null || value === '' || (key === 'openedTable' && value === false)) continue;
     details.push({ label: fieldLabel(key), value: valueText(key, value, names) });
   }
   return {

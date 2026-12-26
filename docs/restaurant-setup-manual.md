@@ -6,7 +6,7 @@ Do Part 1 in order: each step uses the one before it. Words in **bold** are the 
 
 ## Before you start
 
-1. Register at your DineGrid address with your restaurant's name, your name, mobile number, email and a password, and choose a plan.
+1. Register at your DineGrid address with your restaurant's name, your name, mobile number, email and a password, and choose a plan. The form is at the bottom of every page of the website, and on its own page behind **Register**.
 2. Open the email from DineGrid and press the link in it. Until you do, only **Account** opens. There you can send the link again or correct the address.
 3. If the dashboard says your restaurant is waiting for approval, DineGrid has to approve it first.
 4. Have these ready: your logo (PNG, JPEG or WebP, up to 1 MB), your outlet's address and GSTIN, your table list with seats, your menu with prices, and your staff's names and mobile numbers.

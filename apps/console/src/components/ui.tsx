@@ -87,9 +87,14 @@ export function SelectField({
   error,
   hint,
   options,
+  groups = [],
   ...select
 }: FieldProps &
-  SelectHTMLAttributes<HTMLSelectElement> & { options: readonly (readonly [string, string])[] }) {
+  SelectHTMLAttributes<HTMLSelectElement> & {
+    options: readonly (readonly [string, string])[];
+    /** Further options under headings, for a long list. */
+    groups?: readonly (readonly [string, readonly (readonly [string, string])[]])[];
+  }) {
   const id = useId();
   return (
     <FieldShell id={id} label={label} error={error} hint={hint}>
@@ -103,6 +108,15 @@ export function SelectField({
           <option key={value} value={value}>
             {text}
           </option>
+        ))}
+        {groups.map(([heading, list]) => (
+          <optgroup key={heading} label={heading}>
+            {list.map(([value, text]) => (
+              <option key={value} value={value}>
+                {text}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
     </FieldShell>

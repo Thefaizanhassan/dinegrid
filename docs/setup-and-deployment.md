@@ -251,11 +251,12 @@ Conventions for every table: ids are UUIDv7 text; times are Unix milliseconds (U
 | `0041_bill_customers_upi.sql` | adds columns only: `dining_sessions` and `bills` (`customer_name`, `customer_phone`), `billing_settings` (`upi_id`, `upi_payee_name`), `branch_settings.upi_qr_on_bills` | Customers on orders and bills, UPI code (D-247, D-248). No table is rebuilt | Yes |
 | `0042_order_area.sql` | adds columns only: `branch_settings` (`location_ordering`, `latitude_e6`, `longitude_e6`, `order_radius_m`) | Ordering area per outlet (D-249), off everywhere. No table is rebuilt | Yes |
 | `0043_delete_outlet.sql` | adds `branches.deletion_started_at` | An outlet whose deletion has begun (D-251). Deletes nothing by itself; no table is rebuilt | Yes |
+| `0044_plan_discounts_social_links.sql` | adds `plans.discounts` (default `{}`), creates `social_links` | Discounts per plan and billing period (D-253), off everywhere until set; DineGrid's Instagram, Facebook and LinkedIn pages (D-254). No table is rebuilt | Yes |
 | *(written by Wrangler)* | `d1_migrations` | Which migration files have been applied to this database | — |
 
 Every file also creates its indexes and `CHECK` constraints; open the file to read them. The Super Admin account is **not** in any migration: it is created by the script in B.3 / H.9.
 
-The latest migration is `0043_delete_outlet.sql` (deleting an outlet, D-251). Later tasks add new files (`0044_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
+The latest migration is `0044_plan_discounts_social_links.sql` (plan discounts and social links, D-253, D-254). Later tasks add new files (`0045_…` and on); each is added to this table when it lands. To bring any database up to date, run the migrate command for it (C.2): it applies only the files it has not applied yet.
 
 ### C.2 Which SQL runs where
 
@@ -274,7 +275,7 @@ Rules:
 - **Do not paste migration files into the Cloudflare dashboard's D1 console.** The dashboard does not record them in `d1_migrations`, so the next `migrations apply` would try to run them again and fail on "table already exists".
 - **Never edit an applied migration file.** Changes are made with a new file (see `docs/database.md`).
 - **Apply migrations before deploying the code that needs them** (H.13).
-- Prices and limits of the plans are changed in the console (`/admin/plans`), not with SQL.
+- Prices, discounts and limits of the plans are changed in the console (`/admin/plans`), and DineGrid's social links on `/admin/social`, not with SQL.
 
 ### C.3 Changing the schema
 

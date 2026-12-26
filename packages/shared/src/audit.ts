@@ -101,6 +101,8 @@ export const AUDIT_ACTIONS = [
   'legal.page_set',
   'legal.page_reset',
   'legal.details_set',
+  /** DineGrid's social media links on the public website (D-254). */
+  'social.links_set',
   /** Inventory (Phase 5, D-222). */
   'inventory.ingredient_created',
   'inventory.ingredient_updated',

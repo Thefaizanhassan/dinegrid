@@ -18,24 +18,21 @@ export function OutletsPanel({
   onChanged: (message: Notice) => void;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  if (tenant.outlets.length === 0) return null;
   return (
-    <section className="card growth-section" aria-labelledby="outlets-title">
+    <section className="panel" aria-labelledby="outlets-title">
       <h2 id="outlets-title">Outlets</h2>
-      <ul className="members">
+      {tenant.outlets.length === 0 ? <p className="empty">No outlets yet.</p> : null}
+      <ul className="row-list">
         {tenant.outlets.map((o) => (
           <li key={o.id}>
-            <span>
+            <div>
               <strong>{o.name}</strong>{' '}
-              <span className="small muted">
+              {o.status !== 'active' && !o.deleting ? <StatusBadge status={o.status} /> : null}
+              <p className="small muted">
                 {o.code} · {o.city}
-              </span>{' '}
-              {o.deleting ? (
-                <span className="small">Deletion not finished</span>
-              ) : o.status !== 'active' ? (
-                <StatusBadge status={o.status} />
-              ) : null}
-            </span>
+                {o.deleting ? ' · deletion not finished' : ''}
+              </p>
+            </div>
             {tenant.status !== 'closed' && chosen !== o.id ? (
               <button
                 type="button"
@@ -101,7 +98,7 @@ function DeleteOutletForm({
 
   return (
     <form
-      className="panel suspend-box"
+      className="danger-form"
       onSubmit={onSubmit}
       noValidate
       aria-labelledby="delete-outlet-heading"

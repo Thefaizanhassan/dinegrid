@@ -1,4 +1,5 @@
 import { adminLegalRoutes, legalRoutes } from './modules/legal/routes';
+import { adminSocialRoutes, socialRoutes } from './modules/social/routes';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv } from './env';
@@ -118,7 +119,9 @@ export function createApp(options: AppOptions = {}) {
   app.route('/api/v1/tenant', tenantRoutes);
   app.route('/api/v1/platform', adminIntegrationRoutes);
   app.route('/api/v1/platform', adminLegalRoutes);
+  app.route('/api/v1/platform', adminSocialRoutes);
   app.route('/api/v1/legal', legalRoutes);
+  app.route('/api/v1/social-links', socialRoutes);
   app.route('/api/v1/platform', platformRoutes);
   app.route('/api/v1/plans', planRoutes);
   app.route('/api/v1/media', mediaRoutes);

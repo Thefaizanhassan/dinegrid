@@ -40,6 +40,10 @@ All in `:root` of `apps/console/src/styles.css`. Use the token, not a value.
 | Search in a list | `FilterSearch` | Filters what is loaded as the person types, and names what was not found |
 | Long lists | `usePages` | A page at a time, with a button for the next |
 | Unsaved work | `useUnsavedWork(dirty)` | Asks on leaving, reloading and closing |
+| A thing with many sides (a restaurant) | `Segmented` as tabs, kept in `?tab=` | One tab per job. What cannot be undone has its own section at the end of the first tab |
+| People, outlets, providers with one action | `ul.row-list` | Name and detail on the left, the action on the right; it moves below on a narrow phone |
+| Something that waits for a person | `.callout` | One sentence and the button that leads to it, above the page's content |
+| A price before a discount | `WasPrice` with `planPriceFor` | Struck through, with "Usual price" for screen readers. Never compute a plan's price in a page |
 | Page title | `useTitle`, `PageHeader` | One `h1`. The tab reads "Page · DineGrid". Focus and scroll go to the top on a new page |
 | Outlet | `OutletPicker` | In the address and remembered on the device |
 
@@ -63,7 +67,7 @@ All in `:root` of `apps/console/src/styles.css`. Use the token, not a value.
 | Never | `transition: all`, moving `width`, `height`, `top` or `margin`, endless motion on a work screen |
 | `prefers-reduced-motion` | Movement off everywhere |
 
-The public home page may use longer entrances (see the brand guide).
+The public home page may use longer entrances (see the brand guide). The other public pages have none.
 
 ## 6. Touch and phones
 

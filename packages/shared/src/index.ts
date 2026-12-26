@@ -32,6 +32,7 @@ export * from './insights';
 export * from './designs';
 export * from './staff';
 export * from './legal';
+export * from './social';
 export * from './inventory';
 export * from './reviews';
 export * from './loyalty';

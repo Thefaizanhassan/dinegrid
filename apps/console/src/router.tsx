@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { createBrowserRouter, Link, Navigate, type RouteObject } from 'react-router';
 import { Layout } from './components/Layout';
+import { AccountLayout, SiteLayout } from './components/site/Site';
 import { RequireAuth, RequireSuperAdmin, RequireTenant } from './components/guards';
 import { CONSOLE_HOME } from './lib/navigation';
 import { useTitle } from './lib/title';
@@ -12,10 +13,12 @@ const page = (load: () => Promise<ComponentType>) => async () => ({ Component: a
 function NotFound() {
   useTitle('Page not found');
   return (
-    <div className="center-page">
-      <h1>Page not found</h1>
-      <p>
-        <Link to={CONSOLE_HOME}>Go to the dashboard</Link> · <Link to="/">DineGrid home</Link>
+    <div className="mk-missing">
+      <h1 className="mk-h1">Page not found</h1>
+      <p className="mk-lede">
+        The address may be mistyped, or the page has moved. <Link to="/">DineGrid home</Link>,{' '}
+        <Link to="/features">features</Link> or, for restaurants,{' '}
+        <Link to={CONSOLE_HOME}>the dashboard</Link>.
       </p>
     </div>
   );
@@ -44,27 +47,56 @@ function PageError() {
 }
 
 const routes: RouteObject[] = [
-  { path: '/', lazy: page(() => import('./pages/Home').then((m) => m.HomePage)) },
-  { path: '/login', lazy: page(() => import('./pages/Login').then((m) => m.LoginPage)) },
-  { path: '/register', lazy: page(() => import('./pages/Register').then((m) => m.RegisterPage)) },
   {
-    path: '/accept-invite',
-    lazy: page(() => import('./pages/AcceptInvite').then((m) => m.AcceptInvitePage)),
+    // The public website: one header and footer around every page a visitor reads (D-255).
+    element: <SiteLayout />,
+    children: [
+      { path: '/', lazy: page(() => import('./pages/Home').then((m) => m.HomePage)) },
+      {
+        path: '/features',
+        lazy: page(() => import('./pages/Features').then((m) => m.FeaturesPage)),
+      },
+      {
+        path: '/features/:slug',
+        lazy: page(() => import('./pages/Features').then((m) => m.FeaturePage)),
+      },
+      { path: '/legal', lazy: page(() => import('./pages/Legal').then((m) => m.LegalIndexPage)) },
+      { path: '/legal/:slug', lazy: page(() => import('./pages/Legal').then((m) => m.LegalPage)) },
+      { path: '*', element: <NotFound /> },
+    ],
   },
   {
-    path: '/reset-password',
-    lazy: page(() => import('./pages/ResetPassword').then((m) => m.ResetPasswordPage)),
+    element: <AccountLayout form />,
+    children: [
+      { path: '/login', lazy: page(() => import('./pages/Login').then((m) => m.LoginPage)) },
+      {
+        path: '/forgot-password',
+        lazy: page(() => import('./pages/ForgotPassword').then((m) => m.ForgotPasswordPage)),
+      },
+    ],
   },
   {
-    path: '/forgot-password',
-    lazy: page(() => import('./pages/ForgotPassword').then((m) => m.ForgotPasswordPage)),
+    // The registration page is the form itself; the others are opened from a personal link.
+    element: <AccountLayout />,
+    children: [
+      {
+        path: '/register',
+        lazy: page(() => import('./pages/Register').then((m) => m.RegisterPage)),
+      },
+      {
+        path: '/accept-invite',
+        lazy: page(() => import('./pages/AcceptInvite').then((m) => m.AcceptInvitePage)),
+      },
+      {
+        path: '/reset-password',
+        lazy: page(() => import('./pages/ResetPassword').then((m) => m.ResetPasswordPage)),
+      },
+      {
+        path: '/verify-email',
+        lazy: page(() => import('./pages/VerifyEmail').then((m) => m.VerifyEmailPage)),
+      },
+    ],
   },
-  {
-    path: '/verify-email',
-    lazy: page(() => import('./pages/VerifyEmail').then((m) => m.VerifyEmailPage)),
-  },
-  { path: '/legal', lazy: page(() => import('./pages/Legal').then((m) => m.LegalIndexPage)) },
-  { path: '/legal/:slug', lazy: page(() => import('./pages/Legal').then((m) => m.LegalPage)) },
   {
     element: <RequireAuth />,
     children: [
@@ -287,6 +319,12 @@ const routes: RouteObject[] = [
                 lazy: page(() => import('./pages/admin/AdminLegal').then((m) => m.AdminLegalPage)),
               },
               {
+                path: 'social',
+                lazy: page(() =>
+                  import('./pages/admin/AdminSocial').then((m) => m.AdminSocialPage),
+                ),
+              },
+              {
                 path: 'audit',
                 lazy: page(() => import('./pages/admin/AdminAudit').then((m) => m.AdminAuditPage)),
               },
@@ -296,7 +334,6 @@ const routes: RouteObject[] = [
       },
     ],
   },
-  { path: '*', element: <NotFound /> },
 ];
 
 export const router = createBrowserRouter([

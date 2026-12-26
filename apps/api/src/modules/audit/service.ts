@@ -113,8 +113,10 @@ export async function listAuditLogs(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Every id an entry names: its subject and any id in its data, changes included. */
-export function mentionedIds(entries: Pick<AuditLogDto, 'entityId' | 'data'>[]) {
+/** Every id an entry names: its subject, its restaurant and any id in its data, changes included. */
+export function mentionedIds(
+  entries: (Pick<AuditLogDto, 'entityId' | 'data'> & { tenantId?: string | null })[],
+) {
   const ids = new Set<string>();
   const walk = (value: unknown, depth: number) => {
     if (typeof value === 'string') {
@@ -125,6 +127,7 @@ export function mentionedIds(entries: Pick<AuditLogDto, 'entityId' | 'data'>[]) 
   };
   for (const entry of entries) {
     ids.add(entry.entityId);
+    if (entry.tenantId) ids.add(entry.tenantId);
     walk(entry.data, 0);
   }
   return [...ids].slice(0, 1000);

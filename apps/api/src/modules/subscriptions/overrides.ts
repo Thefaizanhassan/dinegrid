@@ -3,12 +3,14 @@ import {
   effectivePriceMinor,
   higherPlans,
   PLAN_LIMITS,
+  PLAN_PRICE_FIELD,
+  planPriceFor,
   ruleAt,
-  type BillingPeriod,
   type LimitDto,
   type LimitOverrideInput,
   type PlanLimit,
   type PlanRequestDecisionInput,
+  type PlanPricesDto,
   type PlanRequestDto,
   type PlanUpgradeInput,
   type PriceLineDto,
@@ -40,15 +42,6 @@ import type { Entitlements } from './service';
 
 type PriceRow = Awaited<ReturnType<typeof repo.priceOverrides>>[number];
 
-const PRICE_FIELD: Record<
-  BillingPeriod,
-  'priceMonthlyMinor' | 'priceQuarterlyMinor' | 'priceYearlyMinor'
-> = {
-  monthly: 'priceMonthlyMinor',
-  quarterly: 'priceQuarterlyMinor',
-  yearly: 'priceYearlyMinor',
-};
-
 const TEN_YEARS_MS = 10 * 366 * 86_400_000;
 
 function priceDto(r: PriceRow): PriceOverrideDto {
@@ -65,26 +58,35 @@ function priceDto(r: PriceRow): PriceOverrideDto {
   };
 }
 
-/** Standard and actual price for each billing period of one plan. */
+/**
+ * Standard and actual price for each billing period of one plan. A restaurant's own price
+ * always wins and is worked out from the plan's price before any discount, so an agreed
+ * price never moves when the plan goes on offer (D-253); everyone else pays the plan's
+ * discounted price.
+ */
 export function pricingFor(
   plan: SubscriptionPlan,
   rows: readonly PriceRow[],
   now: number,
 ): PriceLineDto[] {
   return BILLING_PERIODS.map((period) => {
-    const standardMinor = plan[PRICE_FIELD[period]];
+    const { listMinor, payableMinor, discount } = planPriceFor(plan, period);
     const mine = rows
       .filter((r) => r.row.planId === plan.id && r.row.billingPeriod === period)
       .map((r) => ({ ...r, effectiveFrom: r.row.effectiveFrom, createdAt: r.row.createdAt }));
     const { current, upcoming } = ruleAt(mine, now);
+    const own = current && current.row.kind !== 'standard' ? current : null;
+    const priceOf = (rule: PriceRow['row'] | undefined) =>
+      rule && rule.kind !== 'standard' ? effectivePriceMinor(listMinor, rule) : payableMinor;
     return {
       billingPeriod: period,
       currency: 'INR',
-      standardMinor,
-      actualMinor: effectivePriceMinor(standardMinor, current?.row ?? null),
-      current: current && current.row.kind !== 'standard' ? priceDto(current) : null,
+      standardMinor: listMinor,
+      actualMinor: priceOf(own?.row),
+      planDiscount: own ? null : discount,
+      current: own ? priceDto(own) : null,
       upcoming: upcoming ? priceDto(upcoming) : null,
-      upcomingMinor: upcoming ? effectivePriceMinor(standardMinor, upcoming.row) : null,
+      upcomingMinor: upcoming ? priceOf(upcoming.row) : null,
     };
   });
 }
@@ -159,6 +161,19 @@ export async function overridesView(
   };
 }
 
+/** What this restaurant pays, or would pay, on every plan: for taking payment (D-253). */
+export async function planPrices(tdb: TenantDb, now: number): Promise<PlanPricesDto[]> {
+  const [rows, plans] = await Promise.all([
+    repo.priceOverrides(tdb),
+    plansRepo.listPlans(tdb.db, { publicOnly: false }),
+  ]);
+  return plans.map((p) => ({
+    planCode: p.code,
+    planName: p.name,
+    pricing: pricingFor(p, rows, now),
+  }));
+}
+
 async function tenantOf(db: Database, tenantId: string) {
   const tdb = isUuid(tenantId) ? new TenantDb(db, tenantId) : undefined;
   const current = tdb ? await repo.findCurrent(tdb) : undefined;
@@ -208,7 +223,7 @@ export async function setPrice(
           kind: input.kind,
           value: input.value,
           effectiveFrom: input.effectiveFrom,
-          standardMinor: plan[PRICE_FIELD[input.billingPeriod]],
+          standardMinor: plan[PLAN_PRICE_FIELD[input.billingPeriod]],
           note: input.reason,
         },
       },

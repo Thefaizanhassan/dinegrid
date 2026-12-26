@@ -329,7 +329,13 @@ function consoleEntries({ active, can, isSuperAdmin }: Who): EntryGroup[] {
           hint: 'Approve and manage',
           show: true,
         },
-        { to: '/admin/plans', label: 'Plans', icon: 'card', hint: 'Prices and limits', show: true },
+        {
+          to: '/admin/plans',
+          label: 'Plans and pricing',
+          icon: 'card',
+          hint: 'Prices, discounts and limits',
+          show: true,
+        },
         {
           to: '/admin/integrations',
           label: 'Integrations',
@@ -342,6 +348,13 @@ function consoleEntries({ active, can, isSuperAdmin }: Who): EntryGroup[] {
           label: 'Legal pages',
           icon: 'book',
           hint: 'Terms, privacy and policies',
+          show: true,
+        },
+        {
+          to: '/admin/social',
+          label: 'Social links',
+          icon: 'globe',
+          hint: 'Instagram, Facebook, LinkedIn',
           show: true,
         },
         {

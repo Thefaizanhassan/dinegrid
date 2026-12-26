@@ -1,7 +1,7 @@
 import { changeText, type PlatformInsightsDto } from '@dinegrid/shared';
 import { Link } from 'react-router';
 import { DailyBars, MonthTable, Tile } from '../../components/Growth';
-import { PageHeader, StatusBadge, LoadState } from '../../components/ui';
+import { LoadState, PageHeader, Section, statusText, StatusBadge } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatInr } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -24,8 +24,20 @@ export function AdminGrowthPage() {
       thisMonth && lastMonth ? changeText(thisMonth[key], lastMonth[key]) : null;
     const subCount = (status: string) =>
       g.subscriptions.byStatus.find((s) => s.status === status)?.count ?? 0;
+    const waiting = g.restaurants.byStatus.find((s) => s.status === 'pending')?.count ?? 0;
     body = (
       <>
+        {waiting > 0 ? (
+          <div className="callout">
+            <p>
+              <strong>{waiting.toLocaleString('en-IN')}</strong>{' '}
+              {waiting === 1 ? 'restaurant is' : 'restaurants are'} waiting for approval.
+            </p>
+            <Link className="button small" to="/admin/tenants?status=pending">
+              Review
+            </Link>
+          </div>
+        ) : null}
         <div className="stats">
           <Tile
             icon="building"
@@ -43,14 +55,20 @@ export function AdminGrowthPage() {
             icon="clipboard"
             label="Orders, last 30 days"
             value={sum('orders').toLocaleString('en-IN')}
-            note={vsLastMonth('orders') ? `${vsLastMonth('orders')} this month vs last` : null}
+            note={
+              vsLastMonth('orders')
+                ? `${vsLastMonth('orders')} this month vs last`
+                : 'No earlier month to compare'
+            }
           />
           <Tile
             icon="receipt"
             label="Sales, last 30 days"
             value={formatInr(sum('salesMinor'))}
             note={
-              vsLastMonth('salesMinor') ? `${vsLastMonth('salesMinor')} this month vs last` : null
+              vsLastMonth('salesMinor')
+                ? `${vsLastMonth('salesMinor')} this month vs last`
+                : 'No earlier month to compare'
             }
           />
         </div>
@@ -87,7 +105,9 @@ export function AdminGrowthPage() {
             </dl>
             <p className="small muted">
               By plan:{' '}
-              {g.subscriptions.byPlan.map((p) => `${p.plan} ${p.count}`).join(' · ') || 'none yet'}
+              {g.subscriptions.byPlan
+                .map((p) => `${statusText(p.plan)} ${p.count.toLocaleString('en-IN')}`)
+                .join(' · ') || 'none yet'}
             </p>
           </section>
           <section className="card dash-card">
@@ -95,8 +115,10 @@ export function AdminGrowthPage() {
             <ul className="status-list">
               {g.restaurants.byStatus.map((s) => (
                 <li key={s.status}>
-                  <StatusBadge status={s.status} />
-                  <strong>{s.count}</strong>
+                  <Link to={`/admin/tenants?status=${s.status}`}>
+                    <StatusBadge status={s.status} />
+                  </Link>
+                  <strong>{s.count.toLocaleString('en-IN')}</strong>
                 </li>
               ))}
             </ul>
@@ -104,13 +126,7 @@ export function AdminGrowthPage() {
           </section>
         </div>
 
-        <section className="growth-section">
-          <h2>Month by month</h2>
-          <MonthTable months={g.months} restaurants />
-        </section>
-
-        <section className="growth-section">
-          <h2>Highest sales, last 30 days</h2>
+        <Section title="Highest sales, last 30 days">
           {g.topRestaurants.length === 0 ? (
             <p className="empty">No bills issued in the last 30 days.</p>
           ) : (
@@ -135,7 +151,10 @@ export function AdminGrowthPage() {
               </tbody>
             </table>
           )}
-        </section>
+        </Section>
+        <Section title="Month by month">
+          <MonthTable months={g.months} restaurants />
+        </Section>
         <p className="small muted">
           Sales are bills issued, less credit notes. Days and months are India time. Figures include
           restaurants on trial.

@@ -1,0 +1,794 @@
+/*
+ * The frame of the public website and its features pages (D-255). Tokens, type and buttons
+ * come from `home.css`; form fields from `styles.css`.
+ */
+
+/* ───────────── Header menu on phones ───────────── */
+
+.mk-head__nav a[aria-current='page'] {
+  color: var(--mk-ink);
+  font-weight: 600;
+}
+.mk-head__signin,
+.mk-menu {
+  display: none;
+}
+.mk main:focus {
+  outline: none;
+}
+@media (max-width: 860px) {
+  .mk-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .mk-head__nav {
+    display: none;
+  }
+  .mk-head__nav + .mk-head__cta {
+    margin-left: auto;
+  }
+  .mk-menu {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--mk-line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.5);
+    color: var(--mk-ink);
+    cursor: pointer;
+  }
+  .mk-menu span,
+  .mk-menu span::before,
+  .mk-menu span::after {
+    display: block;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform 0.2s var(--mk-ease);
+  }
+  .mk-menu span {
+    position: relative;
+  }
+  .mk-menu span::before,
+  .mk-menu span::after {
+    content: '';
+    position: absolute;
+    left: 0;
+  }
+  .mk-menu span::before {
+    transform: translateY(-6px);
+  }
+  .mk-menu span::after {
+    transform: translateY(6px);
+  }
+  .mk-menu[aria-expanded='true'] span {
+    background: transparent;
+  }
+  .mk-menu[aria-expanded='true'] span::before {
+    background: var(--mk-ink);
+    transform: rotate(45deg);
+  }
+  .mk-menu[aria-expanded='true'] span::after {
+    background: var(--mk-ink);
+    transform: rotate(-45deg);
+  }
+  .mk-head.is-open {
+    background: var(--mk-paper);
+    border-bottom-color: var(--mk-line);
+  }
+  .mk-head.is-open .mk-head__nav {
+    display: grid;
+    order: 3;
+    flex: 1 0 100%;
+    max-height: calc(100dvh - 90px);
+    margin: 4px 0 0;
+    overflow-y: auto;
+  }
+  .mk-head.is-open .mk-head__nav a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 4px;
+    border-top: 1px solid var(--mk-line);
+    border-radius: 0;
+    color: var(--mk-ink);
+    font-size: 1.05rem;
+  }
+}
+/* Four things do not fit beside each other on the narrowest phones: sign-in moves to the menu. */
+@media (max-width: 420px) {
+  .mk-head__cta > .mk-link {
+    display: none;
+  }
+  .mk-head.is-open .mk-head__nav .mk-head__signin {
+    display: flex;
+  }
+}
+
+/* ───────────── Footer ───────────── */
+
+.mk-foot {
+  margin-top: clamp(80px, 11vw, 150px);
+  background: var(--mk-ink);
+  color: #fff;
+}
+.mk--foot .mk-foot {
+  margin-top: 0;
+}
+.mk-foot > * {
+  max-width: 1280px;
+  margin-inline: auto;
+}
+.mk-foot :focus-visible {
+  outline-color: var(--mk-fire-2);
+}
+
+.mk-join {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+  gap: clamp(32px, 6vw, 88px);
+  align-items: start;
+  padding: clamp(56px, 8vw, 104px) clamp(16px, 4vw, 48px);
+}
+.mk-join .mk-h2 em {
+  color: var(--mk-fire-2);
+}
+.mk-steps {
+  display: grid;
+  gap: 4px;
+  margin: clamp(28px, 4vw, 48px) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.mk-steps li {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr);
+  gap: 4px 0;
+  padding: 18px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  counter-increment: step;
+}
+.mk-steps li::before {
+  content: counter(step, decimal-leading-zero);
+  grid-row: span 2;
+  padding-top: 0.2em;
+  color: var(--mk-fire-2);
+  font: 500 0.88rem/1.3 var(--mk-body);
+  font-variant-numeric: tabular-nums;
+}
+.mk-steps b {
+  font: 650 1.12rem/1.3 var(--mk-display);
+}
+.mk-steps span {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.95rem;
+}
+
+.mk-join__card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  padding: clamp(20px, 3vw, 36px);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--mk-ink);
+}
+.mk-join__card > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.mk-join__card > .field {
+  grid-column: auto;
+}
+.mk-join__card h3 {
+  margin: 0 0 18px;
+  font: 700 1.5rem/1.15 var(--mk-display);
+  letter-spacing: -0.02em;
+}
+.mk-join__card a {
+  color: var(--mk-fire-ink);
+}
+.mk-join__card :focus-visible {
+  outline-color: var(--mk-fire);
+}
+.mk-join__card > button.primary {
+  min-height: 48px;
+  border-color: var(--mk-fire-deep);
+  background: var(--mk-fire-deep);
+  font-size: 1rem;
+}
+.mk-join__card > .plan-confirm {
+  margin-top: 4px;
+}
+.mk-join__card input,
+.mk-join__card [role='alert'] {
+  scroll-margin: 110px 0 24px;
+}
+.mk-join__plan > button {
+  margin-bottom: 16px;
+}
+.mk-join__card .register-terms {
+  margin: 0 0 16px;
+}
+.mk-join__card > p.small:last-child {
+  margin: 14px 0 0;
+}
+.mk-join__card--in {
+  display: block;
+}
+.mk-join__card--in h3 {
+  margin-bottom: 6px;
+}
+.mk-join__card--in p {
+  margin: 0 0 20px;
+  color: var(--mk-mute);
+}
+.mk-join__card--in .mk-btn {
+  color: #fff;
+}
+
+.mk-foot__links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+  gap: 40px clamp(32px, 6vw, 88px);
+  padding: clamp(40px, 5vw, 64px) clamp(16px, 4vw, 48px);
+}
+.mk-join + .mk-foot__links {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.mk-foot .mk-logo__mark i {
+  background: var(--mk-paper);
+}
+.mk-foot .mk-logo__mark i:nth-child(2) {
+  background: var(--mk-fire);
+}
+.mk-foot__brand p {
+  max-width: 26em;
+  margin: 14px 0 20px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.93rem;
+}
+.mk-foot__register {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.mk-social {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.mk-social a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  transition: background-color 0.2s;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mk-social a:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+.mk-foot nav {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 32px 24px;
+}
+.mk-foot nav h3 {
+  margin: 0 0 8px;
+  color: rgba(255, 255, 255, 0.6);
+  font: 600 0.85rem/1.3 var(--mk-body);
+}
+.mk-foot nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-foot nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  text-decoration: none;
+  font-size: 0.95rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mk-foot nav a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.mk-foot__fine {
+  display: block;
+  padding: 0 clamp(16px, 4vw, 48px) calc(32px + env(safe-area-inset-bottom));
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.88rem;
+}
+@media (pointer: coarse) {
+  .mk-foot nav a {
+    min-height: 44px;
+    padding-block: 4px;
+    line-height: 1.3;
+  }
+}
+@media (max-width: 960px) {
+  .mk-join,
+  .mk-foot__links {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .mk-join__card {
+    grid-template-columns: 1fr;
+    border-radius: 18px;
+  }
+  .mk-foot nav {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mk-foot nav > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .mk-foot nav > div:first-child ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 24px;
+  }
+}
+
+/* ───────────── Home: ways into the features pages ───────────── */
+
+.mk-more {
+  margin: 22px 0 0;
+}
+.mk-more a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.mk-bento__all {
+  display: flex;
+  justify-content: center;
+  margin: 28px 0 0;
+}
+/* The whole tile or card is the link; its text is the heading's. */
+.mk-tile-f,
+.mk-fcard {
+  position: relative;
+}
+.mk-tile-f h3 a,
+.mk-fcard h3 a {
+  text-decoration: none;
+}
+.mk-tile-f h3 a::after,
+.mk-fcard h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+/* Plans without a discount keep their price level with the ones beside them. */
+@media (min-width: 961px) {
+  .mk-plans:has(.was-price) .mk-plan__price:not(:has(.was-price))::before {
+    content: '\00a0';
+    flex-basis: 100%;
+    font-size: 1rem;
+  }
+}
+
+/* ───────────── Features pages ───────────── */
+
+.mk-page-head,
+.mk-group,
+.mk-feature,
+.mk-missing {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 48px);
+}
+.mk-page-head {
+  padding-top: clamp(40px, 6vw, 88px);
+}
+.mk-page-head .mk-h1,
+.mk-feature .mk-h1 {
+  font-size: clamp(2.3rem, 4.6vw, 4.1rem);
+  line-height: 1;
+  text-wrap: balance;
+}
+.mk-missing {
+  padding-top: clamp(56px, 10vw, 140px);
+}
+
+.mk-group {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 3fr);
+  gap: 20px clamp(24px, 4vw, 56px);
+  padding-top: clamp(56px, 8vw, 104px);
+}
+.mk-group__head h2,
+.mk-gives h2 {
+  margin: 0 0 8px;
+  font: 700 1.5rem/1.15 var(--mk-display);
+  letter-spacing: -0.02em;
+}
+.mk-group__head p {
+  margin: 0;
+  color: var(--mk-mute);
+}
+.mk-group__head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.mk-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-fcard {
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--mk-line);
+  transition: box-shadow 0.2s;
+}
+@media (hover: hover) and (pointer: fine) {
+  .mk-fcard:hover {
+    box-shadow: 0 0 0 1.5px var(--mk-ink);
+  }
+}
+.mk-fcard h3 {
+  margin: 0 0 8px;
+  font: 650 1.2rem/1.2 var(--mk-display);
+  letter-spacing: -0.015em;
+}
+.mk-fcard p {
+  margin: 0 0 18px;
+  color: var(--mk-mute);
+  font-size: 0.95rem;
+}
+.mk-fcard__go {
+  margin-top: auto;
+  color: var(--mk-fire-ink);
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.mk-crumb {
+  margin-bottom: 22px;
+  color: var(--mk-mute);
+  font-size: 0.92rem;
+}
+.mk-crumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.mk-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 88px);
+  padding-top: clamp(20px, 3vw, 40px);
+}
+.mk-art {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: clamp(340px, 38vw, 500px);
+  margin: 0;
+  padding: clamp(16px, 3vw, 36px);
+  border-radius: 28px;
+  background:
+    linear-gradient(var(--mk-line) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, var(--mk-line) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--mk-paper-2);
+  overflow: hidden;
+}
+.mk-art .mk-win {
+  width: 100%;
+  max-width: 420px;
+  background: var(--mk-paper);
+  box-shadow:
+    0 0 0 1px var(--mk-line),
+    0 30px 60px -34px rgba(18, 22, 20, 0.5);
+}
+.mk-art .mk-win__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mk-art .mk-mini {
+  font-size: 0.9rem;
+}
+.mk-art .mk-mini li:last-child {
+  margin-bottom: 0;
+}
+.mk-art .mk-mini li span:last-child {
+  text-align: right;
+}
+.mk-art--kitchen {
+  background: #0f1211;
+}
+/* The home page's scenes, laid flat: on these pages they explain, they do not perform. */
+.mk-art .mk-kds,
+.mk-art .mk-kds__cam,
+.mk-art .mk-kds__stage {
+  position: static;
+  width: 100%;
+  height: auto;
+  transform: none;
+  perspective: none;
+}
+.mk-art .mk-kds__stage {
+  gap: 10px;
+  padding: 12px;
+}
+.mk-art .mk-lane {
+  padding-inline: 8px;
+}
+.mk-art .mk-chit {
+  padding: 10px 8px;
+  transform: none;
+  box-shadow: none;
+}
+.mk-art .mk-console {
+  width: 100%;
+  transform: none;
+}
+.mk-art .mk-console__body {
+  grid-template-columns: 1fr;
+}
+.mk-art .mk-console__side {
+  display: none;
+}
+@media (max-width: 1180px) {
+  .mk-art .mk-console__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.mk-art .mk-receipt {
+  width: min(320px, 92%);
+  transform: rotate(-2deg);
+}
+.mk-qr--big {
+  padding: 18px 18px 16px;
+  font-size: 1rem;
+}
+.mk-stack {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+.mk-stack > :nth-child(2) {
+  margin-left: 32px;
+}
+.mk-area {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 400px);
+  aspect-ratio: 1;
+}
+.mk-area__ring {
+  position: absolute;
+  inset: 16%;
+  border: 2px dashed var(--mk-fire);
+  border-radius: 50%;
+  background: rgba(255, 79, 31, 0.1);
+}
+.mk-area > span {
+  position: relative;
+  padding: 9px 13px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 12px 26px -16px rgba(18, 22, 20, 0.6);
+  font: 600 0.88rem/1 var(--mk-body);
+}
+.mk-area > .mk-area__outlet {
+  background: var(--mk-ink);
+  color: #fff;
+}
+.mk-area > .mk-area__phone {
+  position: absolute;
+}
+.mk-area > .mk-area__phone::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #45ad6e;
+}
+.mk-area > .mk-area__phone--in {
+  left: 26%;
+  top: 29%;
+}
+.mk-area > .mk-area__phone--out {
+  right: 0;
+  bottom: 3%;
+}
+.mk-area > .mk-area__phone--out::before {
+  background: var(--mk-mute);
+}
+.mk-area > .mk-area__radius {
+  position: absolute;
+  bottom: 13%;
+  left: 20%;
+  background: var(--mk-fire-deep);
+  color: #fff;
+}
+.mk-templates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mk-template {
+  --bg: #fff;
+  --fg: var(--mk-ink);
+  --hot: var(--mk-fire);
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 0 0 1px var(--mk-line);
+}
+.mk-template--1 {
+  --bg: #17131f;
+  --fg: #fff;
+  --hot: #f7437a;
+}
+.mk-template--2 {
+  --bg: #6d1f1f;
+  --fg: #fff3dc;
+  --hot: #e0a93b;
+}
+.mk-template--3 {
+  --bg: #f4ecd8;
+  --fg: #26231c;
+  --hot: #26231c;
+}
+.mk-template i {
+  height: 7px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.22;
+}
+.mk-template i:first-child {
+  width: 60%;
+  height: 12px;
+  background: var(--hot);
+  opacity: 1;
+}
+.mk-template i:nth-child(3) {
+  width: 78%;
+}
+.mk-template span {
+  margin-top: 6px;
+  font: 600 0.82rem/1.2 var(--mk-body);
+}
+.mk-templates,
+.mk-bars,
+.mk-bars__scale {
+  width: 100%;
+}
+.mk-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 180px;
+}
+.mk-bars i {
+  flex: 1;
+  border-radius: 5px 5px 0 0;
+  background: #cfc7ba;
+}
+.mk-bars i.is-top {
+  background: var(--mk-fire);
+}
+.mk-bars__scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mk-line);
+  color: var(--mk-mute);
+  font-size: 0.8rem;
+}
+
+.mk-does {
+  padding-top: clamp(64px, 9vw, 120px);
+}
+.mk-does dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(24px, 5vw, 72px);
+  margin: clamp(24px, 4vw, 44px) 0 0;
+}
+.mk-does dl > div {
+  padding: 22px 0;
+  border-top: 1px solid var(--mk-line);
+}
+.mk-does dt {
+  margin-bottom: 6px;
+  font: 650 1.18rem/1.25 var(--mk-display);
+  letter-spacing: -0.015em;
+}
+.mk-does dd {
+  max-width: 36em;
+  margin: 0;
+  color: var(--mk-mute);
+}
+.mk-gives {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px clamp(24px, 4vw, 56px);
+  padding-top: clamp(48px, 7vw, 88px);
+}
+.mk-gives ol,
+.mk-gives__know ul {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding-left: 1.3em;
+}
+.mk-gives ol li::marker {
+  color: var(--mk-fire-ink);
+  font-weight: 650;
+}
+.mk-gives .mk-ticks {
+  margin-top: 18px;
+}
+.mk-gives__know {
+  color: var(--mk-mute);
+}
+.mk-gives__know h2 {
+  color: var(--mk-ink);
+}
+@media (max-width: 960px) {
+  .mk-feature,
+  .mk-group {
+    grid-template-columns: 1fr;
+  }
+  .mk-gives {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .mk-does dl {
+    grid-template-columns: 1fr;
+  }
+  .mk-does dl > div {
+    padding: 18px 0;
+  }
+  .mk-art {
+    min-height: 300px;
+    border-radius: 20px;
+  }
+  .mk-stack > :nth-child(2) {
+    margin-left: 0;
+  }
+  .mk-art .mk-kds__stage {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mk-art .mk-lane:last-child {
+    display: none;
+  }
+}

@@ -132,9 +132,10 @@ describe('the console navigation', () => {
     expect(labels(admin)).toEqual([
       'Growth',
       'Restaurants',
-      'Plans',
+      'Plans and pricing',
       'Integrations',
       'Legal pages',
+      'Social links',
       'Platform activity',
     ]);
     expect(consoleNav({ active: null, can: () => false, isSuperAdmin: false })).toEqual([]);

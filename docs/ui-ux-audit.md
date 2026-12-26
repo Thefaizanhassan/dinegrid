@@ -78,7 +78,24 @@ What the application-wide UI/UX review found, what was changed, and what is stil
 | Guest | Menu, order, table and help at 4 widths | Join, order, reload, choice limits, call a waiter after a failure, offline order, phone on its side |
 | Restaurant manager, Kitchen manager, Accountant | All restaurant pages | Access and layout only |
 
-## 6. Open
+## 6. Second pass over the Super Admin (26 December 2026)
+
+Asked for after the review above, together with plan discounts (D-253) and social links (D-254). Checked in the browser at 1440, 820, 390 and 320 px: no page scrolls sideways.
+
+| Page | What was wrong | Now |
+|---|---|---|
+| A restaurant's page | One page of about 4,000 px: price, trading, team, outlets and activity in a row, and *Delete* beside *Approve* | Six tabs kept in the address. Suspending, clearing and deleting sit in a section of their own, each with what it does |
+| Subscription, own price, limits | Forms opened inside the page, far from the button | Dialogs with the same foot everywhere. The subscription dialog shows the amount to collect |
+| Restaurants | Search and status were lost on *Back*; no count | Both are in the address; the number of results is shown |
+| Plans and pricing | Only the monthly price was easy to see; internal codes shown; features that are not released looked included | Three prices of equal weight with their discount, a live "Restaurants pay" line, "(later)" on unreleased features |
+| Integrations | Named after one section; a provider was switched off for everyone with one tap | *Integrations*, with a confirmation before switching off or revoking |
+| Legal pages | 15 unsorted fields before the pages; the page editor squeezed its text into a narrow column | Pages first, fields in four groups with a count, the text at full width |
+| Growth | Tables and tiles with uneven spacing; waiting approvals easy to miss | Even sections, and a line that leads to the restaurants waiting for approval |
+| Platform activity | One list of some 100 actions; "Open restaurant" in place of a name; empty details | Actions in groups, the restaurant's name, only details that say something |
+| Every table, 641 to 900 px wide (whole console) | The columns did not fill the table's box | They do |
+| Registration form | The security check was asked for before wrong fields were named; a corrected address kept its old error | Wrong fields first, the first one gets the focus; the live check replaces the old error |
+
+## 7. Open
 
 | Item | Why it is open |
 |---|---|

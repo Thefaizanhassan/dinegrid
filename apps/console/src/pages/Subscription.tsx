@@ -11,31 +11,26 @@ import { Alert, PageHeader, SelectField, StatusBadge, TextArea, LoadState } from
 import { api, errorMessage } from '../lib/api';
 import { formatDate, formatInr } from '../lib/format';
 import { useLoad } from '../lib/hooks';
-import { featureLines, limitLines, savingPercent } from '../lib/plans';
+import { featureLines, limitLines, PERIOD_LABELS, savingAgainstMonthly } from '../lib/plans';
 import { useSession } from '../lib/session';
 import {
-  describePriceChange,
+  priceReason,
   remainingText,
   SUBSCRIPTION_STATUS_TEXT,
   type SubscriptionView,
 } from '../lib/subscription';
 
-const PERIOD_LABELS: Record<BillingPeriod, string> = {
-  monthly: 'Monthly',
-  quarterly: 'Quarterly',
-  yearly: 'Yearly',
-};
-
 /** The restaurant's price for a period: its own if it differs, with the standard beside it. */
 function PriceAmount({ line }: { line: PriceLineDto }) {
   const own = line.actualMinor !== line.standardMinor;
+  const reason = priceReason(line);
   return (
     <>
       <strong className="sub-price__amount">{formatInr(line.actualMinor)}</strong>
       {own ? (
         <span className="small">
           Standard <s>{formatInr(line.standardMinor)}</s>
-          {line.current ? ` · ${describePriceChange(line.current)}` : ''}
+          {reason ? ` · ${reason}` : ''}
         </span>
       ) : null}
     </>
@@ -192,8 +187,12 @@ export function SubscriptionPage() {
             <h2 id="price-title">Price</h2>
             <div className="sub-prices">
               {BILLING_PERIODS.map((p) => {
-                const saving = savingPercent(plan, p);
                 const line = pricing.find((x) => x.billingPeriod === p);
+                const monthly = pricing.find((x) => x.billingPeriod === 'monthly');
+                const saving =
+                  line && monthly
+                    ? savingAgainstMonthly(monthly.actualMinor, line.actualMinor, p)
+                    : 0;
                 return (
                   <div
                     key={p}
@@ -210,7 +209,7 @@ export function SubscriptionPage() {
                         : p === 'quarterly'
                           ? 'per quarter'
                           : 'per year'}
-                      {saving > 0 ? ` · save ${saving} %` : ''}
+                      {saving > 0 ? ` · save ${saving}%` : ''}
                     </span>
                     {line?.upcoming && line.upcomingMinor !== null ? (
                       <span className="small">

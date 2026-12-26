@@ -9,7 +9,17 @@ import {
   type ProviderDto,
 } from '@dinegrid/shared';
 import { useState } from 'react';
-import { Alert, PageHeader, SelectField, TextField, LoadState } from '../../components/ui';
+import { confirmAction } from '../../components/Dialog';
+import { useNotice } from '../../components/Toast';
+import {
+  Alert,
+  FilterSelect,
+  LoadState,
+  PageHeader,
+  Section,
+  statusText,
+  TextField,
+} from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { useLoad } from '../../lib/hooks';
@@ -23,7 +33,7 @@ const ACTION_LABELS: Record<IntegrationAdminAction, string> = {
 };
 
 /**
- * Super Admin → Integrations → Order aggregators (D-216): providers on or off for every
+ * Super Admin → Integrations: order aggregators (D-216): providers on or off for every
  * restaurant, and each restaurant's connections to approve, turn down, suspend, resume or
  * revoke, with their errors and use. Enforced by the server; this page only asks.
  */
@@ -43,50 +53,74 @@ export function AdminIntegrationsPage() {
   );
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const setNotice = useNotice();
 
   async function toggle(p: ProviderDto) {
     setError(null);
+    if (
+      p.enabled &&
+      !(await confirmAction({
+        title: `Turn off ${p.name} for every restaurant?`,
+        body: 'No restaurant can ask for a connection, and orders sent to existing ones are refused until it is on again.',
+        confirmLabel: `Turn off ${p.name}`,
+        danger: true,
+      }))
+    )
+      return;
+    setSwitching(p.code);
     try {
       const result = await api.put<{ providers: ProviderDto[] }>(
         `/platform/integration-providers/${p.code}`,
         { enabled: !p.enabled, note: null },
       );
       providers.setData(result);
+      setNotice({ kind: 'success', text: `${p.name} is ${p.enabled ? 'off' : 'on'}.` });
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setSwitching(null);
     }
   }
 
   return (
     <>
-      <PageHeader title="Order aggregators" />
+      <PageHeader title="Integrations" />
       {error ? <Alert>{error}</Alert> : null}
-      <section className="panel">
-        <h2>Providers</h2>
-        <p className="muted">
-          Off: no restaurant can ask for a connection, and orders sent to existing ones are refused
-          until it is on again. Orders arrive only from authorised integration partners.
-        </p>
+      <Section
+        title="Order aggregators"
+        description="Off: no restaurant can ask for a connection, and orders sent to existing ones are refused until it is on again. Orders arrive only from authorised integration partners."
+      >
         <LoadState of={providers} />
-        <ul className="admin-providers">
+        <ul className="row-list admin-providers">
           {(providers.data?.providers ?? []).map((p) => (
             <li key={p.code}>
-              <strong>{p.name}</strong>
-              <span
-                className={`badge ${p.enabled ? 'badge--integration-live' : 'badge--integration-none'}`}
+              <div>
+                <strong>{p.name}</strong>{' '}
+                <span
+                  className={`badge ${p.enabled ? 'badge--integration-live' : 'badge--integration-none'}`}
+                >
+                  {p.enabled ? 'On' : 'Off'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="small"
+                aria-label={`Turn ${p.enabled ? 'off' : 'on'} ${p.name}`}
+                disabled={switching !== null}
+                onClick={() => void toggle(p)}
               >
-                {p.enabled ? 'On' : 'Off'}
-              </span>
-              <button className="button button--secondary" onClick={() => void toggle(p)}>
                 {p.enabled ? 'Turn off' : 'Turn on'}
               </button>
             </li>
           ))}
         </ul>
-      </section>
-      <section className="panel">
-        <div className="filters">
-          <SelectField
+      </Section>
+      <Section
+        title="Restaurant connections"
+        description="Open one to approve it, turn it down, or see its messages."
+        actions={
+          <FilterSelect
             label="Show"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
@@ -95,15 +129,19 @@ export function AdminIntegrationsPage() {
               ...INTEGRATION_STATUSES.map((s) => [s, INTEGRATION_STATUS_LABELS[s]] as const),
             ]}
           />
-        </div>
+        }
+      >
         <LoadState of={list} />
         {list.data && list.data.integrations.length === 0 ? (
-          <p className="muted">No connections here.</p>
+          <p className="empty">
+            {status === 'requested' ? 'Nothing is waiting for you.' : 'No connections here.'}
+          </p>
         ) : null}
         <ul className="admin-integrations">
           {(list.data?.integrations ?? []).map((i) => (
             <li key={i.id} className="admin-integration">
               <button
+                type="button"
                 className="admin-integration__row"
                 aria-expanded={open === i.id}
                 onClick={() => setOpen(open === i.id ? null : i.id)}
@@ -121,7 +159,7 @@ export function AdminIntegrationsPage() {
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
     </>
   );
 }
@@ -148,6 +186,16 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
   );
 
   async function decide(action: IntegrationAdminAction) {
+    if (
+      action === 'revoke' &&
+      !(await confirmAction({
+        title: `Revoke the connection of ${detail.data?.tenant.name}?`,
+        body: 'Its orders stop arriving. The restaurant has to ask again to connect.',
+        confirmLabel: 'Revoke',
+        danger: true,
+      }))
+    )
+      return;
     setBusy(true);
     setError(null);
     try {
@@ -172,7 +220,7 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
         <div>
           <dt>Restaurant</dt>
           <dd>
-            {i.tenant.name} ({i.tenant.status})
+            {i.tenant.name} ({statusText(i.tenant.status).toLowerCase()})
           </dd>
         </div>
         <div>
@@ -221,7 +269,14 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
             {actions.map((a) => (
               <button
                 key={a}
-                className={`button ${a === 'approve' || a === 'resume' ? '' : 'button--secondary'}`}
+                type="button"
+                className={
+                  a === 'approve' || a === 'resume'
+                    ? 'primary'
+                    : a === 'revoke'
+                      ? 'quiet-danger'
+                      : undefined
+                }
                 disabled={busy}
                 onClick={() => void decide(a)}
               >
@@ -241,7 +296,9 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
           <li key={d.id} className={`delivery delivery--${d.outcome}`}>
             <span>{formatDateTime(d.receivedAt)}</span>
             <span>{d.externalOrderId ?? d.deliveryId}</span>
-            <span>{d.outcome === 'rejected' ? `Refused: ${d.error ?? ''}` : d.outcome}</span>
+            <span>
+              {d.outcome === 'rejected' ? `Refused: ${d.error ?? ''}` : statusText(d.outcome)}
+            </span>
           </li>
         ))}
       </ul>
@@ -249,7 +306,7 @@ function AdminDetail({ id, onChange }: { id: string; onChange: () => void }) {
       <ul className="integration__history">
         {i.history.map((h, index) => (
           <li key={index}>
-            {formatDateTime(h.at)}: {h.kind.replace('_', ' ')}
+            {formatDateTime(h.at)}: {statusText(h.kind)}
             {h.by ? ` by ${h.by}` : ''}
             {h.note ? ` (${h.note})` : ''}
           </li>

@@ -130,6 +130,70 @@ export const planLimitsSchema = z.strictObject({
   maxStorageMb: limit(10_000_000),
 });
 
+/**
+ * A discount on a plan's price for one billing period (D-253): `percent` in basis points
+ * (1% = 100), `amount` in paise. It applies to every restaurant on the plan that has no
+ * price of its own (D-217) and shows on the public price list. A plan without one is sold
+ * at its list price.
+ */
+export const PLAN_DISCOUNT_KINDS = ['percent', 'amount'] as const;
+export type PlanDiscountKind = (typeof PLAN_DISCOUNT_KINDS)[number];
+export type PlanDiscount = { kind: PlanDiscountKind; value: number };
+export type PlanDiscounts = Partial<Record<BillingPeriod, PlanDiscount>>;
+
+export const planDiscountSchema = z
+  .strictObject({ kind: z.enum(PLAN_DISCOUNT_KINDS), value: minorUnits })
+  .superRefine((v, ctx) => {
+    const bad = (message: string) => ctx.addIssue({ code: 'custom', path: ['value'], message });
+    if (v.value < 1) bad('Must be more than zero');
+    if (v.kind === 'percent' && v.value > 10_000) bad('At most 100%');
+  });
+
+/** Periods given are changed (`null` takes the discount off); the others stay as they are. */
+export const planDiscountsSchema = z
+  .strictObject({
+    monthly: planDiscountSchema.nullable(),
+    quarterly: planDiscountSchema.nullable(),
+    yearly: planDiscountSchema.nullable(),
+  })
+  .partial();
+export type PlanDiscountsInput = z.infer<typeof planDiscountsSchema>;
+
+/** A price after a discount: never below zero, rounded to the paisa. */
+export function discountedMinor(listMinor: number, discount: PlanDiscount | null | undefined) {
+  if (!discount) return listMinor;
+  const off =
+    discount.kind === 'percent'
+      ? Math.round((listMinor * discount.value) / 10_000)
+      : discount.value;
+  return Math.max(0, listMinor - off);
+}
+
+export const PLAN_PRICE_FIELD = {
+  monthly: 'priceMonthlyMinor',
+  quarterly: 'priceQuarterlyMinor',
+  yearly: 'priceYearlyMinor',
+} as const satisfies Record<BillingPeriod, string>;
+
+export type PlanPriceSource = Record<(typeof PLAN_PRICE_FIELD)[BillingPeriod], number> & {
+  discounts: PlanDiscounts;
+};
+
+export type PlanPrice = {
+  /** The plan's price before any discount. */
+  listMinor: number;
+  /** What a restaurant without a price of its own pays. */
+  payableMinor: number;
+  discount: PlanDiscount | null;
+};
+
+/** One plan's price for one billing period. Every screen and the server use this one. */
+export function planPriceFor(plan: PlanPriceSource, period: BillingPeriod): PlanPrice {
+  const listMinor = plan[PLAN_PRICE_FIELD[period]];
+  const discount = plan.discounts[period] ?? null;
+  return { listMinor, payableMinor: discountedMinor(listMinor, discount), discount };
+}
+
 /** Super Admin edits a plan. Every field optional; at least one required. */
 export const updatePlanSchema = z
   .strictObject({
@@ -138,6 +202,7 @@ export const updatePlanSchema = z
     priceMonthlyMinor: minorUnits,
     priceQuarterlyMinor: minorUnits,
     priceYearlyMinor: minorUnits,
+    discounts: planDiscountsSchema,
     limits: planLimitsSchema.partial(),
     features: z
       .array(z.enum(PLAN_FEATURES))
@@ -182,6 +247,8 @@ export type PlanDto = {
   priceMonthlyMinor: number;
   priceQuarterlyMinor: number;
   priceYearlyMinor: number;
+  /** Discounts on those prices; a period without one is sold at its price above. */
+  discounts: PlanDiscounts;
   limits: PlanLimits;
   features: PlanFeature[];
   isPublic: boolean;

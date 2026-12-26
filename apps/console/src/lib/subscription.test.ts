@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describePriceChange, remainingText } from './subscription';
+import { describePriceChange, priceReason, remainingText } from './subscription';
 
 describe('describePriceChange', () => {
   it('says what each change does', () => {
@@ -18,5 +18,15 @@ describe('remainingText', () => {
     expect(remainingText({ value: 5, used: 3, remaining: 2 })).toBe('2 left');
     expect(remainingText({ value: 1, used: 3, remaining: 0 })).toMatch(/^over by 2/);
     expect(remainingText({ value: 100, used: null, remaining: null })).toBeNull();
+  });
+});
+
+describe('priceReason', () => {
+  it('names the own price first, then the plan discount, else nothing', () => {
+    const planDiscount = { kind: 'percent', value: 2_000 } as const;
+    expect(priceReason({ current: null, planDiscount: null })).toBeNull();
+    expect(priceReason({ current: null, planDiscount })).toBe('20% off (plan discount)');
+    const current = { kind: 'discount_percent', value: 1_000 } as never;
+    expect(priceReason({ current, planDiscount: null })).toBe('10% off');
   });
 });

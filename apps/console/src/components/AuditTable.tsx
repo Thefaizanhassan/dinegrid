@@ -39,14 +39,13 @@ function actionText(action: AuditAction) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const ACTION_OPTIONS: [string, string][] = [
-  ['', 'Everything'],
-  ...ACTIVITY_GROUPS.flatMap(([group, text]) =>
-    AUDIT_ACTIONS.filter((a) => groupOf(a) === group).map(
-      (a) => [a, `${text} · ${actionText(a)}`] as [string, string],
-    ),
-  ),
-];
+const ACTION_GROUPS = ACTIVITY_GROUPS.map(
+  ([group, text]) =>
+    [
+      text,
+      AUDIT_ACTIONS.filter((a) => groupOf(a) === group).map((a) => [a, actionText(a)] as const),
+    ] as const,
+);
 
 /** Newest-first activity in plain words, grouped by day, 50 at a time. */
 export function AuditTable({
@@ -123,7 +122,8 @@ export function AuditTable({
         <SelectField
           label="Show"
           value={action}
-          options={ACTION_OPTIONS}
+          options={[['', 'Everything']]}
+          groups={ACTION_GROUPS}
           onChange={(e) => setAction(e.target.value)}
         />
         <TextField

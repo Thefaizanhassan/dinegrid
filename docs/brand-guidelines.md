@@ -4,7 +4,7 @@
  
 **Sources of truth.** Tokens live in two files:
  
-- `apps/console/src/home.css` holds the public site (prefix `mk-`).
+- `apps/console/src/home.css` holds the public site (prefix `mk-`); `site.css` holds its header menu, footer and features pages.
 - `apps/console/src/styles.css` holds the console.
  
 If this document and those files disagree, the files win, and this document is corrected.

@@ -1,10 +1,10 @@
 import { TENANT_STATUSES, type PlatformTenantDto } from '@dinegrid/shared';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import {
   LoadState,
   PageHeader,
-  SelectField,
+  Segmented,
   statusText,
   StatusBadge,
   TextField,
@@ -25,9 +25,19 @@ export function AdminTenantsPage() {
   useEffect(() => {
     if (notice) setNotice({ kind: 'success', text: notice });
   }, [notice, setNotice]);
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const [query, setQuery] = useState('');
+  // Search and status live in the address: going back from a restaurant returns to them.
+  const [params, setParams] = useSearchParams();
+  const status = TENANT_STATUSES.find((x) => x === params.get('status')) ?? '';
+  const query = params.get('q') ?? '';
+  const [q, setQ] = useState(query);
+
+  function show(change: { status?: string; q?: string }) {
+    const next = { status, q: query, ...change };
+    setParams(
+      Object.entries(next).filter(([, value]) => value !== ''),
+      { replace: true, state },
+    );
+  }
   const list = usePages(
     async (cursor, signal) => {
       const params = new URLSearchParams({ limit: '50' });
@@ -46,30 +56,50 @@ export function AdminTenantsPage() {
 
   function onSearch(event: FormEvent) {
     event.preventDefault();
-    setQuery(q.trim());
+    show({ q: q.trim() });
   }
 
   return (
     <>
       <PageHeader title="Restaurants" />
-      <form className="toolbar" onSubmit={onSearch}>
+      <form className="search-row" role="search" onSubmit={onSearch}>
         <TextField
           label="Search"
+          type="search"
+          enterKeyHint="search"
           placeholder="Name, address or owner email"
           maxLength={40}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            // The field's own × clears the list too.
+            if (e.target.value === '' && query) show({ q: '' });
+          }}
         />
-        <SelectField
-          label="Status"
-          value={status}
-          options={[['', 'All'], ...TENANT_STATUSES.map((s) => [s, statusText(s)] as const)]}
-          onChange={(e) => setStatus(e.target.value)}
-        />
-        <button type="submit">Search</button>
+        <button type="submit" className="primary">
+          Search
+        </button>
       </form>
+      <Segmented
+        label="Show restaurants"
+        value={status}
+        options={[['', 'All'], ...TENANT_STATUSES.map((s) => [s, statusText(s)] as const)]}
+        onChange={(next) => show({ status: next })}
+      />
       <LoadState of={list} />
-      {list.data && list.items.length === 0 ? <p className="empty">No restaurants match.</p> : null}
+      {list.data && list.items.length === 0 ? (
+        <p className="empty">
+          {query || status ? 'No restaurants match.' : 'No restaurant has registered yet.'}
+        </p>
+      ) : null}
+      {list.items.length > 0 ? (
+        <p className="small muted result-count" role="status">
+          {list.next
+            ? `The newest ${list.items.length} shown`
+            : `${list.items.length} ${list.items.length === 1 ? 'restaurant' : 'restaurants'}`}
+          {query ? ` for “${query}”` : ''}
+        </p>
+      ) : null}
       {list.items.length > 0 ? (
         <table className="table table--stack">
           <thead>

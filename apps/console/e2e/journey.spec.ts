@@ -48,9 +48,18 @@ let qrPath: string;
 
 async function signIn(page: Page, email: string, password: string) {
   await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  // The registration form in the footer has an email and a password field too.
+  const card = page.locator('form.auth-card');
+  await card.getByLabel('Email').fill(email);
+  await card.getByLabel('Password').fill(password);
+  await card.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/** One part of a restaurant's page in the Super Admin (Overview, Plan and price, …). */
+function tab(page: Page, name: string) {
+  return page
+    .getByRole('group', { name: 'Parts of this restaurant' })
+    .getByRole('button', { name: new RegExp(`^${name}`) });
 }
 
 /** The guest app's bottom bar (D-214): Menu, Orders and Table. */
@@ -127,11 +136,11 @@ test('a visitor reads the public home page and finds sign-in and registration', 
   }
   // The page's anchors lead to its own sections.
   await owner
-    .getByRole('navigation', { name: 'On this page' })
-    .getByRole('link', { name: 'Floor' })
+    .getByRole('navigation', { name: 'Website' })
+    .getByRole('link', { name: 'How it works' })
     .click();
-  await expect(owner).toHaveURL(/#floor$/);
-  await expect(owner.getByRole('heading', { name: /Know every table/ })).toBeInViewport();
+  await expect(owner).toHaveURL(/#flow$/);
+  await expect(owner.getByRole('heading', { name: /Scan, order, cook, serve/ })).toBeInViewport();
   // Staff sign in from the header; the login page leads back home.
   await owner.getByRole('banner').getByRole('link', { name: 'Sign in' }).click();
   await expect(owner).toHaveURL(/\/login$/);
@@ -157,7 +166,7 @@ test('a visitor reads the public home page and finds sign-in and registration', 
     }).format(minor / 100);
   await owner.goto('/');
   await owner
-    .getByRole('navigation', { name: 'On this page' })
+    .getByRole('navigation', { name: 'Website' })
     .getByRole('link', { name: 'Pricing' })
     .click();
   await expect(owner).toHaveURL(/#pricing$/);
@@ -247,13 +256,13 @@ test('the Super Admin approves the restaurant and records a paid plan', async ()
   await expect(admin.getByText(`${RESTAURANT} is approved.`)).toBeVisible();
 
   await admin.getByRole('button', { name: 'Change subscription' }).click();
-  const form = admin.locator('form', {
-    has: admin.getByRole('heading', { name: 'Set subscription' }),
-  });
+  const form = admin.getByRole('dialog', { name: 'Set subscription' });
   await form.getByLabel('Status').selectOption('active');
   await form.getByLabel('Plan').selectOption('professional');
   await form.getByLabel('Billing period').selectOption('yearly');
   const nextYear = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+  // What to collect: the plan's yearly price, there being no discount and no own price.
+  await expect(form.getByText('To collect for one year')).toBeVisible();
   await form.getByLabel('Paid until').fill(nextYear);
   await form.getByLabel('Note (optional)').fill('Paid by bank transfer');
   await form.getByRole('button', { name: 'Save subscription' }).click();
@@ -2389,6 +2398,9 @@ test('on a phone, lists read as labelled cards and no page scrolls sideways', as
   ]) {
     await owner.goto(path);
     await expect(owner.getByRole('heading', { level: 1 })).toBeVisible();
+    // Measured with its lists and tables on it, not while they load.
+    await owner.waitForLoadState('networkidle');
+    if (path === '/reviews') await expect(owner.getByRole('table').first()).toBeVisible();
     expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
@@ -2430,7 +2442,8 @@ test('a suspended restaurant is locked until reactivated', async () => {
 test('support makes a password reset link for the waiter, who sets a new password', async ({
   browser,
 }) => {
-  await admin.getByRole('heading', { name: 'Team and sign-in help' }).scrollIntoViewIfNeeded();
+  await tab(admin, 'Team').click();
+  await expect(admin.getByRole('heading', { name: 'Team and sign-in help' })).toBeVisible();
   const row = admin.getByRole('listitem').filter({ hasText: WAITER.email });
   await row.getByRole('button', { name: 'Password reset link' }).click();
   const box = admin.getByRole('status').filter({ hasText: 'Reset link for' });
@@ -2487,6 +2500,10 @@ test('staff type in a Swiggy order; a Zomato connection is approved and its part
   if (await zomato.getByRole('button', { name: 'Turn on' }).isVisible()) {
     await zomato.getByRole('button', { name: 'Turn on' }).click();
   }
+  await expect(zomato.getByRole('button', { name: 'Turn off' })).toBeVisible();
+  // Turning it off asks first; saying no changes nothing.
+  await zomato.getByRole('button', { name: 'Turn off' }).click();
+  await admin.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(zomato.getByRole('button', { name: 'Turn off' })).toBeVisible();
 
   // The owner asks for a connection for the outlet.
@@ -2568,7 +2585,9 @@ test('the Super Admin gives the restaurant its own price and limit; the owner as
   await admin.getByRole('button', { name: 'Search' }).click();
   await admin.getByRole('link', { name: RESTAURANT }).click();
   const panel = admin.getByRole('region', { name: 'Price and limits for this restaurant' });
-  const price = panel.getByRole('form', { name: 'Change the price' });
+  await tab(admin, 'Plan and price').click();
+  await panel.getByRole('button', { name: 'Set an own price' }).click();
+  const price = admin.getByRole('dialog', { name: 'Set an own price' });
   await price.getByLabel('Plan').selectOption('professional');
   await price.getByLabel('Billed').selectOption('monthly');
   await price.getByLabel('Change').selectOption('discount_percent');
@@ -2576,15 +2595,15 @@ test('the Super Admin gives the restaurant its own price and limit; the owner as
   await price.getByLabel('Reason').fill('Launch partner');
   await price.getByRole('button', { name: 'Save price' }).click();
   await expect(admin.getByText('Price saved.')).toBeVisible();
-  await expect(panel.getByRole('row', { name: /monthly/ })).toContainText('20% off');
+  await expect(panel.getByRole('row', { name: /Monthly/ })).toContainText('20% off');
 
   const outlets = panel.getByRole('row', { name: /Outlets/ });
-  await outlets.getByRole('button', { name: 'Change' }).click();
-  const limitForm = panel.getByRole('form', { name: 'Outlets' });
+  await outlets.getByRole('button', { name: 'Change Outlets' }).click();
+  const limitForm = admin.getByRole('dialog', { name: 'Change the limit: Outlets' });
   await limitForm.getByLabel('Set to').selectOption('custom');
   await limitForm.getByLabel('Number').fill('7');
   await limitForm.getByLabel('Reason').fill('Chain of seven');
-  await limitForm.getByRole('button', { name: 'Save' }).click();
+  await limitForm.getByRole('button', { name: 'Save limit' }).click();
   await expect(admin.getByText('Outlets saved.')).toBeVisible();
   await expect(outlets).toContainText('own (Chain of seven)');
 
@@ -2663,6 +2682,198 @@ test('the Super Admin fills in the company details and edits a policy; visitors 
   await expect(admin.getByRole('row', { name: /About DineGrid/ })).toContainText('Starting text');
 });
 
+test('the Super Admin puts a plan on offer; the price list, sign-up and owner show it', async ({
+  browser,
+}) => {
+  await admin.goto('/admin/plans');
+  await expect(admin.getByRole('heading', { name: 'Plans and pricing' })).toBeVisible();
+  const list = ((await (await admin.request.get('/api/v1/plans')).json()).data.plans ?? []) as {
+    code: string;
+    priceMonthlyMinor: number;
+  }[];
+  const monthly = list.find((p) => p.code === 'enterprise')?.priceMonthlyMinor ?? 0;
+  const show = (minor: number) =>
+    new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: minor % 100 === 0 ? 0 : 2,
+    }).format(minor / 100);
+  const edit = admin.getByRole('button', { name: 'Edit Enterprise plan and discounts' });
+  const card = admin.getByRole('listitem', { name: 'Enterprise', exact: true });
+
+  await edit.click();
+  const group = (name: string) => admin.getByRole('group', { name, exact: true });
+  // An amount above the price is refused, naming the period.
+  await group('Yearly').getByLabel('Discount').selectOption('amount');
+  await group('Yearly').getByLabel('Amount off (₹)').fill('9999999');
+  await admin.getByRole('button', { name: 'Save plan' }).click();
+  await expect(group('Yearly').getByText('More than the price it comes off')).toBeVisible();
+  await group('Yearly').getByLabel('Discount').selectOption('none');
+
+  await group('Monthly').getByLabel('Discount').selectOption('percent');
+  await group('Monthly').getByLabel('Percent off').fill('25');
+  await expect(group('Monthly').getByText(/Restaurants pay/)).toContainText(show(monthly * 0.75));
+  await admin.getByRole('button', { name: 'Save plan' }).click();
+  await expect(admin.getByText('Enterprise saved.')).toBeVisible();
+  await expect(card).toContainText('25% off');
+  await expect(card).toContainText(show(monthly * 0.75));
+
+  // A visitor sees the old and the new price, on the price list and when signing up.
+  const context = await browser.newContext();
+  const visitor = await context.newPage();
+  await visitor.goto('/#pricing');
+  const offer = visitor
+    .getByRole('region', { name: /Pick a plan/ })
+    .getByRole('listitem', { name: 'Enterprise', exact: true });
+  await expect(offer).toContainText('25% off');
+  await expect(offer).toContainText(`Usual price ${show(monthly)}`);
+  await expect(offer).toContainText(show(monthly * 0.75));
+  await visitor.goto('/register?plan=enterprise');
+  await expect(visitor.locator('.plan-option', { hasText: 'Enterprise' })).toContainText('25% off');
+  await context.close();
+
+  // The owner, now on Enterprise without a price of its own there, pays the discounted price.
+  await owner.goto('/subscription');
+  await expect(owner.getByRole('region', { name: 'Price' })).toContainText(
+    '25% off (plan discount)',
+  );
+
+  // Taken off, everything is back at the plan's price.
+  await edit.click();
+  await group('Monthly').getByLabel('Discount').selectOption('none');
+  await admin.getByRole('button', { name: 'Save plan' }).click();
+  await expect(card).not.toContainText('% off');
+  await owner.reload();
+  await expect(owner.getByRole('region', { name: 'Price' })).not.toContainText('plan discount');
+});
+
+test('the Super Admin adds, checks and removes the social media links', async () => {
+  await admin
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Social links' })
+    .click();
+  await expect(admin.getByRole('heading', { name: 'Social links' })).toBeVisible();
+  const save = admin.getByRole('button', { name: 'Save links' });
+  await admin.getByLabel('Facebook', { exact: true }).fill('https://example.test/dinegrid');
+  await save.click();
+  await expect(admin.getByText(/Enter a link to Facebook/)).toBeVisible();
+  await admin.getByLabel('Facebook', { exact: true }).fill('facebook.com/dinegrid');
+  await admin.getByLabel('Instagram', { exact: true }).fill('https://www.instagram.com/dinegrid/');
+  await save.click();
+  await expect(admin.getByText('Social links saved.')).toBeVisible();
+  await expect(admin.getByLabel('Facebook', { exact: true })).toHaveValue(
+    'https://facebook.com/dinegrid',
+  );
+  await admin.getByRole('button', { name: 'Remove Facebook link' }).click();
+  await save.click();
+  await expect(admin.getByText('Not shown on the website')).toHaveCount(2);
+});
+
+test('a visitor reads the features, and every public page ends with links and registration', async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const visitor = await context.newPage();
+  await visitor.goto('/');
+  await visitor
+    .getByRole('navigation', { name: 'Website' })
+    .getByRole('link', { name: 'Features' })
+    .click();
+  await expect(visitor.getByRole('heading', { level: 1 })).toContainText('One system');
+  const main = visitor.getByRole('main');
+  await main.getByRole('link', { name: 'Location-based ordering' }).click();
+  await expect(visitor).toHaveURL(/\/features\/location-based-ordering$/);
+  await expect(visitor).toHaveTitle('Location-based ordering · DineGrid');
+  await expect(visitor.getByRole('heading', { level: 1 })).toContainText('inside your area');
+  // A new page opens at its top.
+  await expect(visitor.getByRole('heading', { level: 1 })).toBeInViewport();
+  await expect(main.getByText('In every plan · 14-day free trial')).toBeVisible();
+  // From another page, a part of the home page is one click away.
+  await visitor
+    .getByRole('navigation', { name: 'Website' })
+    .getByRole('link', { name: 'Pricing' })
+    .click();
+  await expect(visitor.getByRole('heading', { name: /Pick a plan/ })).toBeInViewport();
+  await visitor.goto('/features/no-such-feature');
+  await expect(visitor.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+
+  for (const path of ['/', '/features', '/legal', '/legal/terms', '/no-page', '/login']) {
+    await visitor.goto(path);
+    const footer = visitor.getByRole('contentinfo');
+    const social = footer.getByRole('list', { name: 'DineGrid on social media' });
+    await expect(social.getByRole('link')).toHaveCount(1);
+    await expect(social.getByRole('link', { name: /DineGrid on Instagram/ })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/dinegrid/',
+    );
+    await expect(
+      footer.getByRole('form', { name: 'Register your restaurant' }).getByLabel('Email'),
+    ).toBeVisible();
+  }
+  // On a phone the header's links are behind a menu.
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await visitor.goto('/legal');
+  const links = visitor.getByRole('navigation', { name: 'Website' });
+  await expect(links).toBeHidden();
+  await visitor.getByRole('button', { name: 'Menu' }).click();
+  await links.getByRole('link', { name: 'Features' }).click();
+  await expect(visitor.getByRole('heading', { level: 1 })).toContainText('One system');
+  await expect(links).toBeHidden();
+  await context.close();
+});
+
+test('an owner registers from the footer of a features page, by the same rules', async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const visitor = await context.newPage();
+  await visitor.goto('/features/kitchen-display');
+  const form = visitor.getByRole('form', { name: 'Register your restaurant' });
+  const create = form.getByRole('button', { name: 'Create restaurant' });
+  await form.getByLabel('Plan').selectOption('professional');
+  await expect(form.getByText(/free trial of Professional/)).toBeVisible();
+  await create.click();
+  await expect(form.getByText('Mobile number is required')).toBeVisible();
+  await expect(form.getByLabel('Restaurant name')).toHaveAttribute('aria-invalid', 'true');
+  // The button is at the end of the form, so the first wrong field takes the focus.
+  await expect(form.getByLabel('Restaurant name')).toBeFocused();
+
+  // What was typed is still there on the next page.
+  await form.getByLabel('Restaurant name').fill('Footer Café');
+  await visitor
+    .getByRole('navigation', { name: 'Website' })
+    .getByRole('link', { name: 'Contact' })
+    .click();
+  await expect(visitor).toHaveURL(/\/legal\/contact$/);
+  await expect(form.getByLabel('Restaurant name')).toHaveValue('Footer Café');
+  await expect(form.getByLabel(/Restaurant address/)).toHaveValue('footer-cafe');
+  await expect(form.getByText('footer-cafe is available')).toBeVisible();
+
+  await form.getByLabel('Your name').fill('Farah Footer');
+  await form.getByLabel('Password').fill('a-long-enough-password');
+  await form.getByLabel('Mobile number').fill('98765 43299');
+  // An address that is taken is refused by the server and shown on its field.
+  await form.getByLabel('Email').fill(OWNER.email);
+  await create.click();
+  await expect(form.getByText('An account with this email already exists')).toBeVisible();
+  await expect(form.getByLabel('Email')).toBeFocused();
+  await form.getByLabel('Email').fill('farah@e2e.dinegrid.test');
+  await create.click();
+  // As on the registration page: the email is checked first, then DineGrid approves.
+  await verifyEmail(visitor);
+  await expect(visitor.getByRole('heading', { name: 'Footer Café' })).toBeVisible();
+  await expect(visitor.getByText(/waiting for approval/)).toBeVisible();
+  // Signed in, the footer leads to the console and asks for nothing.
+  await visitor.goto('/features');
+  await expect(form).toHaveCount(0);
+  await expect(
+    visitor.getByRole('contentinfo').getByRole('link', { name: 'Open console' }),
+  ).toBeVisible();
+  await context.close();
+  await admin.goto('/admin/tenants?q=Footer');
+  await expect(admin.getByText('Footer Café').first()).toBeVisible();
+});
+
 test('the Super Admin deletes one outlet for good; the restaurant and its other outlet stay', async () => {
   await owner.goto('/branches');
   await owner.getByRole('button', { name: 'Add outlet' }).click();
@@ -2677,6 +2888,7 @@ test('the Super Admin deletes one outlet for good; the restaurant and its other 
 
   await admin.goto('/admin/tenants');
   await admin.getByRole('link', { name: RESTAURANT }).click();
+  await tab(admin, 'Outlets').click();
   const outlets = admin.getByRole('region', { name: 'Outlets' });
   await expect(outlets.getByRole('listitem')).toHaveCount(2);
   await outlets.getByRole('button', { name: 'Delete outlet Airport kiosk' }).click();
@@ -2696,6 +2908,7 @@ test('the Super Admin deletes one outlet for good; the restaurant and its other 
     admin.getByText('The outlet Airport kiosk and all its data are deleted.'),
   ).toBeVisible();
   await expect(outlets.getByRole('listitem')).toHaveCount(1);
+  await tab(admin, 'Activity').click();
   await expect(admin.getByText('Deleted the outlet Airport kiosk and all its data')).toBeVisible();
 
   // The owner still has the first outlet, and its floor opens.
@@ -2728,6 +2941,7 @@ test('the Super Admin clears a suspended restaurant’s data for good', async ()
   await expect(admin.getByText(`All data of ${RESTAURANT} is cleared.`)).toBeVisible();
   await expect(admin.getByText(/All its data was cleared on/)).toBeVisible();
   await expect(admin.getByRole('button', { name: 'Reactivate' })).toHaveCount(0);
+  await tab(admin, 'Activity').click();
   await expect(admin.getByText(`Cleared all data of the restaurant`)).toBeVisible();
 
   // The owner's account went with it.

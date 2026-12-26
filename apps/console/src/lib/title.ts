@@ -12,3 +12,16 @@ export function useTitle(title: string, whole = pageTitle(title)): void {
     document.title = whole;
   }, [whole]);
 }
+
+/** The page's own description for search engines and shared links, while it is open. */
+export function useDescription(text: string): void {
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!meta) return;
+    const before = meta.content;
+    meta.content = text;
+    return () => {
+      meta.content = before;
+    };
+  }, [text]);
+}

@@ -7,6 +7,7 @@ import {
   PLAN_REQUEST_STATUSES,
   PRICE_OVERRIDE_KINDS,
   SUBSCRIPTION_STATUSES,
+  type PlanDiscounts,
   type PlanFeature,
 } from '@dinegrid/shared';
 import { sql } from 'drizzle-orm';
@@ -41,6 +42,8 @@ export const subscriptionPlans = sqliteTable(
     priceMonthlyMinor: integer('price_monthly_minor', { mode: 'number' }).notNull(),
     priceQuarterlyMinor: integer('price_quarterly_minor', { mode: 'number' }).notNull(),
     priceYearlyMinor: integer('price_yearly_minor', { mode: 'number' }).notNull(),
+    /** JSON: the discount per billing period (D-253); `{}` means none. Checked by the server. */
+    discounts: text('discounts', { mode: 'json' }).$type<PlanDiscounts>().notNull().default({}),
     maxBranches: integer('max_branches', { mode: 'number' }),
     maxStaff: integer('max_staff', { mode: 'number' }),
     maxTables: integer('max_tables', { mode: 'number' }),

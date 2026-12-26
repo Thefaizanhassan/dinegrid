@@ -5,6 +5,7 @@ import {
   PLAN_LIMITS,
   type BillingPeriod,
   type PlanCode,
+  type PlanDiscount,
   type PlanDto,
   type PlanLimit,
 } from './subscriptions';
@@ -169,8 +170,11 @@ export type PriceOverrideDto = {
 export type PriceLineDto = {
   billingPeriod: BillingPeriod;
   currency: 'INR';
+  /** The plan's price before any discount. */
   standardMinor: number;
   actualMinor: number;
+  /** The plan's own discount, when it is what this restaurant pays by (D-253). */
+  planDiscount: PlanDiscount | null;
   current: PriceOverrideDto | null;
   upcoming: PriceOverrideDto | null;
   upcomingMinor: number | null;
@@ -203,6 +207,9 @@ export type PlanRequestDto = {
 };
 
 /** Plans the restaurant can move up to (ranked above its own), with its own prices. */
+/** What one restaurant pays on a plan it may or may not be on (Super Admin, D-253). */
+export type PlanPricesDto = { planCode: PlanCode; planName: string; pricing: PriceLineDto[] };
+
 export type UpgradeOptionDto = { plan: PlanDto; pricing: PriceLineDto[] };
 
 /** Plans ranked above `current` in `PLAN_CODES` order. */

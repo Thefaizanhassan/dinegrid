@@ -1,4 +1,12 @@
-import type { PlanDto, UpdatePlanInput } from '@dinegrid/shared';
+import {
+  BILLING_PERIODS,
+  PLAN_PRICE_FIELD,
+  type PlanDiscounts,
+  type PlanDiscountsInput,
+  type PlanDto,
+  type PlanPriceSource,
+  type UpdatePlanInput,
+} from '@dinegrid/shared';
 import type { Database } from '../../db/client';
 import type { SubscriptionPlan } from '../../db/schema';
 import { errors } from '../../lib/errors';
@@ -17,6 +25,7 @@ export function toPlanDto(p: SubscriptionPlan): PlanDto {
     priceMonthlyMinor: p.priceMonthlyMinor,
     priceQuarterlyMinor: p.priceQuarterlyMinor,
     priceYearlyMinor: p.priceYearlyMinor,
+    discounts: p.discounts,
     limits: {
       maxBranches: p.maxBranches,
       maxStaff: p.maxStaff,
@@ -40,6 +49,28 @@ export async function getPlan(db: Database, id: string) {
   return plan;
 }
 
+/** The plan's discounts after a change: a period given as null loses its discount. */
+function mergeDiscounts(current: PlanDiscounts, change: PlanDiscountsInput): PlanDiscounts {
+  const next: PlanDiscounts = {};
+  for (const period of BILLING_PERIODS) {
+    const discount = period in change ? change[period] : current[period];
+    if (discount) next[period] = discount;
+  }
+  return next;
+}
+
+/** An amount off may not be more than the price it comes off, whichever of them changed. */
+function refuseTooMuchOff(plan: PlanPriceSource) {
+  const fields = BILLING_PERIODS.filter((period) => {
+    const d = plan.discounts[period];
+    return d?.kind === 'amount' && d.value > plan[PLAN_PRICE_FIELD[period]];
+  }).map((period) => ({
+    path: `discounts.${period}.value`,
+    message: 'More than the price it comes off',
+  }));
+  if (fields.length > 0) throw errors.validation(fields);
+}
+
 /** Super Admin edits a plan. Existing subscriptions follow the plan's new values at once. */
 export async function updatePlan(
   db: Database,
@@ -49,8 +80,13 @@ export async function updatePlan(
   now: number,
 ) {
   const current = await getPlan(db, id);
-  const { limits, ...rest } = input;
-  const patch = { ...withoutUndefined(rest), ...withoutUndefined(limits ?? {}) };
+  const { limits, discounts, ...rest } = input;
+  const patch = {
+    ...withoutUndefined(rest),
+    ...withoutUndefined(limits ?? {}),
+    ...(discounts ? { discounts: mergeDiscounts(current.discounts, discounts) } : {}),
+  };
+  refuseTooMuchOff({ ...current, ...patch });
   const diff = changes(current, patch);
   if (Object.keys(diff).length === 0) return toPlanDto(current);
   await db.batch([

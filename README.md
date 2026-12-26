@@ -16,6 +16,8 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 - A **Pricing** section with every plan open for sign-up (Starter, Professional, Enterprise): monthly, quarterly and yearly prices with the saving, limits and features, straight from the live price list the Super Admin manages. **Start free trial** opens registration with that plan already chosen
 - **Register your restaurant** and **Sign in** buttons; a signed-in visitor gets **Open console**. The console itself starts at `/dashboard`
 - Built with HTML and CSS only (no images or 3D library), self-hosted open-licence fonts, works on phones and respects "reduce motion"
+- **Features** (`/features`): a page for each of 15 features, from QR ordering and location-based ordering to inventory. Each says what it does, what it changes for the restaurant, how it is used, what it depends on and which plans have it, read from the live price list
+- One header and footer on every public page. The footer has the **registration form** itself, links to features and policies, and DineGrid's Instagram, Facebook and LinkedIn, which the Super Admin sets
 
 **For restaurant owners and staff** (web console)
 - A calm, consistent interface: navigation grouped by Service, Menu, Restaurant and Account with icons, shortcuts on the dashboard, clear empty and loading states, and a full phone layout with a slide-out menu, so managers and waiters can work from a phone
@@ -28,7 +30,9 @@ It runs entirely on **Cloudflare**: a single Worker serves the API and the web c
 
 **For the DineGrid operator (Super Admin)**
 - Approve, suspend and reactivate restaurants
-- Edit plan prices, limits and features; record a restaurant's subscription after an offline payment
+- Edit plan prices, limits and features; put a discount (percentage or amount) on the monthly, quarterly or yearly price of a plan, shown at once on the price list, at sign-up and to the restaurants on it
+- Record a restaurant's subscription after an offline payment, with the amount to collect
+- Add, change or remove DineGrid's Instagram, Facebook and LinkedIn links
 - Platform-wide activity log
 
 **Tables, QR codes and waiters (Phase 2)**

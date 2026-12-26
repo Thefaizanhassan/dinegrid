@@ -3,12 +3,15 @@ import {
   DEFAULT_SIGNUP_PLAN,
   PLAN_CODES,
   PLAN_FEATURES,
+  planPriceFor,
   RELEASED_PLAN_FEATURES,
   type BillingPeriod,
   type PlanCode,
+  type PlanDiscount,
   type PlanDto,
   type PlanFeature,
 } from '@dinegrid/shared';
+import { formatInrShort } from './format';
 
 /**
  * How a subscription plan is shown, in one place, so the public price list, the sign-up
@@ -46,11 +49,14 @@ export const PERIOD_UNIT: Record<BillingPeriod, string> = {
 
 const PERIOD_MONTHS: Record<BillingPeriod, number> = { monthly: 1, quarterly: 3, yearly: 12 };
 
-/** The plan's price for one billing period, in paise. */
+/** What the plan costs for one billing period, in paise, after its discount if it has one. */
 export function planPrice(plan: PlanDto, period: BillingPeriod): number {
-  if (period === 'quarterly') return plan.priceQuarterlyMinor;
-  if (period === 'yearly') return plan.priceYearlyMinor;
-  return plan.priceMonthlyMinor;
+  return planPriceFor(plan, period).payableMinor;
+}
+
+/** "20% off", "₹500 off". */
+export function discountText(d: PlanDiscount): string {
+  return d.kind === 'percent' ? `${d.value / 100}% off` : `${formatInrShort(d.value)} off`;
 }
 
 /** What the period costs per month, rounded to the paisa. */
@@ -63,9 +69,17 @@ export function monthlyEquivalent(plan: PlanDto, period: BillingPeriod): number 
  * overstated; 0 when the longer period is not cheaper.
  */
 export function savingPercent(plan: PlanDto, period: BillingPeriod): number {
+  return savingAgainstMonthly(planPrice(plan, 'monthly'), planPrice(plan, period), period);
+}
+
+/** The same from the two prices, for a restaurant with prices of its own. */
+export function savingAgainstMonthly(
+  monthlyMinor: number,
+  price: number,
+  period: BillingPeriod,
+): number {
   const months = PERIOD_MONTHS[period];
-  const monthly = plan.priceMonthlyMinor * months;
-  const price = planPrice(plan, period);
+  const monthly = monthlyMinor * months;
   if (months === 1 || monthly <= 0 || price >= monthly) return 0;
   return Math.floor(((monthly - price) * 100) / monthly);
 }
@@ -73,6 +87,19 @@ export function savingPercent(plan: PlanDto, period: BillingPeriod): number {
 /** The largest saving any plan offers for the period (for the period switch). */
 export function bestSaving(plans: readonly PlanDto[], period: BillingPeriod): number {
   return Math.max(0, ...plans.map((p) => savingPercent(p, period)));
+}
+
+/**
+ * What the period switch says: "up to 16% off" when paying for longer, or a discount, saves
+ * something; null when neither does. Rounded down, so never overstated.
+ */
+export function periodOffer(plans: readonly PlanDto[], period: BillingPeriod): string | null {
+  const off = plans.map((plan) => {
+    const { listMinor, payableMinor } = planPriceFor(plan, period);
+    return listMinor > 0 ? Math.floor(((listMinor - payableMinor) * 100) / listMinor) : 0;
+  });
+  const best = Math.max(bestSaving(plans, period), ...off);
+  return best > 0 ? `up to ${best}% off` : null;
 }
 
 const count = new Intl.NumberFormat('en-IN');
